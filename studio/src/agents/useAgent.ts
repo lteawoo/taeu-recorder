@@ -56,8 +56,9 @@ function loadSettings(): AgentSettings {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<AgentSettings> | null
     const provider = providers.find((candidate) => candidate.id === stored?.providerId && candidate.enabled) ?? firstEnabled
     const base = defaults(provider)
-    const model = typeof stored?.model === 'string' && stored.model.trim() !== '' ? stored.model : base.model
-    return { ...base, ...stored, providerId: provider.id, model }
+    const sameProvider = stored?.providerId === provider.id
+    const model = sameProvider && typeof stored?.model === 'string' && stored.model.trim() !== '' ? stored.model : base.model
+    return { ...base, ...(sameProvider ? stored : {}), providerId: provider.id, model }
   } catch {
     return defaults(firstEnabled)
   }

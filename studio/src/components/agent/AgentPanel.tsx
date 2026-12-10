@@ -58,9 +58,9 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="grid shrink-0 gap-2 border-b p-3">
-        <div className="flex gap-2">
-          <Field label="CLI" className="min-w-0 flex-[1.4]">
+      <div className="grid min-w-0 shrink-0 gap-2 border-b p-3">
+        <div className="flex min-w-0 gap-2">
+          <Field label="CLI" className="min-w-0 flex-1">
             <Select value={settings.providerId} onValueChange={(providerId) => update({ providerId })}>
               <SelectTrigger size="sm" className="w-full" aria-label="CLI">
                 <SelectValue />
@@ -74,7 +74,7 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
               </SelectContent>
             </Select>
           </Field>
-          <Field label={t('agent.model')} className="min-w-0 flex-1">
+          <Field label={t('agent.model')} className="min-w-0 flex-[1.4]">
             <Select value={settings.model} onValueChange={(model) => update({ model })}>
               <SelectTrigger size="sm" className="w-full" aria-label={t('agent.model')}>
                 <SelectValue />
@@ -90,7 +90,7 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
             </Select>
           </Field>
           {provider.efforts && (
-            <Field label="effort" className="min-w-0 flex-1">
+            <Field label="effort" className="min-w-0 flex-[0.85]">
               <Select value={settings.effort} onValueChange={(effort) => update({ effort })}>
                 <SelectTrigger size="sm" className="w-full" aria-label="effort">
                   <SelectValue />
