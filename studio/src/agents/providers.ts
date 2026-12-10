@@ -135,6 +135,10 @@ const codex: AgentProvider = {
     versionArgs: ['--version'],
     authArgs: ['login', 'status'],
     parseAuth: parseCodexAuth,
+    windowsInstall: {
+      program: 'winget',
+      args: ['install', '--id', 'OpenAI.Codex', '-e', '--accept-source-agreements', '--accept-package-agreements'],
+    },
     loginCommand: { program: 'codex', args: ['login'] },
   },
   listModels: {
@@ -173,6 +177,10 @@ const antigravity: AgentProvider = {
     program: 'agy',
     versionArgs: ['--version'],
     authArgs: null,
+    windowsInstall: {
+      program: 'winget',
+      args: ['install', '--id', 'Google.AntigravityCLI', '-e', '--accept-source-agreements', '--accept-package-agreements'],
+    },
   },
   listModels: {
     program: 'agy',

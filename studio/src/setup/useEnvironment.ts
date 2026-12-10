@@ -18,6 +18,9 @@ const INITIAL: Record<CheckId, CheckState> = { browser: CHECKING, ffmpeg: CHECKI
 
 export const isWindows = navigator.userAgent.includes('Windows')
 
+/** 설치 버튼으로 대신 설치할 수 있는 AI CLI. 사용자가 메뉴에서 하나를 고른다 */
+export const installable = providers.filter((provider) => provider.enabled && provider.env.windowsInstall)
+
 interface Outcome {
   code: number | null
   lines: string[]
@@ -150,12 +153,12 @@ async function checkAgents(cwd: string): Promise<{ checks: Pick<Record<CheckId, 
   }
 }
 
-function actionCommand(action: ActionId, engineRoot: string, loginTarget: AgentProvider | null): { program: string; args: string[] } | null {
+function actionCommand(action: ActionId, engineRoot: string, loginTarget: AgentProvider | null, installTarget: AgentProvider | null): { program: string; args: string[] } | null {
   if (action === 'browser') {
     return { program: 'node', args: [joinPath(engineRoot, 'node_modules', 'playwright-core', 'cli.js'), 'install', 'chromium'] }
   }
   if (action === 'agent') {
-    return providers.find((provider) => provider.env.windowsInstall)?.env.windowsInstall ?? null
+    return installTarget?.env.windowsInstall ?? null
   }
   return loginTarget?.env.loginCommand ?? null
 }
@@ -165,7 +168,8 @@ export function useEnvironment(engineRoot: string) {
   const [checks, setChecks] = useState(INITIAL)
   const [node, setNode] = useState('')
   const [loginTarget, setLoginTarget] = useState<AgentProvider | null>(null)
-  const [acting, setActing] = useState<ActionId | null>(null)
+  // 설치 중일 때는 무엇을 설치하는지도 함께 둔다
+  const [acting, setActing] = useState<{ action: ActionId; target: AgentProvider | null } | null>(null)
   const [progress, setProgress] = useState('')
   const round = useRef(0)
 
@@ -197,12 +201,13 @@ export function useEnvironment(engineRoot: string) {
   }, [refresh])
 
   const act = useCallback(
-    async (action: ActionId) => {
-      const command = actionCommand(action, engineRoot, loginTarget)
+    /** target은 action이 'agent'일 때 설치할 CLI */
+    async (action: ActionId, target: AgentProvider | null = null) => {
+      const command = actionCommand(action, engineRoot, loginTarget, target)
       if (!command) {
         return
       }
-      setActing(action)
+      setActing({ action, target })
       setProgress(t('env.progress.starting'))
       try {
         const { code, lines } = await execute(command.program, command.args, engineRoot, (line) => {
@@ -226,7 +231,8 @@ export function useEnvironment(engineRoot: string) {
     checks,
     node,
     canLoginAction: loginTarget !== null,
-    acting,
+    acting: acting?.action ?? null,
+    installing: acting?.action === 'agent' ? acting.target : null,
     progress,
     refresh,
     act,
