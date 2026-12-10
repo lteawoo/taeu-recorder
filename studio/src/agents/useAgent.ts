@@ -162,27 +162,35 @@ export function useAgent({ engineRoot, projectDir, prepare, onFinished }: Option
         return { ...event, costUsd: spent }
       }
       let sawResult = false
+      const parser = provider.createParser()
+      const emit = (rawEvents: AgentEvent[]) => {
+        const events = rawEvents.map(charge)
+        sawResult = sawResult || events.some((event) => event.kind === 'result')
+        if (!suggest) {
+          push(events)
+          return
+        }
+        // 답은 후보 목록(JSON)이라 글로 보여 주지 않고 고를 수 있는 카드로 바꾼다
+        for (const event of events) {
+          if (event.kind === 'result' && event.ok) {
+            const items = parseSuggestions(target, event.text)
+            push(items.length > 0 ? [{ kind: 'suggestions', target, items }] : [{ kind: 'error', text: t('agent.suggestParseFailed', { text: event.text.slice(0, 300) }) }])
+          }
+          if (event.kind !== 'text') {
+            push([event])
+          }
+        }
+      }
       try {
         const command = provider.buildCommand({ mode, access: access ?? settings.access, prompt, model, effort: provider.efforts ? settings.effort : null, projectDir, engineRoot, sessionId: resumed })
         const outcome = await runner.start({ ...command, cwd: projectDir }, (line) => {
-          seen.sessionId = provider.sessionId(line) ?? seen.sessionId
-          const events = provider.parseLine(line).map(charge)
-          sawResult = sawResult || events.some((event) => event.kind === 'result')
-          if (!suggest) {
-            push(events)
-            return
-          }
-          // 답은 후보 목록(JSON)이라 글로 보여 주지 않고 고를 수 있는 카드로 바꾼다
-          for (const event of events) {
-            if (event.kind === 'result' && event.ok) {
-              const items = parseSuggestions(target, event.text)
-              push(items.length > 0 ? [{ kind: 'suggestions', target, items }] : [{ kind: 'error', text: t('agent.suggestParseFailed', { text: event.text.slice(0, 300) }) }])
-            }
-            if (event.kind !== 'text') {
-              push([event])
-            }
-          }
+          const events = parser.push(line)
+          seen.sessionId = parser.sessionId() ?? seen.sessionId
+          emit(events)
         })
+        if (parser.flush) {
+          emit(parser.flush())
+        }
         seen.stopped = outcome.stopped
         if (outcome.stopped) {
           push([{ kind: 'info', text: t('run.stopped') }])
