@@ -13,6 +13,7 @@ import {
   removeCaption,
   setCaptionAt,
   setCaptionOffset,
+  setCaptionPosition,
   setCaptionText,
   setCaptionUntil,
   setSection,
@@ -91,6 +92,7 @@ export function SceneForm({ item, index, take, systems, problems, edit, onAskCap
             onAt={(at) => edit((doc) => setCaptionAt(doc, index, captionIndex, at))}
             onUntil={(until) => edit((doc) => setCaptionUntil(doc, index, captionIndex, until))}
             onOffset={(offset) => edit((doc) => setCaptionOffset(doc, index, captionIndex, offset))}
+            onPosition={(position) => edit((doc) => setCaptionPosition(doc, index, captionIndex, position))}
             onText={(text) => edit((doc) => setCaptionText(doc, index, captionIndex, text))}
             onMove={(delta) => edit((doc) => moveCaption(doc, index, captionIndex, captionIndex + delta))}
             onRemove={() => edit((doc) => removeCaption(doc, index, captionIndex))}

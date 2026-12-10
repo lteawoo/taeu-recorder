@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { launchBrowser } from './browser.ts'
 import type { Project } from './project.ts'
-import { captionHtml, coverHtml, overlayCss, sectionHtml, systemColor } from './theme.ts'
+import { type CaptionPosition, captionHtml, coverHtml, overlayCss, sectionHtml, systemColor } from './theme.ts'
 
 /** 영상 위에 얹는 그림 한 장. 장면 위에 얹는 것은 투명 배경, 표지는 화면을 다 덮는다 */
 export interface Overlay {
@@ -11,7 +11,7 @@ export interface Overlay {
   opaque: boolean
 }
 
-export const captionOverlay = (text: string): Overlay => ({ html: captionHtml(text), opaque: false })
+export const captionOverlay = (text: string, position?: CaptionPosition): Overlay => ({ html: captionHtml(text, position), opaque: false })
 
 export const coverOverlay = (title: string, sub?: string): Overlay => ({ html: coverHtml(title, sub), opaque: true })
 
@@ -22,7 +22,7 @@ export function sectionOverlay(project: Project, system: string, feature: string
 
 /** 그림들을 PNG로 그려 파일 경로를 돌려준다. 모양(theme)과 내용이 같은 그림은 다시 그리지 않는다 */
 export async function drawOverlays(project: Project, overlays: Overlay[]): Promise<string[]> {
-  const css = overlayCss(project.theme)
+  const css = overlayCss(project.theme, project.size)
   const dir = path.join(project.dir, '.cache', 'overlays')
   mkdirSync(dir, { recursive: true })
   const files = overlays.map((overlay) => {

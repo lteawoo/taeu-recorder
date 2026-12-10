@@ -1,12 +1,25 @@
+import { CAPTION_POSITIONS, type CaptionPosition } from '@engine/theme'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Sparkles, Trash2 } from 'lucide-react'
 import { ActionMenu } from '@/components/ActionMenu'
 import { Field } from '@/components/form/Field'
 import { NumberField } from '@/components/form/NumberField'
 import { TimeSelect } from '@/components/form/TimeSelect'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { t } from '@/i18n'
+import { type MessageKey, t } from '@/i18n'
 import type { Caption, TimeRef } from '@/project/document'
+
+const POSITION_DEFAULT = '__default__'
+
+const POSITION_OPTIONS: { value: CaptionPosition; label: MessageKey }[] = [
+  { value: 'bottom', label: 'caption.position.bottom' },
+  { value: 'bottom-left', label: 'caption.position.bottomLeft' },
+  { value: 'bottom-right', label: 'caption.position.bottomRight' },
+  { value: 'top', label: 'caption.position.top' },
+  { value: 'top-left', label: 'caption.position.topLeft' },
+  { value: 'top-right', label: 'caption.position.topRight' },
+]
 
 interface Props {
   caption: Caption
@@ -16,13 +29,15 @@ interface Props {
   onAt: (at: TimeRef) => void
   onUntil: (until: TimeRef | undefined) => void
   onOffset: (offset: number | undefined) => void
+  onPosition: (position: CaptionPosition | undefined) => void
   onText: (text: string) => void
   onMove: (delta: number) => void
   onRemove: () => void
   onAsk: () => void
 }
 
-export function CaptionCard({ caption, index, count, marks, onAt, onUntil, onOffset, onText, onMove, onRemove, onAsk }: Props) {
+export function CaptionCard({ caption, index, count, marks, onAt, onUntil, onOffset, onPosition, onText, onMove, onRemove, onAsk }: Props) {
+  const invalidPosition = caption.position !== undefined && !(CAPTION_POSITIONS as readonly string[]).includes(caption.position)
   return (
     <ActionMenu
       entries={[
@@ -67,9 +82,29 @@ export function CaptionCard({ caption, index, count, marks, onAt, onUntil, onOff
           <TimeSelect label={t('caption.untilShort')} value={caption.until} marks={marks} emptyLabel={t('caption.untilNext')} onChange={onUntil} />
         </Field>
       </div>
-      <Field label={t('caption.offset')} className="w-32">
-        <NumberField aria-label={t('caption.offsetShort')} className="[&_input]:h-7" unit={t('unit.seconds')} placeholder="0" value={caption.offset} onValueChange={onOffset} />
-      </Field>
+      <div className="grid grid-cols-[1fr_1fr] gap-2">
+        <Field label={t('caption.offset')}>
+          <NumberField aria-label={t('caption.offsetShort')} className="[&_input]:h-7" unit={t('unit.seconds')} placeholder="0" value={caption.offset} onValueChange={onOffset} />
+        </Field>
+        <Field label={t('caption.position')}>
+          <Select
+            value={caption.position ?? POSITION_DEFAULT}
+            onValueChange={(value) => onPosition(value === POSITION_DEFAULT ? undefined : (value as CaptionPosition))}
+          >
+            <SelectTrigger size="sm" className="w-full" aria-label={t('caption.positionShort')} aria-invalid={invalidPosition}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={POSITION_DEFAULT}>{t('caption.positionDefault')}</SelectItem>
+              {POSITION_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {t(option.label)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </div>
     </div>
     </ActionMenu>
   )

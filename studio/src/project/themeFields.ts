@@ -6,6 +6,8 @@ interface FieldBase {
   path: string
   /** 화면에 보일 이름의 문구 키. 미리 번역해 두지 않고 그릴 때 번역해야 언어를 바꾸면 따라간다 */
   label: MessageKey
+  /** false면 폼에서 숨긴다. 검증은 항상 돈다 */
+  when?: (theme: Theme) => boolean
 }
 
 /** 's'는 초. 화면에는 언어에 맞는 단위로 보인다 */
@@ -29,11 +31,19 @@ export interface ThemeGroup {
   fields: ThemeField[]
 }
 
-const px = (path: string, label: MessageKey): ThemeField => ({ path, label, kind: 'number', unit: 'px', min: 0, max: 400 })
+const px = (path: string, label: MessageKey, extra?: { min?: number; max?: number; when?: (theme: Theme) => boolean }): ThemeField => ({
+  path,
+  label,
+  kind: 'number',
+  unit: 'px',
+  min: extra?.min ?? 0,
+  max: extra?.max ?? 400,
+  when: extra?.when,
+})
 const fontSize = (path: string, label: MessageKey): ThemeField => ({ path, label, kind: 'number', unit: 'px', min: 8, max: 300 })
 const opacity = (path: string, label: MessageKey): ThemeField => ({ path, label, kind: 'number', unit: '%', min: 0, max: 1, scale: 100 })
 const seconds = (path: string, label: MessageKey): ThemeField => ({ path, label, kind: 'number', unit: 's', min: 0, max: 3 })
-const color = (path: string, label: MessageKey): ThemeField => ({ path, label, kind: 'color' })
+const color = (path: string, label: MessageKey, when?: (theme: Theme) => boolean): ThemeField => ({ path, label, kind: 'color', when })
 
 export const themeGroups: ThemeGroup[] = [
   {
@@ -48,6 +58,15 @@ export const themeGroups: ThemeGroup[] = [
     preview: 'scene',
     fields: [
       {
+        path: 'caption.layout',
+        label: 'theme.layout',
+        kind: 'select',
+        options: [
+          { value: 'overlay', label: 'theme.layoutOverlay' },
+          { value: 'bar', label: 'theme.layoutBar' },
+        ],
+      },
+      {
         path: 'caption.position',
         label: 'theme.position',
         kind: 'select',
@@ -56,10 +75,24 @@ export const themeGroups: ThemeGroup[] = [
           { value: 'top', label: 'theme.top' },
         ],
       },
-      px('caption.margin', 'theme.edgeMargin'),
+      {
+        path: 'caption.align',
+        label: 'theme.align',
+        kind: 'select',
+        options: [
+          { value: 'center', label: 'theme.center' },
+          { value: 'left', label: 'theme.left' },
+          { value: 'right', label: 'theme.right' },
+        ],
+      },
       fontSize('caption.size', 'theme.fontSize'),
+      color('caption.text', 'theme.textColor'),
+      color('caption.background', 'theme.background'),
       opacity('caption.opacity', 'theme.opacity'),
       px('caption.radius', 'theme.radius'),
+      px('caption.margin', 'theme.edgeMargin', { when: (theme) => theme.caption.layout !== 'bar' }),
+      px('caption.barHeight', 'theme.barHeight', { min: 60, max: 400, when: (theme) => theme.caption.layout === 'bar' }),
+      color('caption.barBackground', 'theme.barBackground', (theme) => theme.caption.layout === 'bar'),
     ],
   },
   {

@@ -3,7 +3,7 @@ import path from 'node:path'
 import { ffmpeg } from './ffmpeg.ts'
 import { type Overlay, captionOverlay, coverOverlay, drawOverlays, sectionOverlay } from './overlays.ts'
 import { type Project, type SceneItem, type Take, isScene, takeDir } from './project.ts'
-import { DEFAULT_THEME } from './theme.ts'
+import { DEFAULT_THEME, type FrameSize, type Theme, stageRect } from './theme.ts'
 
 /** 장면 위에 얹는 그림 한 장의 구간(장면 시작부터의 초) */
 interface Layer {
@@ -53,7 +53,7 @@ export function captionLayers(item: SceneItem, take: Take, fadeSeconds = DEFAULT
       return []
     }
     const fade = Math.min(fadeSeconds, (to - from) / 2)
-    return [{ overlay: captionOverlay(caption.text), from, to, fadeIn: fade, fadeOut: fade, text: caption.text }]
+    return [{ overlay: captionOverlay(caption.text, caption.position), from, to, fadeIn: fade, fadeOut: fade, text: caption.text }]
   })
 }
 
@@ -61,6 +61,15 @@ export const srtTime = (seconds: number) => {
   const ms = Math.round(seconds * 1000)
   const pad = (n: number, width = 2) => String(n).padStart(width, '0')
   return `${pad(Math.floor(ms / 3600000))}:${pad(Math.floor(ms / 60000) % 60)}:${pad(Math.floor(ms / 1000) % 60)},${pad(ms % 1000, 3)}`
+}
+
+export function sceneBaseFilter(size: FrameSize, theme: Theme, fps: number): string {
+  const stage = stageRect(size, theme)
+  if (stage.x === 0 && stage.y === 0 && stage.width === size.width && stage.height === size.height) {
+    return `fps=${fps},setsar=1`
+  }
+  const padColor = theme.caption.barBackground.replace(/^#/, '0x')
+  return `fps=${fps},scale=${stage.width}:${stage.height}:flags=lanczos,pad=${size.width}:${size.height}:${stage.x}:${stage.y}:color=${padColor},setsar=1`
 }
 
 /** 찍어 둔 장면에 표지·좌측 위 표기·자막을 얹어 한 편으로 잇는다. 장면을 다시 찍지 않음 */
@@ -102,7 +111,7 @@ export async function render(project: Project): Promise<{ file: string; seconds:
       return
     }
     inputs.push('-i', segment.file)
-    graph.push(`[${inputCount++}:v]fps=${fps},setsar=1[c${i}_0]`)
+    graph.push(`[${inputCount++}:v]${sceneBaseFilter(project.size, project.theme, fps)}[c${i}_0]`)
     segment.layers.forEach((layer, k) => {
       const fades =
         (layer.fadeIn ? `,fade=t=in:st=${layer.from.toFixed(3)}:d=${layer.fadeIn.toFixed(3)}:alpha=1` : '') +

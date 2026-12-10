@@ -10,8 +10,9 @@ import { sheetTimes } from '../src/frames.ts'
 import { parseAction } from '../src/probe.ts'
 import { isScene, loadProject, type SceneItem, type Take } from '../src/project.ts'
 import type { Recorder } from '../src/recorder.ts'
-import { captionLayers, srtTime } from '../src/render.ts'
+import { captionLayers, sceneBaseFilter, srtTime } from '../src/render.ts'
 import { createStage } from '../src/stage.ts'
+import { captionHtml, overlayCss, resolveTheme, stageRect } from '../src/theme.ts'
 
 describe('loadProject', () => {
   it('loads examples/hello with defaults', () => {
@@ -193,5 +194,124 @@ describe('sheetTimes', () => {
     assert.equal(every, 3.5)
     assert.equal(times.length, 12)
     assert.equal(times.at(-1), 38.5)
+  })
+})
+
+describe('caption style, position, and dedicated bar layout', () => {
+  it('inherits caption colors from common/cover and lets caption override them', () => {
+    const inherited = resolveTheme({ text: '#eeeeee', surface: '#121212', cover: { background: '#181818' } })
+    assert.equal(inherited.caption.text, '#eeeeee')
+    assert.equal(inherited.caption.background, '#121212')
+    assert.equal(inherited.caption.barBackground, '#181818')
+
+    const custom = resolveTheme({
+      text: '#eeeeee',
+      surface: '#121212',
+      caption: { text: '#111111', background: '#fef08a', barBackground: '#0f172a', layout: 'bar', align: 'left', barHeight: 140 },
+    })
+    assert.equal(custom.caption.text, '#111111')
+    assert.equal(custom.caption.background, '#fef08a')
+    assert.equal(custom.caption.barBackground, '#0f172a')
+    assert.equal(custom.caption.layout, 'bar')
+    assert.equal(custom.caption.align, 'left')
+    assert.equal(custom.caption.barHeight, 140)
+  })
+
+  it('computes even-dimension stageRect for overlay and bar layouts across resolutions', () => {
+    const overlayTheme = resolveTheme({})
+    assert.deepEqual(stageRect({ width: 1920, height: 1080 }, overlayTheme), { x: 0, y: 0, width: 1920, height: 1080 })
+
+    const bottomBar = resolveTheme({ caption: { layout: 'bar', position: 'bottom', barHeight: 120 } })
+    const bottomRect = stageRect({ width: 1920, height: 1080 }, bottomBar)
+    assert.deepEqual(bottomRect, { x: 128, y: 24, width: 1664, height: 936 })
+
+    const topBar = resolveTheme({ caption: { layout: 'bar', position: 'top', barHeight: 120 } })
+    const topRect = stageRect({ width: 1920, height: 1080 }, topBar)
+    assert.deepEqual(topRect, { x: 128, y: 120, width: 1664, height: 936 })
+
+    for (const size of [
+      { width: 1280, height: 720 },
+      { width: 1080, height: 1920 },
+      { width: 1080, height: 1080 },
+    ]) {
+      for (const barHeight of [80, 125, 200, Number.NaN]) {
+        const rect = stageRect(size, resolveTheme({ caption: { layout: 'bar', barHeight } }))
+        assert.equal(rect.x % 2, 0)
+        assert.equal(rect.y % 2, 0)
+        assert.equal(rect.width % 2, 0)
+        assert.equal(rect.height % 2, 0)
+        assert.ok(rect.x >= 0 && rect.y >= 0)
+        assert.ok(rect.x + rect.width <= size.width)
+        assert.ok(rect.y + rect.height <= size.height)
+      }
+    }
+  })
+
+  it('builds caption HTML, overlay CSS, and FFmpeg base filters for overlay and bar modes', () => {
+    assert.equal(captionHtml('hello'), '<div class="caption">hello</div>')
+    assert.equal(captionHtml('hello', 'bottom-left'), '<div class="caption caption-bottom caption-left">hello</div>')
+    assert.equal(captionHtml('hello', 'top'), '<div class="caption caption-top caption-center">hello</div>')
+
+    const transparentCss = overlayCss(resolveTheme({ caption: { opacity: 0, text: '#ffffff', align: 'right' } }))
+    assert.match(transparentCss, /width:max-content/)
+    assert.match(transparentCss, /background:transparent/)
+    assert.match(transparentCss, /text-shadow:/)
+    assert.match(transparentCss, /color:#ffffff/)
+    assert.match(transparentCss, /text-align:right/)
+
+    const barTheme = resolveTheme({ caption: { layout: 'bar', barHeight: 120, barBackground: '#101828' } })
+    assert.equal(sceneBaseFilter({ width: 1920, height: 1080 }, resolveTheme({}), 30), 'fps=30,setsar=1')
+    assert.equal(
+      sceneBaseFilter({ width: 1920, height: 1080 }, barTheme, 30),
+      'fps=30,scale=1664:936:flags=lanczos,pad=1920:1080:128:24:color=0x101828,setsar=1',
+    )
+  })
+
+  it('validates new theme.caption and per-caption position fields in project.yml', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'tvr-caption-opt-'))
+    try {
+      writeFileSync(
+        path.join(dir, 'project.yml'),
+        [
+          'name: demo',
+          'theme:',
+          '  caption:',
+          '    layout: bar',
+          '    position: bottom',
+          '    align: left',
+          "    text: '#f8fafc'",
+          "    background: '#1e293b'",
+          '    opacity: 0',
+          '    barHeight: 120',
+          "    barBackground: '#0f172a'",
+          'timeline:',
+          '  - scene: main',
+          '    captions:',
+          '      - { at: start, position: bottom-left, text: Left aligned }',
+          '      - { at: 2, position: top-right, text: Top right }',
+        ].join('\n'),
+      )
+      const project = loadProject(dir)
+      assert.equal(project.theme.caption.layout, 'bar')
+      assert.equal(project.theme.caption.align, 'left')
+      assert.equal(project.theme.caption.opacity, 0)
+      assert.equal(project.theme.caption.barHeight, 120)
+      const firstScene = project.timeline[0]
+      assert.ok(isScene(firstScene))
+      assert.equal(firstScene.captions[0].position, 'bottom-left')
+
+      const take: Take = { duration: 5, marks: {}, recordedAt: '2026-01-01T00:00:00.000Z' }
+      const layers = captionLayers(firstScene, take)
+      assert.equal(layers[0].overlay.html, '<div class="caption caption-bottom caption-left">Left aligned</div>')
+      assert.equal(layers[1].overlay.html, '<div class="caption caption-top caption-right">Top right</div>')
+
+      writeFileSync(
+        path.join(dir, 'project.yml'),
+        'name: bad\ntimeline:\n  - scene: main\n    captions:\n      - { at: start, position: middle, text: Bad }\n',
+      )
+      assert.throws(() => loadProject(dir), /project\.yml/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
