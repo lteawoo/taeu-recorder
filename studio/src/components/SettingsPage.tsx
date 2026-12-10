@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { APP_VERSION, checkForUpdate, LICENSE, LICENSE_URL, NOTICES, RELEASES_URL, REPO_URL, type UpdateCheck } from '@/about'
 import { Field } from '@/components/form/Field'
 import { GitHubMark } from '@/components/GitHubMark'
+import { Markdown } from '@/components/Markdown'
 import { Checklist } from '@/components/setup/Checklist'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -143,7 +144,9 @@ function Update({ onOpenLink }: { onOpenLink: (url: string) => void }) {
       {result?.kind === 'available' && result.notes && (
         <section className="grid gap-2">
           <h2 className="text-sm font-medium">{t('update.changes')}</h2>
-          <p className="max-h-80 overflow-y-auto rounded-lg border bg-card/60 px-4 py-3 text-sm leading-6 whitespace-pre-wrap">{result.notes}</p>
+          <div className="max-h-80 overflow-y-auto rounded-lg border bg-card/60 px-4 py-3">
+            <Markdown content={result.notes} onOpenLink={onOpenLink} />
+          </div>
         </section>
       )}
 

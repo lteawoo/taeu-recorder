@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { type AgentTarget, type Suggestion, targetLabel, themeChanges } from '@/agents/target'
 import type { AgentEntry } from '@/agents/useAgent'
 import { ActionMenu, copyText, selectedText } from '@/components/ActionMenu'
+import { Markdown } from '@/components/Markdown'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { formatSeconds } from '@/lib/format'
@@ -80,7 +81,7 @@ export function AgentEntryView({ entry, view, onApply }: Props) {
     return (
       // 글자를 골라 뒀으면 그 부분만, 아니면 이 답 전체를 복사한다
       <ActionMenu entries={() => [{ label: t('common.copy'), icon: <Copy />, onSelect: () => void copyText(selectedText() || entry.text) }]}>
-        <div className="text-sm leading-6 whitespace-pre-wrap">{entry.text}</div>
+        <Markdown content={entry.text} />
       </ActionMenu>
     )
   }
