@@ -47,7 +47,7 @@ cd studio && npm run dev
 
 From source, recording and rendering use `node` from PATH and the AI tab uses `claude`, `codex`, or `agy` from PATH. The `tvr` command the agent uses is in `studio/shims/`; the app (or the development server) puts it first on PATH when it starts the agent.
 
-GitHub Actions workflows live in `.github/workflows/`: `ci.yml` runs engine typecheck/tests, studio tests/build, and Rust `cargo test` on Windows and macOS; `release.yml` builds Windows (x64 NSIS) and macOS (Apple Silicon and Intel DMG) installers on `v*` tags and creates a Draft Release with SHA-256 checksums.
+GitHub Actions workflows live in `.github/workflows/`: `ci.yml` runs engine typecheck/tests, studio tests/build, and Rust `cargo test` on Windows and macOS; `release.yml` builds Windows (x64 NSIS) and macOS (Apple Silicon and Intel DMG) installers on `v*` tags and creates a Draft Release with SHA-256 checksums; `homebrew-tap.yml` updates `Casks/taeu-recorder.rb` in `lteawoo/homebrew-tap` when a release is published (requires the `HOMEBREW_TAP_TOKEN` repository secret with `Contents: Read & write` on `lteawoo/homebrew-tap`).
 
 ## Building the installer
 

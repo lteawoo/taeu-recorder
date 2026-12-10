@@ -47,7 +47,7 @@ cd studio && npm run dev
 
 소스에서 띄울 때 촬영·합성은 PATH의 `node`를, AI 탭은 PATH의 `claude`, `codex`, `agy`를 쓴다. 에이전트가 쓰는 `tvr` 명령은 `studio/shims/`에 있고, 앱(또는 개발용 서버)이 에이전트를 띄울 때 PATH 앞에 넣어 준다.
 
-GitHub Actions 워크플로는 `.github/workflows/`에 있다. `ci.yml`은 엔진 타입 검사·테스트, studio 테스트·빌드, Windows·macOS Rust `cargo test`를 실행하고, `release.yml`은 `v*` 태그에서 Windows(x64 NSIS)와 macOS(Apple Silicon·Intel DMG) 설치 파일을 빌드해 SHA-256 체크섬과 함께 Draft Release를 만든다.
+GitHub Actions 워크플로는 `.github/workflows/`에 있다. `ci.yml`은 엔진 타입 검사·테스트, studio 테스트·빌드, Windows·macOS Rust `cargo test`를 실행하고, `release.yml`은 `v*` 태그에서 Windows(x64 NSIS)와 macOS(Apple Silicon·Intel DMG) 설치 파일을 빌드해 SHA-256 체크섬과 함께 Draft Release를 만든다. `homebrew-tap.yml`은 릴리즈가 공개(`published`)될 때 `lteawoo/homebrew-tap`의 `Casks/taeu-recorder.rb`를 자동 갱신한다(`lteawoo/homebrew-tap`의 `Contents: Read & write` 권한이 있는 `HOMEBREW_TAP_TOKEN` 시크릿 필요).
 
 ## 설치 파일 만들기
 

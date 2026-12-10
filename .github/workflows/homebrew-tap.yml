@@ -1,0 +1,130 @@
+name: Update Homebrew Tap
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Published release tag to sync (e.g. v0.3.2). Leave empty for latest."
+        required: false
+        type: string
+
+concurrency:
+  group: homebrew-tap
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  update-cask:
+    name: Sync Cask to lteawoo/homebrew-tap
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || (!github.event.release.draft && !github.event.release.prerelease)
+    steps:
+      - name: Verify HOMEBREW_TAP_TOKEN secret
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::error::Missing HOMEBREW_TAP_TOKEN secret. Create a Fine-grained PAT with Contents (Read & write) on lteawoo/homebrew-tap and add it to this repository's Actions secrets."
+            exit 1
+          fi
+
+      - name: Resolve release version and macOS DMG SHA-256 digests
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$EVENT_TAG}"
+          if [ -n "$TAG" ]; then
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets > release.json
+          else
+            gh release view --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets > release.json
+          fi
+
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const { appendFileSync, readFileSync, rmSync } = require("node:fs");
+            const { createHash } = require("node:crypto");
+
+            const rel = JSON.parse(readFileSync("release.json", "utf8"));
+            if (rel.isDraft) throw new Error(`Release ${rel.tagName} is still a draft.`);
+            const version = rel.tagName.replace(/^v/, "");
+            if (!/^\d+\.\d+\.\d+([-.][0-9A-Za-z.]+)?$/.test(version)) {
+              throw new Error(`Unexpected release tag format: ${rel.tagName}`);
+            }
+
+            const resolveSha = (filename) => {
+              const asset = rel.assets.find((a) => a.name === filename);
+              if (!asset) throw new Error(`Missing release asset: ${filename}`);
+              if (typeof asset.digest === "string" && /^sha256:[0-9a-f]{64}$/i.test(asset.digest)) {
+                return asset.digest.slice("sha256:".length).toLowerCase();
+              }
+              execFileSync("gh", ["release", "download", rel.tagName, "--repo", process.env.GITHUB_REPOSITORY, "--pattern", filename, "--output", filename], { stdio: "inherit" });
+              const sha = createHash("sha256").update(readFileSync(filename)).digest("hex");
+              rmSync(filename, { force: true });
+              return sha;
+            };
+
+            const armSha = resolveSha(`taeu-recorder_${version}_aarch64.dmg`);
+            const intelSha = resolveSha(`taeu-recorder_${version}_x64.dmg`);
+            appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\narm_sha=${armSha}\nintel_sha=${intelSha}\n`);
+            console.log({ version, armSha, intelSha });
+          '
+
+      - name: Checkout lteawoo/homebrew-tap
+        uses: actions/checkout@v4
+        with:
+          repository: lteawoo/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: homebrew-tap
+
+      - name: Update Casks/taeu-recorder.rb
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          ARM_SHA: ${{ steps.release.outputs.arm_sha }}
+          INTEL_SHA: ${{ steps.release.outputs.intel_sha }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const { readFileSync, writeFileSync } = require("node:fs");
+            const file = "homebrew-tap/Casks/taeu-recorder.rb";
+            const original = readFileSync(file, "utf8");
+            const versionRe = /^(\s*version\s+)"[^"]+"$/m;
+            const armRe = /^(\s*sha256\s+arm:\s+)"[0-9a-f]{64}",$/m;
+            const intelRe = /^(\s*intel:\s+)"[0-9a-f]{64}"$/m;
+
+            if (!versionRe.test(original) || !armRe.test(original) || !intelRe.test(original)) {
+              throw new Error(`Unexpected Casks/taeu-recorder.rb format in ${file}`);
+            }
+
+            const updated = original
+              .replace(versionRe, `$1"${process.env.VERSION}"`)
+              .replace(armRe, `$1"${process.env.ARM_SHA}",`)
+              .replace(intelRe, `$1"${process.env.INTEL_SHA}"`);
+
+            writeFileSync(file, updated);
+          '
+          ruby -c homebrew-tap/Casks/taeu-recorder.rb
+          git -C homebrew-tap diff
+
+      - name: Commit and push updated cask
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd homebrew-tap
+          if git diff --quiet Casks/taeu-recorder.rb; then
+            echo "Casks/taeu-recorder.rb is already up to date for ${VERSION}."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/taeu-recorder.rb
+          git commit -m "chore: update taeu-recorder cask to ${VERSION}"
+          git push origin HEAD:main
