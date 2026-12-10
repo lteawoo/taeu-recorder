@@ -28,7 +28,7 @@ jobs:
       - run: npm test
 
   studio:
-    name: Studio build
+    name: Studio tests & build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -45,8 +45,12 @@ jobs:
       - run: npm run build
 
   tauri:
-    name: Studio Rust check
-    runs-on: windows-latest
+    name: Studio Rust check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -62,4 +66,4 @@ jobs:
         run: |
           npm ci
           npm run build
-      - run: cargo check --manifest-path studio/src-tauri/Cargo.toml
+      - run: cargo test --manifest-path studio/src-tauri/Cargo.toml
