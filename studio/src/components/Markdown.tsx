@@ -1,11 +1,11 @@
+import type { ComponentProps } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { bridge } from '@/bridge'
 import { safeExternalUrl } from '@/lib/markdown'
 
-interface Props {
+interface Props extends Omit<ComponentProps<'div'>, 'children'> {
   content: string
-  className?: string
   onOpenLink?: (url: string) => void
 }
 
@@ -61,9 +61,9 @@ function makeComponents(onOpenLink: (url: string) => void): Components {
   }
 }
 
-export function Markdown({ content, className, onOpenLink = openDefault }: Props) {
+export function Markdown({ content, className, onOpenLink = openDefault, ...props }: Props) {
   return (
-    <div data-testid="markdown" className={`min-w-0 break-words text-sm leading-6 ${className ?? ''}`}>
+    <div {...props} data-testid="markdown" className={`min-w-0 break-words text-sm leading-6 ${className ?? ''}`}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={makeComponents(onOpenLink)}>
         {content}
       </ReactMarkdown>
