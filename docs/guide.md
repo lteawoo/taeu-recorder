@@ -19,6 +19,7 @@ The pointer, zoom and spotlight are tied to positions on the page, so they are b
 tvr make <project>             # record everything and render → <project>/out/<name>.mp4
 tvr record <project> <scene>   # re-record one scene
 tvr render <project>           # render again after editing captions or covers
+tvr render <project> --gif     # also export a 2-pass palette GIF → <project>/out/<name>.gif
 ```
 
 `record --headed` shows the browser window. `--speed 1.2` makes movement, zoom, waits and typing that much faster. `--lang ko` prints messages in Korean.

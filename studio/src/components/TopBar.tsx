@@ -1,4 +1,4 @@
-import { Clapperboard, Copy, Film, FolderOpen, FolderPlus, LoaderCircle, Save, Settings, Square, Undo2, Video } from 'lucide-react'
+import { Clapperboard, Copy, Film, FolderOpen, FolderPlus, Image, LoaderCircle, Save, Settings, Square, Undo2, Video } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { APP_VERSION, REPO_URL } from '@/about'
 import { ActionMenu, copyText } from '@/components/ActionMenu'
@@ -115,10 +115,16 @@ export function TopBar({ projectDir, ready, dirty, busy, job, selectedScene, onO
           {t('topbar.recordScene')}
         </Button>
         <Button variant="ghost" size="sm" disabled={blocked} onClick={() => onRun({ kind: 'render' })}>
-          <RunIcon active={job?.kind === 'render'}>
+          <RunIcon active={job?.kind === 'render' && !job.gif}>
             <Film />
           </RunIcon>
           {t('topbar.render')}
+        </Button>
+        <Button variant="ghost" size="sm" disabled={blocked} title={t('topbar.renderGifHint')} onClick={() => onRun({ kind: 'render', gif: true })}>
+          <RunIcon active={job?.kind === 'render' && Boolean(job.gif)}>
+            <Image />
+          </RunIcon>
+          {t('topbar.renderGif')}
         </Button>
 
         <Divider />

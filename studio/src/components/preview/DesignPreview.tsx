@@ -51,6 +51,10 @@ function useFitScale(width: number, height: number) {
       return
     }
     const fit = () => {
+      if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+        setScale(0)
+        return
+      }
       setScale(Math.min(element.clientWidth / width, element.clientHeight / height))
     }
     fit()
@@ -65,12 +69,16 @@ function useFitScale(width: number, height: number) {
 }
 
 export function DesignPreview({ projectDir, view, files, systems, selection, mode, onMode }: Props) {
-  const { width, height } = view.size
+  const safeSize =
+    Number.isFinite(view.size.width) && view.size.width > 0 && Number.isFinite(view.size.height) && view.size.height > 0
+      ? view.size
+      : { width: 1920, height: 1080 }
+  const { width, height } = safeSize
   const { box, scale } = useFitScale(width, height)
   const frame = useRef<HTMLIFrameElement>(null)
-  const css = overlayCss(view.theme, view.size)
+  const css = overlayCss(view.theme, safeSize)
   const html = overlayHtml(view, systems, selection, mode)
-  const stage = stageRect(view.size, view.theme)
+  const stage = stageRect(safeSize, view.theme)
   const framed = mode === 'scene' && view.theme.caption.layout === 'bar'
 
   const scene = sample(view, selection, 'scene')

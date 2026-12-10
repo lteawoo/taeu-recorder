@@ -2,6 +2,7 @@ export type EngineProgress =
   | { stage: 'record'; current: number; total: number; scene: string }
   | { stage: 'overlay'; current: number; total: number }
   | { stage: 'encode'; percent: number }
+  | { stage: 'gif'; percent: number }
 
 const PROGRESS_PREFIX = '@progress '
 
@@ -19,6 +20,9 @@ export function parseProgressLine(line: string): EngineProgress | null {
     }
     if (parsed.stage === 'encode' && typeof parsed.percent === 'number') {
       return { stage: 'encode', percent: Math.min(100, Math.max(0, Math.round(parsed.percent))) }
+    }
+    if (parsed.stage === 'gif' && typeof parsed.percent === 'number') {
+      return { stage: 'gif', percent: Math.min(100, Math.max(0, Math.round(parsed.percent))) }
     }
   } catch {
     // 형식이 어긋난 줄은 일반 로그로 흘려보낸다

@@ -4,7 +4,7 @@ import { joinPath } from '@/lib/paths'
 import { type EngineProgress, parseProgressLine } from '@/run/progress'
 import { useRunner } from '@/run/useRunner'
 
-export type EngineJob = { kind: 'record'; scenes: string[] } | { kind: 'render' } | { kind: 'login' }
+export type EngineJob = { kind: 'record'; scenes: string[] } | { kind: 'render'; gif?: boolean } | { kind: 'login' }
 
 export interface EngineResult {
   job: EngineJob
@@ -48,7 +48,12 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
       if (!engineRoot || !projectDir || runner.running || !(await prepare())) {
         return
       }
-      const args = next.kind === 'record' ? ['record', projectDir, ...next.scenes] : [next.kind, projectDir]
+      const args =
+        next.kind === 'record'
+          ? ['record', projectDir, ...next.scenes]
+          : next.kind === 'render' && next.gif
+            ? ['render', projectDir, '--gif']
+            : [next.kind, projectDir]
       const cliArgs = [joinPath(engineRoot, 'src', 'cli.ts'), ...args, '--lang', getLanguage()]
       if (next.kind === 'record' || next.kind === 'render') {
         cliArgs.push('--progress')

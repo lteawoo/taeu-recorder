@@ -37,6 +37,17 @@ export function parseSpeed(raw: string | undefined): number | undefined {
   return value
 }
 
+export function parsePositiveInt(flag: string, raw: string | undefined, min: number, max: number): number | undefined {
+  if (raw === undefined) {
+    return undefined
+  }
+  const value = Number(raw)
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`invalid ${flag} value: "${raw}" (must be an integer between ${min} and ${max})`)
+  }
+  return value
+}
+
 async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
@@ -47,6 +58,9 @@ async function main() {
       zoom: { type: 'string' },
       save: { type: 'string' },
       at: { type: 'string' },
+      gif: { type: 'boolean', default: false },
+      'gif-width': { type: 'string' },
+      'gif-fps': { type: 'string' },
       json: { type: 'boolean', default: false },
       progress: { type: 'boolean', default: false },
       lang: { type: 'string' },
@@ -75,6 +89,8 @@ async function main() {
   }
   const speed = parseSpeed(values.speed)
   const at = parseSeconds(values.at)
+  const gifWidth = parsePositiveInt('--gif-width', values['gif-width'], 120, 3840)
+  const gifFps = parsePositiveInt('--gif-fps', values['gif-fps'], 1, 60)
   const actions = values.do.map(parseAction)
   if (values.save !== undefined && !/^[\w-]+$/.test(values.save)) {
     throw new Error(`invalid --save value: "${values.save}" (letters, digits, _ and - only)`)
@@ -106,8 +122,11 @@ async function main() {
     await record(project, { only: scenes, headed: values.headed, speed, onProgress })
   }
   if (command !== 'record') {
-    const result = await render(project, { onProgress })
+    const result = await render(project, { gif: values.gif, gifWidth, gifFps, onProgress })
     console.log(`✔ ${result.file}  ${result.seconds.toFixed(1)}s`)
+    if (result.gif) {
+      console.log(`✔ ${result.gif}`)
+    }
   }
 }
 

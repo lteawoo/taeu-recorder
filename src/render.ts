@@ -73,8 +73,28 @@ export function sceneBaseFilter(size: FrameSize, theme: Theme, fps: number): str
   return `fps=${fps},scale=${stage.width}:${stage.height}:flags=lanczos,pad=${size.width}:${size.height}:${stage.x}:${stage.y}:color=${padColor},setsar=1`
 }
 
+export interface RenderOptions {
+  gif?: boolean
+  gifWidth?: number
+  gifFps?: number
+  onProgress?: ProgressReporter
+}
+
+export interface RenderResult {
+  file: string
+  seconds: number
+  gif?: string
+}
+
+export const DEFAULT_GIF_WIDTH = 960
+export const DEFAULT_GIF_FPS = 15
+
+export function gifFilter(width = DEFAULT_GIF_WIDTH, fps = DEFAULT_GIF_FPS): string {
+  return `fps=${fps},scale='min(${width},iw)':-1:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3`
+}
+
 /** 찍어 둔 장면에 표지·좌측 위 표기·자막을 얹어 한 편으로 잇는다. 장면을 다시 찍지 않음 */
-export async function render(project: Project, options?: { onProgress?: ProgressReporter }): Promise<{ file: string; seconds: number }> {
+export async function render(project: Project, options: RenderOptions = {}): Promise<RenderResult> {
   const { transition } = project.theme
   const segments: Segment[] = project.timeline.map((item, i) => {
     if (!isScene(item)) {
@@ -173,5 +193,29 @@ export async function render(project: Project, options?: { onProgress?: Progress
     segment.kind === 'scene' ? segment.layers.filter((layer) => layer.text).map((layer) => ({ from: starts[i] + layer.from, to: starts[i] + layer.to, text: layer.text as string })) : [],
   )
   writeFileSync(path.join(outDir, project.name + '.srt'), cues.map((cue, i) => `${i + 1}\n${srtTime(cue.from)} --> ${srtTime(cue.to)}\n${cue.text}\n`).join('\n'))
-  return { file, seconds: total }
+
+  let gif: string | undefined
+  if (options.gif) {
+    gif = path.join(outDir, project.name + '.gif')
+    let lastGifPercent = -1
+    if (report) {
+      report({ stage: 'gif', percent: 0 })
+      lastGifPercent = 0
+    }
+    await ffmpeg(
+      ['-i', file, '-vf', gifFilter(options.gifWidth, options.gifFps), '-loop', '0', '-y', gif],
+      report
+        ? {
+            onStdoutLine: (line) => {
+              const percent = parseFfmpegProgressLine(line, total)
+              if (percent !== null && percent > lastGifPercent) {
+                lastGifPercent = percent
+                report({ stage: 'gif', percent })
+              }
+            },
+          }
+        : undefined,
+    )
+  }
+  return { file, seconds: total, gif }
 }

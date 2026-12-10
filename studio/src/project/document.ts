@@ -33,6 +33,8 @@ export interface ProjectView {
   /** 찍을 사이트의 시작 주소. 없으면 빈 글 */
   site: string
   size: { width: number; height: number }
+  fps: number
+  speed: number
   systems: Record<string, string>
   /** 기본값을 채운 모양 */
   theme: Theme
@@ -110,6 +112,8 @@ export function toView(doc: Document): ProjectView {
     name: asText(raw.name),
     site: asText(raw.site),
     size: { width: typeof size.width === 'number' ? size.width : 1920, height: typeof size.height === 'number' ? size.height : 1080 },
+    fps: typeof raw.fps === 'number' ? raw.fps : 30,
+    speed: typeof raw.speed === 'number' ? raw.speed : 1,
     systems,
     theme: resolveTheme(raw.theme),
     themeOverrides: leafPaths(asRaw(raw.theme)),
@@ -251,6 +255,28 @@ export function setSystemColor(doc: Document, system: string, color: string) {
 
 export function setName(doc: Document, name: string) {
   doc.set('name', name)
+}
+
+export function setProjectSize(doc: Document, size: { width: number; height: number } | undefined) {
+  if (!size) {
+    setDeep(doc, ['size'], undefined)
+    return
+  }
+  const isNew = !doc.has('size')
+  const node = doc.createNode({ width: size.width, height: size.height }) as YAMLMap
+  node.flow = true
+  doc.set('size', node)
+  if (isNew) {
+    liftAboveTimeline(doc, 'size')
+  }
+}
+
+export function setProjectFps(doc: Document, fps: number | undefined) {
+  setDeep(doc, ['fps'], fps)
+}
+
+export function setProjectSpeed(doc: Document, speed: number | undefined) {
+  setDeep(doc, ['speed'], speed)
 }
 
 export function insertCover(doc: Document, at: number) {
