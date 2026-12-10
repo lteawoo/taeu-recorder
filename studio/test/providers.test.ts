@@ -263,15 +263,17 @@ describe('model discovery and DEFAULT_MODEL', () => {
     assert.deepEqual(parseCodexModels(['not json']), [])
   })
 
-  it('parses agy models output stripping spinner CR prefixes and ANSI escapes', () => {
+  it('parses agy models output for both piped tab-separated and TTY space-padded rows', () => {
     const lines = [
-      '\r⠋ Fetching available models...\r\x1b[32mgemini-4-neon-high\x1b[0m             Gemini 4 Neon (High)',
-      'claude-sonnet-5-5-high         Claude Sonnet 5.5 (High)',
-      'gemini-4-neon-high             Gemini 4 Neon (High)',
+      'gemini-4-neon-high\tGemini 4 Neon (High)',
+      'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)',
+      '\r⠋ Fetching available models...\r\x1b[32mclaude-sonnet-5-5-high\x1b[0m         Claude Sonnet 5.5 (High)',
+      'gemini-4-neon-high\tGemini 4 Neon (High)',
       'random notice line',
     ]
     assert.deepEqual(parseAgyModels(lines), [
       { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon (High)' },
+      { id: 'gemini-4-hydrogen-high', label: 'Gemini 4 Hydrogen (High)' },
       { id: 'claude-sonnet-5-5-high', label: 'Claude Sonnet 5.5 (High)' },
     ])
   })

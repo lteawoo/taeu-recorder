@@ -485,7 +485,8 @@ export function parseAgyModels(lines: string[]): { id: string; label: string }[]
     // agy prints spinner frames separated by \r on the same line before the first model row
     const segments = rawLine.replace(ANSI_ESCAPE, '').split('\r')
     for (const segment of segments) {
-      const match = /^([a-z0-9][a-z0-9._-]*)\s{2,}(.+?)\s*$/.exec(segment.trim())
+      // Piped (non-TTY) agy models separates id and label with a single tab; TTY pads with 2+ spaces
+      const match = /^([a-z0-9][a-z0-9._-]*)(?:\t+|\s{2,})(.+?)\s*$/.exec(segment.trim())
       if (match && !seen.has(match[1])) {
         seen.add(match[1])
         result.push({ id: match[1], label: match[2] })

@@ -56,8 +56,8 @@ function loadSettings(): AgentSettings {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<AgentSettings> | null
     const provider = providers.find((candidate) => candidate.id === stored?.providerId && candidate.enabled) ?? firstEnabled
     const base = defaults(provider)
-    const modelValid = stored?.model === CUSTOM_MODEL || provider.models.some((candidate) => candidate.id === stored?.model)
-    return { ...base, ...stored, providerId: provider.id, model: modelValid && stored?.model ? stored.model : base.model }
+    const model = typeof stored?.model === 'string' && stored.model.trim() !== '' ? stored.model : base.model
+    return { ...base, ...stored, providerId: provider.id, model }
   } catch {
     return defaults(firstEnabled)
   }
@@ -102,7 +102,11 @@ export function useAgent({ engineRoot, projectDir, prepare, onFinished }: Option
 
   const provider = providers.find((candidate) => candidate.id === settings.providerId) ?? firstEnabled
   const [modelsByProvider, setModelsByProvider] = useState<Record<string, AgentOption[]>>(() => Object.fromEntries(discoveredModels))
-  const models = modelsByProvider[provider.id] ?? provider.models
+  const knownModels = modelsByProvider[provider.id] ?? provider.models
+  const models =
+    settings.model !== CUSTOM_MODEL && settings.model !== '' && !knownModels.some((candidate) => candidate.id === settings.model)
+      ? [...knownModels, { id: settings.model, label: settings.model }]
+      : knownModels
   const model = settings.model === CUSTOM_MODEL ? settings.customModel.trim() : settings.model
 
   useEffect(() => {
