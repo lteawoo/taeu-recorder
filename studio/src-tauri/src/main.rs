@@ -1,11 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
+#[cfg(target_os = "macos")]
+use std::sync::OnceLock;
 use std::thread::{self, JoinHandle};
 
 use serde::Serialize;
@@ -126,17 +129,83 @@ fn projects_dir(app: tauri::AppHandle) -> Result<String, String> {
     Ok(plain(&documents.join("taeu-recorder")))
 }
 
-/// 자식 프로세스가 볼 PATH. 에이전트가 `tvr`와 `node`라는 이름만으로 앱의 것을 부르게 앞에 둔다
-fn tool_path(app: &tauri::AppHandle) -> Result<std::ffi::OsString, String> {
-    let mut dirs = Vec::new();
-    match bundled(app, "bin") {
-        Some(bin) => dirs.push(bin),
-        None => dirs.push(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(Path::new(".")).join("shims")),
-    }
-    if let Some(dir) = bundled_node().and_then(|node| node.parent().map(Path::to_path_buf)) {
+#[cfg(any(target_os = "macos", test))]
+const PATH_SENTINEL: &str = "__TVR_PATH__";
+
+#[cfg(any(target_os = "macos", test))]
+fn extract_delimited_path(output: &str) -> Option<&str> {
+    let (_, after) = output.split_once(PATH_SENTINEL)?;
+    let (value, _) = after.split_once(PATH_SENTINEL)?;
+    let trimmed = value.trim();
+    (!trimmed.is_empty()).then_some(trimmed)
+}
+
+fn push_unique_dir(dirs: &mut Vec<PathBuf>, seen: &mut HashSet<PathBuf>, dir: PathBuf) {
+    if !dir.as_os_str().is_empty() && seen.insert(dir.clone()) {
         dirs.push(dir);
     }
-    dirs.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+}
+
+/// macOS Finder·Spotlight에서 연 GUI 앱은 최소 PATH만 받으므로 로그인 셸의 PATH를 한 번 읽어 둔다
+#[cfg(target_os = "macos")]
+fn macos_login_path() -> Option<&'static OsString> {
+    static CACHED: OnceLock<Option<OsString>> = OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+            let script = format!("printf '{PATH_SENTINEL}%s{PATH_SENTINEL}' \"$PATH\"");
+            let output = Command::new(shell)
+                .args(["-ilc", &script])
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output()
+                .ok()?;
+            if !output.status.success() {
+                return None;
+            }
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            extract_delimited_path(&stdout).map(OsString::from)
+        })
+        .as_ref()
+}
+
+/// 자식 프로세스가 볼 PATH. 에이전트가 `tvr`와 `node`라는 이름만으로 앱의 것을 부르게 앞에 둔다
+fn tool_path(app: &tauri::AppHandle) -> Result<OsString, String> {
+    let mut dirs = Vec::new();
+    let mut seen = HashSet::new();
+    match bundled(app, "bin") {
+        Some(bin) => push_unique_dir(&mut dirs, &mut seen, bin),
+        None => push_unique_dir(
+            &mut dirs,
+            &mut seen,
+            Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(Path::new(".")).join("shims"),
+        ),
+    }
+    if let Some(dir) = bundled_node().and_then(|node| node.parent().map(Path::to_path_buf)) {
+        push_unique_dir(&mut dirs, &mut seen, dir);
+    }
+    for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
+        push_unique_dir(&mut dirs, &mut seen, dir);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(login_path) = macos_login_path() {
+            for dir in std::env::split_paths(login_path) {
+                push_unique_dir(&mut dirs, &mut seen, dir);
+            }
+        }
+        let mut fallback = vec![PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")];
+        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+            fallback.push(home.join(".local/bin"));
+            fallback.push(home.join(".cargo/bin"));
+            fallback.push(home.join(".npm-global/bin"));
+        }
+        for dir in fallback {
+            if dir.is_dir() {
+                push_unique_dir(&mut dirs, &mut seen, dir);
+            }
+        }
+    }
     std::env::join_paths(dirs).map_err(|error| error.to_string())
 }
 
@@ -259,4 +328,30 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("failed to start studio");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{extract_delimited_path, push_unique_dir, PATH_SENTINEL};
+    use std::collections::HashSet;
+    use std::path::PathBuf;
+
+    #[test]
+    fn extracts_path_between_sentinels_ignoring_shell_noise() {
+        let noisy = format!("Welcome banner\n{PATH_SENTINEL}/opt/homebrew/bin:/Users/me/.local/bin{PATH_SENTINEL}\nbye");
+        assert_eq!(extract_delimited_path(&noisy), Some("/opt/homebrew/bin:/Users/me/.local/bin"));
+        assert_eq!(extract_delimited_path("no sentinel here"), None);
+        assert_eq!(extract_delimited_path(&format!("{PATH_SENTINEL}   {PATH_SENTINEL}")), None);
+    }
+
+    #[test]
+    fn deduplicates_dirs_preserving_first_order() {
+        let mut dirs = Vec::new();
+        let mut seen = HashSet::new();
+        push_unique_dir(&mut dirs, &mut seen, PathBuf::from("/a"));
+        push_unique_dir(&mut dirs, &mut seen, PathBuf::from("/b"));
+        push_unique_dir(&mut dirs, &mut seen, PathBuf::from("/a"));
+        push_unique_dir(&mut dirs, &mut seen, PathBuf::from(""));
+        assert_eq!(dirs, vec![PathBuf::from("/a"), PathBuf::from("/b")]);
+    }
 }
