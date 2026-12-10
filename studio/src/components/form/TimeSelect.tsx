@@ -57,7 +57,7 @@ export function TimeSelect({ label, value, marks, emptyLabel, onChange }: Props)
           {emptyLabel && <SelectItem value={NONE}>{emptyLabel}</SelectItem>}
           {options(marks, value, emptyLabel !== undefined).map((item) => (
             <SelectItem key={item.name} value={refValue(item.name)}>
-              {item.name}
+              {item.name}{' '}
               <span className="text-xs text-muted-foreground">{item.note}</span>
             </SelectItem>
           ))}

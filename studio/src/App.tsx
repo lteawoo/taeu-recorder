@@ -9,7 +9,7 @@ import { SettingsPage, type SettingsTab } from '@/components/SettingsPage'
 import { Notices } from '@/components/Notices'
 import { DesignPreview } from '@/components/preview/DesignPreview'
 import { LogPanel } from '@/components/preview/LogPanel'
-import { PreviewPanel } from '@/components/preview/PreviewPanel'
+import { PreviewPanel, type ScenePlayhead } from '@/components/preview/PreviewPanel'
 import { TimelinePanel } from '@/components/timeline/TimelinePanel'
 import { StatusBar } from '@/components/StatusBar'
 import { TopBar } from '@/components/TopBar'
@@ -88,6 +88,7 @@ export default function App() {
   const [logOpen, setLogOpen] = useState(() => localStorage.getItem(LOG_OPEN_KEY) !== 'false')
   const [filesKey, refreshFiles] = useReducer(increment, 0)
   const [previewKey, refreshPreview] = useReducer(increment, 0)
+  const [scenePlayhead, setScenePlayhead] = useState<ScenePlayhead | null>(null)
 
   const toggleLog = useCallback(() => {
     setLogOpen((previous) => {
@@ -244,6 +245,8 @@ export default function App() {
     return <BridgeDown />
   }
 
+  const selectedSceneName = selectedItem?.kind === 'scene' ? selectedItem.scene : null
+
   return (
     <EnvironmentProvider engineRoot={engineRoot.root}>
       <div className="flex h-screen flex-col overflow-hidden">
@@ -327,7 +330,17 @@ export default function App() {
             {designing ? (
               <DesignPreview projectDir={dir} view={view} files={files} systems={systems} selection={selected} mode={designMode} onMode={setDesignMode} />
             ) : (
-              <PreviewPanel key={dir} projectDir={dir} name={view.name} version={previewKey} />
+              <PreviewPanel
+                key={dir}
+                projectDir={dir}
+                name={view.name}
+                version={previewKey}
+                filesVersion={filesKey}
+                selectedScene={selectedSceneName}
+                selectedTake={selectedSceneName ? files.takes[selectedSceneName] : undefined}
+                selectedFailure={selectedSceneName ? files.failures[selectedSceneName] : undefined}
+                onSceneTime={setScenePlayhead}
+              />
             )}
             {logOpen && <LogPanel lines={engine.lines} running={engine.running} onClose={toggleLog} />}
           </main>
@@ -340,6 +353,7 @@ export default function App() {
             tab={tab}
             onTab={setTab}
             onPreview={setDesignMode}
+            scenePlayhead={scenePlayhead}
             target={target}
             onAsk={ask}
             onClearTarget={() => {

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clapperboard, RectangleHorizontal, Sparkles, Trash2, Video } from 'lucide-react'
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clapperboard, RectangleHorizontal, Sparkles, Trash2, Video } from 'lucide-react'
 import { ActionMenu, type MenuEntry } from '@/components/ActionMenu'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ interface Props {
   index: number
   count: number
   take: Take | undefined
+  hasFailure: boolean
   fileMissing: boolean
   selected: boolean
   invalid: boolean
@@ -36,7 +37,7 @@ function TakeStatus({ take }: { take: Take | undefined }) {
   )
 }
 
-export function TimelineRow({ item, index, count, take, fileMissing, selected, invalid, onSelect, onMove, onRemove, onRecord, onAsk }: Props) {
+export function TimelineRow({ item, index, count, take, hasFailure, fileMissing, selected, invalid, onSelect, onMove, onRemove, onRecord, onAsk }: Props) {
   const isCover = item.kind === 'cover'
   const Icon = isCover ? RectangleHorizontal : Clapperboard
   const title = isCover ? item.title || t('timeline.untitledCover') : item.scene
@@ -65,7 +66,7 @@ export function TimelineRow({ item, index, count, take, fileMissing, selected, i
         }
       }}
       className={cn(
-        'group flex items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 outline-none hover:bg-accent/50 focus-visible:border-ring',
+        'group flex select-none items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 outline-none hover:bg-accent/50 focus-visible:border-ring',
         selected && 'border-border bg-accent',
       )}
     >
@@ -74,6 +75,11 @@ export function TimelineRow({ item, index, count, take, fileMissing, selected, i
       <div className="grid min-w-0 flex-1 gap-0.5">
         <span className="flex items-center gap-1.5 truncate text-sm">
           <span className={cn('truncate', !isCover && 'font-mono')}>{title}</span>
+          {hasFailure && (
+            <span title={t('timeline.hasFailure')} className="inline-flex shrink-0">
+              <AlertTriangle className="size-3.5 text-amber-400" aria-label={t('timeline.hasFailure')} />
+            </span>
+          )}
           {invalid && <span className="size-1.5 shrink-0 rounded-full bg-destructive" title={t('timeline.needsFix')} />}
         </span>
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
