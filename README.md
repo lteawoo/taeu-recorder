@@ -32,7 +32,7 @@ Instead of capturing your screen and editing the footage, what to click and what
 
 ### Requirements
 
-- Windows 10 or 11. Other platforms are not built yet.
+- Windows 10 or 11 (x64) or macOS (Apple Silicon / Intel).
 - Microsoft Edge or Google Chrome, used for recording.
 - One of Claude Code, Codex, or Antigravity CLI, signed in. It writes and fixes scenes. Editing captions, covers and design, and rendering, work without it.
 
@@ -44,10 +44,12 @@ Download the installer from [Releases](https://github.com/lteawoo/taeu-recorder/
 git clone https://github.com/lteawoo/taeu-recorder.git
 cd taeu-recorder/studio
 npm install
-npm run dist      # → src-tauri/target/release/bundle/nsis/taeu-recorder_<version>_x64-setup.exe
+npm run dist      # Windows → bundle/nsis/*_x64-setup.exe, macOS → bundle/dmg/*_<arch>.dmg
 ```
 
-The installer carries its own Node runtime and FFmpeg, so the PC needs nothing else installed. It is not signed yet: on the Windows warning choose **More info → Run anyway**.
+The installer carries its own Node runtime and FFmpeg, so the PC needs nothing else installed. Builds are not code-signed yet:
+- On Windows, choose **More info → Run anyway** on the SmartScreen warning.
+- On macOS, drag **taeu-recorder** to Applications and clear quarantine once (`xattr -cr /Applications/taeu-recorder.app`) or allow it in **System Settings → Privacy & Security**.
 
 ## Quick start
 

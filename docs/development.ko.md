@@ -47,21 +47,21 @@ cd studio && npm run dev
 
 소스에서 띄울 때 촬영·합성은 PATH의 `node`를, AI 탭은 PATH의 `claude`, `codex`, `agy`를 쓴다. 에이전트가 쓰는 `tvr` 명령은 `studio/shims/`에 있고, 앱(또는 개발용 서버)이 에이전트를 띄울 때 PATH 앞에 넣어 준다.
 
-GitHub Actions 워크플로는 `.github/workflows/`에 있다. `ci.yml`은 엔진 타입 검사·테스트, studio 테스트·빌드, Rust `cargo check`를 실행하고, `release.yml`은 `v*` 태그에서 Windows NSIS 설치 파일을 빌드해 SHA-256 체크섬과 함께 Draft Release를 만든다.
+GitHub Actions 워크플로는 `.github/workflows/`에 있다. `ci.yml`은 엔진 타입 검사·테스트, studio 테스트·빌드, Windows·macOS Rust `cargo test`를 실행하고, `release.yml`은 `v*` 태그에서 Windows(x64 NSIS)와 macOS(Apple Silicon·Intel DMG) 설치 파일을 빌드해 SHA-256 체크섬과 함께 Draft Release를 만든다.
 
 ## 설치 파일 만들기
 
 ```bash
 cd studio
 npm install
-npm run dist      # src-tauri/target/release/bundle/nsis/ 에 설치 파일이 나온다
+npm run dist      # Windows → bundle/nsis/, macOS → bundle/dmg/
 ```
 
 설치 파일에는 화면, Node 실행 파일, 엔진과 그 라이브러리(ffmpeg 포함), 예제가 들어간다.
 
 - 설치본은 PC에 깔린 Node가 아니라 같이 넣은 Node로 엔진을 돌린다. 빌드한 PC의 Node가 그대로 들어가므로 Node 24 이상으로 빌드한다.
 - 예제와 새 프로젝트의 기본 자리는 `문서/taeu-recorder/`다. 설치 폴더는 업데이트 때 덮어써지므로 작업물을 두지 않는다.
-- 지금은 Windows(NSIS)만 만든다. 서명이 없어 설치할 때 Windows 경고가 뜬다.
+- Windows는 NSIS 설치 파일(`x64`), macOS는 DMG(`aarch64`·`x64`)를 만든다. Apple 서명 시크릿을 넣지 않으면 미서명 상태로 빌드된다.
 - 같이 들어가는 ffmpeg는 GPL 빌드다. 외부에 배포할 때는 라이선스 고지를 함께 둔다.
 
 ## 버전

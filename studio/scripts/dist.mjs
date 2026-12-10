@@ -1,0 +1,20 @@
+import { spawnSync } from 'node:child_process'
+import path from 'node:path'
+
+const studio = path.resolve(import.meta.dirname, '..')
+const extraArgs = process.argv.slice(2)
+const hasBundleFlag = extraArgs.some((arg) => arg === '--bundles' || arg === '-b')
+
+const defaultBundle = process.platform === 'win32' ? 'nsis' : process.platform === 'darwin' ? 'dmg' : null
+const tauriCli = path.join(studio, 'node_modules', '@tauri-apps', 'cli', 'tauri.js')
+const args = [tauriCli, 'build', '--config', 'src-tauri/tauri.dist.conf.json']
+if (!hasBundleFlag && defaultBundle) {
+  args.push('--bundles', defaultBundle)
+}
+args.push(...extraArgs)
+
+const result = spawnSync(process.execPath, args, { cwd: studio, stdio: 'inherit' })
+if (result.error) {
+  throw result.error
+}
+process.exit(result.status ?? 1)

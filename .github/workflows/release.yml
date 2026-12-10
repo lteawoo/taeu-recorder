@@ -10,9 +10,48 @@ permissions:
   contents: write
 
 jobs:
-  windows-installer:
-    name: Build Windows installer (Draft Release)
-    runs-on: windows-latest
+  prepare:
+    name: Verify version and tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - id: meta
+        run: |
+          version=$(node -p "require('./package.json').version")
+          expected="v$version"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$expected" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            os: windows-latest
+            dir: studio/src-tauri/target/release/bundle/nsis
+            ext: .exe
+          - name: macos-aarch64
+            os: macos-latest
+            dir: studio/src-tauri/target/release/bundle/dmg
+            ext: .dmg
+          - name: macos-x64
+            os: macos-15-intel
+            dir: studio/src-tauri/target/release/bundle/dmg
+            ext: .dmg
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
@@ -28,61 +67,96 @@ jobs:
         with:
           workspaces: studio/src-tauri
 
-      - name: Verify version and tag
-        id: meta
-        shell: pwsh
-        run: |
-          $version = node -p "require('./package.json').version"
-          $expectedTag = "v$version"
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $expectedTag) {
-            throw "Tag $env:GITHUB_REF_NAME does not match package.json version $version"
-          }
-          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "tag=$expectedTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-
       - name: Install Studio dependencies and build installer
         working-directory: studio
+        env:
+          # Optional Apple signing & notarization secrets; when unset, macOS builds an ad-hoc unsigned .dmg
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           npm ci
           npm run dist
 
-      - name: Compute installer SHA-256 and draft release notes
-        id: artifact
-        shell: pwsh
+      - name: Collect installer and compute SHA-256
+        env:
+          BUNDLE_DIR: ${{ matrix.dir }}
+          BUNDLE_EXT: ${{ matrix.ext }}
+          TARGET_NAME: ${{ matrix.name }}
         run: |
-          $installer = Get-ChildItem "studio/src-tauri/target/release/bundle/nsis/taeu-recorder_*_x64-setup.exe" | Select-Object -First 1
-          if (-not $installer) {
-            throw "NSIS installer not found"
-          }
-          $hash = (Get-FileHash -Algorithm SHA256 -Path $installer.FullName).Hash.ToLowerInvariant()
-          "path=$($installer.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "name=$($installer.Name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          node --input-type=module -e "
+            import { createHash } from 'node:crypto'
+            import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+            import path from 'node:path'
+            const dir = process.env.BUNDLE_DIR
+            const ext = process.env.BUNDLE_EXT
+            const files = readdirSync(dir).filter((f) => f.endsWith(ext)).sort()
+            if (files.length === 0) throw new Error('Installer not found in ' + dir)
+            const file = files[0]
+            const src = path.join(dir, file)
+            const out = 'dist-artifact'
+            mkdirSync(out, { recursive: true })
+            copyFileSync(src, path.join(out, file))
+            const hash = createHash('sha256').update(readFileSync(src)).digest('hex')
+            writeFileSync(path.join(out, process.env.TARGET_NAME + '.sha256'), hash + '  ' + file + '\n')
+            console.log(hash, file)
+          "
 
-          $notes = @(
-            '## Install'
-            ''
-            "Download ``$($installer.Name)`` below and run it. It installs for the current user only and needs no administrator rights."
-            ''
-            '- **Windows 10 or 11** only for now.'
-            '- The installer is **not signed yet**. On the Windows warning choose **More info -> Run anyway**.'
-            '- It carries its own Node runtime and FFmpeg, so nothing else has to be installed.'
-            ''
-            "SHA-256: ``$hash``"
-          ) -join "`n"
-          Set-Content -Path "release-notes.md" -Value $notes -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.name }}
+          path: dist-artifact/*
+          if-no-files-found: error
 
-      - name: Publish Draft Release
+  publish:
+    name: Publish Draft Release
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Write draft release notes
+        run: |
+          set -euo pipefail
+          {
+            echo "## Install"
+            echo ""
+            echo "- **Windows (x64)**: download \`taeu-recorder_*_x64-setup.exe\`. On the unsigned warning choose **More info -> Run anyway**."
+            echo "- **macOS (Apple Silicon)**: download \`taeu-recorder_*_aarch64.dmg\` and drag **taeu-recorder** to Applications."
+            echo "- **macOS (Intel)**: download \`taeu-recorder_*_x64.dmg\` and drag **taeu-recorder** to Applications."
+            echo "- Unsigned macOS builds require clearing quarantine once: \`xattr -cr /Applications/taeu-recorder.app\` (or allow it in **System Settings -> Privacy & Security**)."
+            echo "- Each installer bundles its own Node runtime and FFmpeg."
+            echo ""
+            echo "## SHA-256"
+            echo ""
+            echo '```text'
+            cat artifacts/*.sha256 | sort -k2
+            echo '```'
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Upload installers to Draft Release
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: pwsh
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
-          $installer = "${{ steps.artifact.outputs.path }}"
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $installer --clobber
-            gh release edit $tag --notes-file release-notes.md
-          } else {
-            gh release create $tag $installer --draft --title $tag --notes-file release-notes.md --generate-notes
-          }
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(artifacts/*.exe artifacts/*.dmg)
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "No installer artifacts found" >&2
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            gh release edit "$TAG" --notes-file release-notes.md
+          else
+            gh release create "$TAG" "${assets[@]}" --draft --title "$TAG" --notes-file release-notes.md --generate-notes
+          fi

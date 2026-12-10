@@ -5,7 +5,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": "all",
     "resources": {
       "resources/engine/": "engine/",
       "resources/bin/": "bin/",
