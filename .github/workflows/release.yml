@@ -154,9 +154,9 @@ jobs:
             echo "No installer artifacts found" >&2
             exit 1
           fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${assets[@]}" --clobber
-            gh release edit "$TAG" --notes-file release-notes.md
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md
           else
-            gh release create "$TAG" "${assets[@]}" --draft --title "$TAG" --notes-file release-notes.md --generate-notes
+            gh release create "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --draft --title "$TAG" --notes-file release-notes.md --generate-notes
           fi
