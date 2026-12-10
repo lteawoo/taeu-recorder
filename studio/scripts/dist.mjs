@@ -13,7 +13,14 @@ if (!hasBundleFlag && defaultBundle) {
 }
 args.push(...extraArgs)
 
-const result = spawnSync(process.execPath, args, { cwd: studio, stdio: 'inherit' })
+const env = { ...process.env }
+for (const key of Object.keys(env)) {
+  if (key.startsWith('APPLE_') && env[key] === '') {
+    delete env[key]
+  }
+}
+
+const result = spawnSync(process.execPath, args, { cwd: studio, env, stdio: 'inherit' })
 if (result.error) {
   throw result.error
 }
