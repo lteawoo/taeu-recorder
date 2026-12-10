@@ -38,7 +38,13 @@
 
 ### 내려받기
 
-[Releases](https://github.com/lteawoo/taeu-recorder/releases/latest)에서 설치 파일을 내려받습니다. 직접 만들려면 다음과 같이 합니다(Node 24와 Rust 필요).
+macOS에서는 Homebrew로 바로 설치할 수 있습니다(Apple Silicon · Intel 자동 선택, 미서명 앱이 바로 열리도록 설치 중 `com.apple.quarantine` 속성을 제거합니다).
+
+```bash
+brew install --cask lteawoo/tap/taeu-recorder
+```
+
+또는 [Releases](https://github.com/lteawoo/taeu-recorder/releases/latest)에서 설치 파일을 내려받습니다. 직접 만들려면 다음과 같이 합니다(Node 24와 Rust 필요).
 
 ```bash
 git clone https://github.com/lteawoo/taeu-recorder.git

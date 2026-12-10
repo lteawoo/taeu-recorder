@@ -38,7 +38,13 @@ Instead of capturing your screen and editing the footage, what to click and what
 
 ### Download
 
-Download the installer from [Releases](https://github.com/lteawoo/taeu-recorder/releases/latest). To build it yourself (needs Node 24 and Rust):
+On macOS, install via Homebrew (Apple Silicon & Intel; the cask clears `com.apple.quarantine` during install so the unsigned app launches directly):
+
+```bash
+brew install --cask lteawoo/tap/taeu-recorder
+```
+
+Or download the installer from [Releases](https://github.com/lteawoo/taeu-recorder/releases/latest). To build it yourself (needs Node 24 and Rust):
 
 ```bash
 git clone https://github.com/lteawoo/taeu-recorder.git
