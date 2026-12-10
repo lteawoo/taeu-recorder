@@ -34,6 +34,7 @@ Commands and the project format are in [guide.md](guide.md).
 ```bash
 cd studio
 npm install
+npm test            # provider protocol unit tests
 npx tauri dev       # needs Rust
 ```
 
@@ -44,7 +45,9 @@ node studio/dev-bridge.ts     # 127.0.0.1:1421
 cd studio && npm run dev
 ```
 
-From source, recording and rendering use `node` from PATH and the AI tab uses `claude` from PATH. The `tvr` command the agent uses is in `studio/shims/`; the app (or the development server) puts it first on PATH when it starts the agent.
+From source, recording and rendering use `node` from PATH and the AI tab uses `claude`, `codex`, or `agy` from PATH. The `tvr` command the agent uses is in `studio/shims/`; the app (or the development server) puts it first on PATH when it starts the agent.
+
+GitHub Actions workflows live in `.github/workflows/`: `ci.yml` runs engine typecheck/tests, studio tests/build, and Rust `cargo check`; `release.yml` builds the Windows NSIS installer on `v*` tags and creates a Draft Release with its SHA-256 checksum.
 
 ## Building the installer
 

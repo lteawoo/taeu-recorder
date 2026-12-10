@@ -34,9 +34,8 @@ function StatusIcon({ status }: { status: EnvironmentState['checks'][CheckId]['s
 
 function Row({ item, env }: { item: Item; env: EnvironmentState }) {
   const check = env.checks[item.id]
-  const { action } = item
+  const action = item.id === 'login' && !env.canLoginAction ? undefined : item.action
   const working = action !== undefined && env.acting === action.id
-  // 로그인은 Claude Code가 있어야 할 수 있다
   const blocked = item.id === 'login' && env.checks.agent.status !== 'ok'
 
   return (

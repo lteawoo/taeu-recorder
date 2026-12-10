@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type AgentMode, type Conversation, type ConversationSummary, listConversations, loadConversation, newConversation, saveConversation, summarize } from '@/agents/conversations'
-import { type AgentEvent, type AgentProvider, DEFAULT_EFFORT, providers } from '@/agents/providers'
+import { type AgentEvent, type AgentOption, type AgentProvider, DEFAULT_EFFORT, DEFAULT_MODEL, providers } from '@/agents/providers'
 import type { AgentAccess } from '@/agents/prompts'
 import { type AgentTarget, type Suggestion, isSuggest, parseSuggestions } from '@/agents/target'
+import { bridge } from '@/bridge'
 import { t } from '@/i18n'
 import { useRunner } from '@/run/useRunner'
 
@@ -42,6 +43,7 @@ interface Options {
 
 const STORAGE_KEY = 'studio.agent'
 const MAX_ENTRIES = 1000
+const discoveredModels = new Map<string, AgentOption[]>()
 
 const firstEnabled = providers.find((provider) => provider.enabled) ?? providers[0]
 
@@ -53,10 +55,39 @@ function loadSettings(): AgentSettings {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<AgentSettings> | null
     const provider = providers.find((candidate) => candidate.id === stored?.providerId && candidate.enabled) ?? firstEnabled
-    return { ...defaults(provider), ...stored, providerId: provider.id }
+    const base = defaults(provider)
+    const sameProvider = stored?.providerId === provider.id
+    const model = sameProvider && typeof stored?.model === 'string' && stored.model.trim() !== '' ? stored.model : base.model
+    return { ...base, ...(sameProvider ? stored : {}), providerId: provider.id, model }
   } catch {
     return defaults(firstEnabled)
   }
+}
+
+function discoverProviderModels(provider: AgentProvider, cwd: string): Promise<AgentOption[] | null> {
+  const spec = provider.listModels
+  if (!spec) {
+    return Promise.resolve(null)
+  }
+  return new Promise((resolve) => {
+    const lines: string[] = []
+    bridge
+      .run(
+        { id: crypto.randomUUID(), program: spec.program, args: spec.args, cwd },
+        (line) => {
+          lines.push(line)
+        },
+        (code) => {
+          if (code !== 0) {
+            resolve(null)
+            return
+          }
+          const found = spec.parse(lines)
+          resolve(found.length > 0 ? [{ id: DEFAULT_MODEL, label: DEFAULT_MODEL }, ...found] : null)
+        },
+      )
+      .catch(() => resolve(null))
+  })
 }
 
 export function useAgent({ engineRoot, projectDir, prepare, onFinished }: Options) {
@@ -71,7 +102,30 @@ export function useAgent({ engineRoot, projectDir, prepare, onFinished }: Option
   const nextKey = useRef(0)
 
   const provider = providers.find((candidate) => candidate.id === settings.providerId) ?? firstEnabled
+  const [modelsByProvider, setModelsByProvider] = useState<Record<string, AgentOption[]>>(() => Object.fromEntries(discoveredModels))
+  const knownModels = modelsByProvider[provider.id] ?? provider.models
+  const models =
+    settings.model !== CUSTOM_MODEL && settings.model !== '' && !knownModels.some((candidate) => candidate.id === settings.model)
+      ? [...knownModels, { id: settings.model, label: settings.model }]
+      : knownModels
   const model = settings.model === CUSTOM_MODEL ? settings.customModel.trim() : settings.model
+
+  useEffect(() => {
+    if (!engineRoot || !provider.listModels || discoveredModels.has(provider.id)) {
+      return
+    }
+    let stale = false
+    void discoverProviderModels(provider, engineRoot).then((found) => {
+      if (stale || !found) {
+        return
+      }
+      discoveredModels.set(provider.id, found)
+      setModelsByProvider((previous) => ({ ...previous, [provider.id]: found }))
+    })
+    return () => {
+      stale = true
+    }
+  }, [engineRoot, provider])
 
   const update = useCallback((patch: Partial<AgentSettings>) => {
     setSettings((previous) => {
@@ -162,27 +216,35 @@ export function useAgent({ engineRoot, projectDir, prepare, onFinished }: Option
         return { ...event, costUsd: spent }
       }
       let sawResult = false
+      const parser = provider.createParser()
+      const emit = (rawEvents: AgentEvent[]) => {
+        const events = rawEvents.map(charge)
+        sawResult = sawResult || events.some((event) => event.kind === 'result')
+        if (!suggest) {
+          push(events)
+          return
+        }
+        // 답은 후보 목록(JSON)이라 글로 보여 주지 않고 고를 수 있는 카드로 바꾼다
+        for (const event of events) {
+          if (event.kind === 'result' && event.ok) {
+            const items = parseSuggestions(target, event.text)
+            push(items.length > 0 ? [{ kind: 'suggestions', target, items }] : [{ kind: 'error', text: t('agent.suggestParseFailed', { text: event.text.slice(0, 300) }) }])
+          }
+          if (event.kind !== 'text') {
+            push([event])
+          }
+        }
+      }
       try {
         const command = provider.buildCommand({ mode, access: access ?? settings.access, prompt, model, effort: provider.efforts ? settings.effort : null, projectDir, engineRoot, sessionId: resumed })
         const outcome = await runner.start({ ...command, cwd: projectDir }, (line) => {
-          seen.sessionId = provider.sessionId(line) ?? seen.sessionId
-          const events = provider.parseLine(line).map(charge)
-          sawResult = sawResult || events.some((event) => event.kind === 'result')
-          if (!suggest) {
-            push(events)
-            return
-          }
-          // 답은 후보 목록(JSON)이라 글로 보여 주지 않고 고를 수 있는 카드로 바꾼다
-          for (const event of events) {
-            if (event.kind === 'result' && event.ok) {
-              const items = parseSuggestions(target, event.text)
-              push(items.length > 0 ? [{ kind: 'suggestions', target, items }] : [{ kind: 'error', text: t('agent.suggestParseFailed', { text: event.text.slice(0, 300) }) }])
-            }
-            if (event.kind !== 'text') {
-              push([event])
-            }
-          }
+          const events = parser.push(line)
+          seen.sessionId = parser.sessionId() ?? seen.sessionId
+          emit(events)
         })
+        if (parser.flush) {
+          emit(parser.flush())
+        }
         seen.stopped = outcome.stopped
         if (outcome.stopped) {
           push([{ kind: 'info', text: t('run.stopped') }])
@@ -227,6 +289,7 @@ export function useAgent({ engineRoot, projectDir, prepare, onFinished }: Option
   return {
     settings,
     provider,
+    models,
     model,
     entries,
     conversationId,

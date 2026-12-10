@@ -20,5 +20,5 @@
       "@engine/*": ["../src/*"]
     }
   },
-  "include": ["src", "vite.config.ts", "dev-bridge.ts"]
+  "include": ["src", "test", "vite.config.ts", "dev-bridge.ts"]
 }

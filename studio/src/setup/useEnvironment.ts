@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { type AgentProvider, providers } from '@/agents/providers'
 import { bridge } from '@/bridge'
 import { getLanguage, t } from '@/i18n'
 import { joinPath } from '@/lib/paths'
@@ -20,6 +21,15 @@ export const isWindows = navigator.userAgent.includes('Windows')
 interface Outcome {
   code: number | null
   lines: string[]
+}
+
+interface ProviderCheckResult {
+  provider: AgentProvider
+  installed: boolean
+  version: string
+  loggedIn: boolean
+  authDetail?: string
+  authCheckedOnRun: boolean
 }
 
 /** 명령 하나를 끝까지 돌리고 출력을 모은다. 실행 파일이 없으면 예외 */
@@ -78,40 +88,83 @@ async function checkEngine(engineRoot: string): Promise<EngineCheck> {
   }
 }
 
-async function checkAgent(cwd: string): Promise<Pick<Record<CheckId, CheckState>, 'agent' | 'login'>> {
-  let version: Outcome
+async function checkOneProvider(provider: AgentProvider, cwd: string): Promise<ProviderCheckResult> {
+  let versionOutcome: Outcome
   try {
-    version = await execute('claude', ['--version'], cwd)
-  } catch {
-    return { agent: { status: 'missing', detail: () => t('env.detail.agentMissing') }, login: { status: 'missing', detail: () => t('env.detail.loginNeedsAgent') } }
-  }
-  const agent: CheckState = { status: 'ok', detail: () => version.lines[0] ?? '' }
-  try {
-    const status = lastJson([(await execute('claude', ['auth', 'status'], cwd)).lines.join('')])
-    if (status?.loggedIn === true) {
-      const plan = typeof status.subscriptionType === 'string' ? ` · ${status.subscriptionType}` : ''
-      return { agent, login: { status: 'ok', detail: () => `${t('env.detail.loggedIn')}${plan}` } }
+    versionOutcome = await execute(provider.env.program, provider.env.versionArgs, cwd)
+    if (versionOutcome.code !== 0) {
+      return { provider, installed: false, version: '', loggedIn: false, authCheckedOnRun: false }
     }
   } catch {
-    // 상태를 읽지 못하면 로그인되지 않은 것으로 본다
+    return { provider, installed: false, version: '', loggedIn: false, authCheckedOnRun: false }
   }
-  return { agent, login: { status: 'missing', detail: () => t('env.detail.loginNeeded') } }
+  const version = versionOutcome.lines.map((line) => line.trim()).find(Boolean) ?? ''
+  if (!provider.env.authArgs || !provider.env.parseAuth) {
+    return { provider, installed: true, version, loggedIn: true, authCheckedOnRun: true }
+  }
+  try {
+    const auth = provider.env.parseAuth(await execute(provider.env.program, provider.env.authArgs, cwd))
+    return { provider, installed: true, version, loggedIn: auth.loggedIn, authDetail: auth.detail, authCheckedOnRun: false }
+  } catch {
+    return { provider, installed: true, version, loggedIn: false, authCheckedOnRun: false }
+  }
 }
 
-function actionCommand(action: ActionId, engineRoot: string): { program: string; args: string[] } {
+async function checkAgents(cwd: string): Promise<{ checks: Pick<Record<CheckId, CheckState>, 'agent' | 'login'>; loginTarget: AgentProvider | null }> {
+  const results = await Promise.all(providers.filter((provider) => provider.enabled).map((provider) => checkOneProvider(provider, cwd)))
+  const installed = results.filter((result) => result.installed)
+  if (installed.length === 0) {
+    return {
+      checks: {
+        agent: { status: 'missing', detail: () => t('env.detail.agentMissing') },
+        login: { status: 'missing', detail: () => t('env.detail.loginNeedsAgent') },
+      },
+      loginTarget: null,
+    }
+  }
+  const agent: CheckState = {
+    status: 'ok',
+    detail: () => installed.map((result) => (result.version ? `${result.provider.label} (${result.version})` : result.provider.label)).join(' · '),
+  }
+  const ready = installed.filter((result) => result.loggedIn)
+  if (ready.length > 0) {
+    const login: CheckState = {
+      status: 'ok',
+      detail: () =>
+        ready
+          .map((result) => {
+            if (result.authCheckedOnRun) {
+              return `${result.provider.label} (${t('env.detail.authOnRun')})`
+            }
+            const suffix = result.authDetail ? ` · ${result.authDetail}` : ''
+            return `${result.provider.label} (${t('env.detail.loggedIn')}${suffix})`
+          })
+          .join(' · '),
+    }
+    return { checks: { agent, login }, loginTarget: null }
+  }
+  const loginTarget = installed.find((result) => result.provider.env.loginCommand)?.provider ?? null
+  return {
+    checks: { agent, login: { status: 'missing', detail: () => t('env.detail.loginNeeded') } },
+    loginTarget,
+  }
+}
+
+function actionCommand(action: ActionId, engineRoot: string, loginTarget: AgentProvider | null): { program: string; args: string[] } | null {
   if (action === 'browser') {
     return { program: 'node', args: [joinPath(engineRoot, 'node_modules', 'playwright-core', 'cli.js'), 'install', 'chromium'] }
   }
   if (action === 'agent') {
-    return { program: 'winget', args: ['install', '--id', 'Anthropic.ClaudeCode', '-e', '--accept-source-agreements', '--accept-package-agreements'] }
+    return providers.find((provider) => provider.env.windowsInstall)?.env.windowsInstall ?? null
   }
-  return { program: 'claude', args: ['auth', 'login'] }
+  return loginTarget?.env.loginCommand ?? null
 }
 
 /** 촬영·합성·AI에 필요한 것이 이 PC에 있는지 확인하고, 없는 것을 대신 설치하거나 로그인시킨다 */
 export function useEnvironment(engineRoot: string) {
   const [checks, setChecks] = useState(INITIAL)
   const [node, setNode] = useState('')
+  const [loginTarget, setLoginTarget] = useState<AgentProvider | null>(null)
   const [acting, setActing] = useState<ActionId | null>(null)
   const [progress, setProgress] = useState('')
   const round = useRef(0)
@@ -130,7 +183,13 @@ export function useEnvironment(engineRoot: string) {
         setNode(result.node)
       }
     })
-    await Promise.all([engine, checkAgent(engineRoot).then(apply)])
+    const agents = checkAgents(engineRoot).then((result) => {
+      apply(result.checks)
+      if (mine === round.current) {
+        setLoginTarget(result.loginTarget)
+      }
+    })
+    await Promise.all([engine, agents])
   }, [engineRoot])
 
   useEffect(() => {
@@ -139,11 +198,14 @@ export function useEnvironment(engineRoot: string) {
 
   const act = useCallback(
     async (action: ActionId) => {
+      const command = actionCommand(action, engineRoot, loginTarget)
+      if (!command) {
+        return
+      }
       setActing(action)
       setProgress(t('env.progress.starting'))
       try {
-        const { program, args } = actionCommand(action, engineRoot)
-        const { code, lines } = await execute(program, args, engineRoot, (line) => {
+        const { code, lines } = await execute(command.program, command.args, engineRoot, (line) => {
           if (line.trim() !== '') {
             setProgress(line.trim())
           }
@@ -155,12 +217,22 @@ export function useEnvironment(engineRoot: string) {
       setActing(null)
       await refresh()
     },
-    [engineRoot, refresh],
+    [engineRoot, loginTarget, refresh],
   )
 
   const ready = (ids: CheckId[]) => ids.every((id) => checks[id].status === 'ok')
 
-  return { checks, node, acting, progress, refresh, act, recordReady: ready(['browser', 'ffmpeg']), agentReady: ready(['agent', 'login']) }
+  return {
+    checks,
+    node,
+    canLoginAction: loginTarget !== null,
+    acting,
+    progress,
+    refresh,
+    act,
+    recordReady: ready(['browser', 'ffmpeg']),
+    agentReady: ready(['agent', 'login']),
+  }
 }
 
 export type EnvironmentState = ReturnType<typeof useEnvironment>

@@ -8,6 +8,7 @@
     "dev": "vite",
     "bridge": "node dev-bridge.ts",
     "build": "tsc -b && vite build",
+    "test": "node --test test/*.test.ts",
     "preview": "vite preview",
     "tauri": "tauri",
     "dist": "tauri build --config src-tauri/tauri.dist.conf.json"

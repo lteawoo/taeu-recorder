@@ -1,0 +1,88 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-installer:
+    name: Build Windows installer (Draft Release)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: studio/src-tauri
+
+      - name: Verify version and tag
+        id: meta
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $expectedTag = "v$version"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $expectedTag) {
+            throw "Tag $env:GITHUB_REF_NAME does not match package.json version $version"
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$expectedTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Install Studio dependencies and build installer
+        working-directory: studio
+        run: |
+          npm ci
+          npm run dist
+
+      - name: Compute installer SHA-256 and draft release notes
+        id: artifact
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "studio/src-tauri/target/release/bundle/nsis/taeu-recorder_*_x64-setup.exe" | Select-Object -First 1
+          if (-not $installer) {
+            throw "NSIS installer not found"
+          }
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $installer.FullName).Hash.ToLowerInvariant()
+          "path=$($installer.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "name=$($installer.Name)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+          $notes = @(
+            '## Install'
+            ''
+            "Download ``$($installer.Name)`` below and run it. It installs for the current user only and needs no administrator rights."
+            ''
+            '- **Windows 10 or 11** only for now.'
+            '- The installer is **not signed yet**. On the Windows warning choose **More info -> Run anyway**.'
+            '- It carries its own Node runtime and FFmpeg, so nothing else has to be installed.'
+            ''
+            "SHA-256: ``$hash``"
+          ) -join "`n"
+          Set-Content -Path "release-notes.md" -Value $notes -Encoding utf8
+
+      - name: Publish Draft Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $installer = "${{ steps.artifact.outputs.path }}"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $installer --clobber
+            gh release edit $tag --notes-file release-notes.md
+          } else {
+            gh release create $tag $installer --draft --title $tag --notes-file release-notes.md --generate-notes
+          }
