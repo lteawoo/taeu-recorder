@@ -148,6 +148,15 @@ describe('antigravity (agy) protocol', () => {
       ),
       [{ kind: 'error', text: 'exit 1' }],
     )
+    assert.deepEqual(
+      parser.push(
+        JSON.stringify({
+          event: 'step_update',
+          step_update: { step_index: 3, state: 'DONE', step_type: 'tool', tool_name: 'view_file', tool_info: { is_error: false, error: '' } },
+        }),
+      ),
+      [{ kind: 'tool', name: 'view_file', summary: '{"is_error":false,"error":""}' }],
+    )
 
     assert.deepEqual(
       parser.push(

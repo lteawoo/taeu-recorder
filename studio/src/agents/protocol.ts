@@ -291,8 +291,9 @@ export function createAgyParser(formatSessionStart: SessionStartFormatter = defa
             const summary = summarizeInput(info?.args ?? info?.input ?? info)
             events.push({ kind: 'tool', name, summary })
           }
-          if (step.state === 'DONE' && info && (info.is_error === true || typeof info.error === 'string')) {
-            events.push({ kind: 'error', text: clipText(String(info.error ?? info.output ?? 'Tool failed'), 300) })
+          const hasErrorText = typeof info?.error === 'string' && info.error.trim() !== ''
+          if (step.state === 'DONE' && info && (info.is_error === true || hasErrorText)) {
+            events.push({ kind: 'error', text: clipText(String(hasErrorText ? info.error : info.output ?? 'Tool failed'), 300) })
           }
           return events
         }

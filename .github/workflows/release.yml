@@ -82,6 +82,7 @@ jobs:
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $installer --clobber
+            gh release edit $tag --notes-file release-notes.md
           } else {
             gh release create $tag $installer --draft --title $tag --notes-file release-notes.md --generate-notes
           }

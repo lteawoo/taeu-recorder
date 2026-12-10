@@ -34,7 +34,7 @@ Instead of capturing your screen and editing the footage, what to click and what
 
 - Windows 10 or 11. Other platforms are not built yet.
 - Microsoft Edge or Google Chrome, used for recording.
-- Claude Code, signed in with a paid plan or API billing. It writes and fixes scenes. Editing captions, covers and design, and rendering, work without it.
+- One of Claude Code, Codex, or Antigravity CLI, signed in. It writes and fixes scenes. Editing captions, covers and design, and rendering, work without it.
 
 ### Download
 
@@ -75,10 +75,10 @@ A project folder holds `project.yml` (the timeline, captions and theme) and `sce
 ## Security and privacy
 
 - **Recording clicks for real.** It drives an actual browser. Order, submit and delete buttons do what they say, so record against a test account or a development environment.
-- **AI-written code runs on your PC.** Scenes are code, and recording runs them in your signed-in browser. When you let the AI explore and record, it may run only the engine commands; other shell commands are refused. That is a limit, not a sandbox.
-- **No telemetry.** taeu-recorder collects nothing. It talks to the site you record, to Claude Code under your own account, and to GitHub when you check for updates.
+- **AI-written code runs on your PC.** Scenes are code, and recording runs them in your signed-in browser. With Claude Code and Antigravity, command execution is restricted to the engine commands (`tvr`) in explore-and-record mode and denied in files-only mode. Codex runs in its `workspace-write` sandbox and cannot restrict shell commands to `tvr` only. That is a limit, not full isolation.
+- **No telemetry.** taeu-recorder collects nothing. It talks to the site you record, to the AI CLI you chose (Claude Code, Codex, or Antigravity) under your own account, and to GitHub when you check for updates.
 - **Your sign-in stays in the project.** A saved session lives in the project's `.auth/` folder. Do not share that folder.
-- **AI usage is billed to your own account.** Each conversation shows what it has cost so far.
+- **AI usage is billed to your own account.** When the chosen CLI reports cost, each conversation shows what it has cost so far.
 
 ## Limits
 
