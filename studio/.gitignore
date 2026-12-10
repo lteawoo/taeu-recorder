@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.verify/
+src-tauri/target/
+src-tauri/gen/
+*.tsbuildinfo
+src-tauri/resources/
+src-tauri/binaries/

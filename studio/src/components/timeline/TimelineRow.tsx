@@ -1,0 +1,99 @@
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clapperboard, RectangleHorizontal, Sparkles, Trash2, Video } from 'lucide-react'
+import { ActionMenu, type MenuEntry } from '@/components/ActionMenu'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { t } from '@/i18n'
+import { formatDateTime, formatSeconds } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import type { TimelineItem } from '@/project/document'
+import type { Take } from '@/project/useProjectFiles'
+
+interface Props {
+  item: TimelineItem
+  index: number
+  count: number
+  take: Take | undefined
+  fileMissing: boolean
+  selected: boolean
+  invalid: boolean
+  onSelect: () => void
+  onMove: (delta: number) => void
+  onRemove: () => void
+  /** 이 장면만 찍는다. 촬영할 수 없는 상태면 null */
+  onRecord: (() => void) | null
+  /** 장면은 그 항목을, 표지는 제목을 AI에 맡긴다 */
+  onAsk: () => void
+}
+
+function TakeStatus({ take }: { take: Take | undefined }) {
+  if (!take) {
+    return <Badge variant="outline">{t('timeline.notRecorded')}</Badge>
+  }
+  return (
+    <span className="truncate">
+      {t('timeline.takeStatus', { duration: formatSeconds(take.duration), count: Object.keys(take.marks).length, time: formatDateTime(take.recordedAt) })}
+    </span>
+  )
+}
+
+export function TimelineRow({ item, index, count, take, fileMissing, selected, invalid, onSelect, onMove, onRemove, onRecord, onAsk }: Props) {
+  const isCover = item.kind === 'cover'
+  const Icon = isCover ? RectangleHorizontal : Clapperboard
+  const title = isCover ? item.title || t('timeline.untitledCover') : item.scene
+  const menu: MenuEntry[] = [
+    ...(isCover ? [] : [{ label: t('menu.recordScene'), icon: <Video />, disabled: onRecord === null, onSelect: onRecord ?? undefined }]),
+    { label: isCover ? t('menu.refineTitle') : t('menu.askAi'), icon: <Sparkles />, onSelect: onAsk },
+    'separator',
+    { label: t('common.moveUp'), icon: <ArrowUp />, disabled: index === 0, onSelect: () => onMove(-1) },
+    { label: t('common.moveDown'), icon: <ArrowDown />, disabled: index === count - 1, onSelect: () => onMove(1) },
+    'separator',
+    { label: t('common.delete'), icon: <Trash2 />, danger: true, onSelect: onRemove },
+  ]
+
+  return (
+    <ActionMenu entries={menu} onOpen={onSelect}>
+    <div
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      data-testid={`timeline-item-${index}`}
+      onClick={onSelect}
+      onKeyDown={(event) => {
+        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault()
+          onSelect()
+        }
+      }}
+      className={cn(
+        'group flex items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 outline-none hover:bg-accent/50 focus-visible:border-ring',
+        selected && 'border-border bg-accent',
+      )}
+    >
+      <span className="w-4 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{index + 1}</span>
+      <Icon className={cn('size-4 shrink-0', isCover ? 'text-muted-foreground' : 'text-sky-300')} />
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <span className="flex items-center gap-1.5 truncate text-sm">
+          <span className={cn('truncate', !isCover && 'font-mono')}>{title}</span>
+          {invalid && <span className="size-1.5 shrink-0 rounded-full bg-destructive" title={t('timeline.needsFix')} />}
+        </span>
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          {isCover && <span>{t('timeline.coverMeta', { duration: formatSeconds(item.seconds ?? 2) })}</span>}
+          {!isCover && fileMissing && <Badge variant="destructive">{t('timeline.sceneFileMissing')}</Badge>}
+          {!isCover && !fileMissing && <TakeStatus take={take} />}
+        </span>
+      </div>
+      <div className={cn('flex shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100', selected && 'opacity-100')} onClick={(event) => event.stopPropagation()}>
+        <Button variant="ghost" size="icon-xs" aria-label={t('timeline.up')} title={t('timeline.up')} disabled={index === 0} onClick={() => onMove(-1)}>
+          <ChevronUp />
+        </Button>
+        <Button variant="ghost" size="icon-xs" aria-label={t('timeline.down')} title={t('timeline.down')} disabled={index === count - 1} onClick={() => onMove(1)}>
+          <ChevronDown />
+        </Button>
+        <Button variant="ghost" size="icon-xs" aria-label={t('common.delete')} title={t('common.delete')} onClick={onRemove}>
+          <Trash2 />
+        </Button>
+      </div>
+    </div>
+    </ActionMenu>
+  )
+}

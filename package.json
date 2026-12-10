@@ -1,0 +1,30 @@
+{
+  "name": "taeu-recorder",
+  "version": "0.2.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "description": "Scripted product demo videos: capture a browser scenario with pointer, zoom and spotlight effects, then compose covers, section titles and captions on top.",
+  "bin": {
+    "tvr": "./src/cli.ts"
+  },
+  "scripts": {
+    "tvr": "node src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "example": "node src/cli.ts record examples/hello && node src/cli.ts render examples/hello"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.3.0",
+    "playwright-core": "^1.65.2",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

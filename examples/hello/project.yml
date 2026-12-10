@@ -1,0 +1,22 @@
+name: hello
+systems:
+  Store: '#7dd3fc'
+
+timeline:
+  - cover: { title: Demo Store, sub: From search to order, seconds: 2 }
+
+  - scene: search
+    section: [Store, Find a product]
+    captions:
+      - { at: start, text: Search for what you need }
+      - { at: results, text: Pick the right product and add it }
+
+  - cover: { title: Placing the order, seconds: 1.6 }
+
+  - scene: order
+    section: [Store, Order]
+    captions:
+      - { at: start, text: Enter the recipient and place the order }
+      - { at: done, text: The order is accepted right away }
+
+  - cover: { title: Demo Store, sub: The end, seconds: 1.8 }

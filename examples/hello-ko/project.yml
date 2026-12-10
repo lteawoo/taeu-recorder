@@ -1,0 +1,22 @@
+name: hello-ko
+systems:
+  상점: '#7dd3fc'
+
+timeline:
+  - cover: { title: 데모 상점, sub: 검색부터 주문까지, seconds: 2 }
+
+  - scene: search
+    section: [상점, 상품 찾기]
+    captions:
+      - { at: start, text: 필요한 물건을 검색합니다 }
+      - { at: results, text: 맞는 상품을 골라 담습니다 }
+
+  - cover: { title: 주문서 작성, seconds: 1.6 }
+
+  - scene: order
+    section: [상점, 주문]
+    captions:
+      - { at: start, text: 받는 사람을 적고 주문합니다 }
+      - { at: done, text: 주문이 바로 접수됩니다 }
+
+  - cover: { title: 데모 상점, sub: 끝, seconds: 1.8 }

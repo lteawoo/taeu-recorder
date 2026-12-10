@@ -1,0 +1,363 @@
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react'
+import { explorePrompt } from '@/agents/prompts'
+import type { AgentTarget, Suggestion } from '@/agents/target'
+import { useAgent } from '@/agents/useAgent'
+import { bridge, isTauri } from '@/bridge'
+import { InspectorPanel, type InspectorTab } from '@/components/inspector/InspectorPanel'
+import { NewProjectDialog } from '@/components/NewProjectDialog'
+import { SettingsPage, type SettingsTab } from '@/components/SettingsPage'
+import { Notices } from '@/components/Notices'
+import { DesignPreview } from '@/components/preview/DesignPreview'
+import { LogPanel } from '@/components/preview/LogPanel'
+import { PreviewPanel } from '@/components/preview/PreviewPanel'
+import { TimelinePanel } from '@/components/timeline/TimelinePanel'
+import { TopBar } from '@/components/TopBar'
+import { Welcome } from '@/components/Welcome'
+import { Skeleton } from '@/components/ui/skeleton'
+import { t, useLanguage } from '@/i18n'
+import { joinPath } from '@/lib/paths'
+import { prepareExample } from '@/project/example'
+import { type ProjectView, insertCover, insertScene, moveItem, removeItem, setCaptionText, setCoverSub, setCoverTitle, setThemeValue } from '@/project/document'
+import { type PreviewMode, themeGroups } from '@/project/themeFields'
+import { useProject } from '@/project/useProject'
+import { useProjectFiles } from '@/project/useProjectFiles'
+import { useSiteSetup } from '@/project/useSiteSetup'
+import { type EngineJob, useEngine } from '@/run/useEngine'
+
+const DIR_KEY = 'studio.projectDir'
+const increment = (count: number) => count + 1
+
+function usedSystems(view: ProjectView) {
+  return [...new Set(view.timeline.flatMap((item) => (item.kind === 'scene' && item.section?.[0] ? [item.section[0]] : [])))]
+}
+
+function useEngineRoot() {
+  const [root, setRoot] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    bridge.engineRoot().then(setRoot, () => {
+      setFailed(true)
+    })
+  }, [])
+
+  return { root, failed }
+}
+
+function BridgeDown() {
+  return (
+    <div className="flex h-screen items-center justify-center p-8 text-center text-sm text-muted-foreground">
+      <div className="grid gap-2">
+        <span className="text-foreground">{t('app.bridgeDown.title')}</span>
+        <span>
+          {t('app.bridgeDown.before')}<code className="font-mono text-sky-300">node studio/dev-bridge.ts</code>{t('app.bridgeDown.after')}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function Loading() {
+  return (
+    <div className="flex min-h-0 flex-1 gap-3 p-3">
+      <Skeleton className="w-72" />
+      <Skeleton className="flex-1" />
+      <Skeleton className="w-100" />
+    </div>
+  )
+}
+
+export default function App() {
+  // 언어가 바뀌면 여기서부터 다시 그려져 아래의 t()가 새 문구를 낸다
+  useLanguage()
+  const engineRoot = useEngineRoot()
+  const [dir, setDir] = useState<string | null>(() => localStorage.getItem(DIR_KEY))
+  const [selection, setSelection] = useState<number | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [tab, setTab] = useState<InspectorTab>('properties')
+  const [designMode, setDesignMode] = useState<PreviewMode>('scene')
+  const [creating, setCreating] = useState(false)
+  const [settings, setSettings] = useState<SettingsTab | null>(null)
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('about')
+  const [projectsDir, setProjectsDir] = useState('')
+  const [asked, setAsked] = useState<AgentTarget | null>(null)
+  const [wholeProject, setWholeProject] = useState(false)
+  const [filesKey, refreshFiles] = useReducer(increment, 0)
+  const [previewKey, refreshPreview] = useReducer(increment, 0)
+
+  const project = useProject(dir)
+  const files = useProjectFiles(dir, filesKey)
+  const setup = useSiteSetup(dir, filesKey)
+  const { view } = project
+  const count = view?.timeline.length ?? 0
+  const selected = selection !== null && selection < count ? selection : null
+  const selectedItem = selected === null ? undefined : view?.timeline[selected]
+  const systems = useMemo(() => (view ? usedSystems(view) : []), [view])
+
+  // AI 버튼으로 잡은 값이 먼저고, 없으면 타임라인에서 고른 항목이 대상이 된다
+  const target: AgentTarget | null = asked ?? (selected !== null && !wholeProject ? { kind: 'item', item: selected } : null)
+
+  const select = (item: number | null) => {
+    setSelection(item)
+    setAsked(null)
+    setWholeProject(false)
+    const kind = item === null ? undefined : view?.timeline[item]?.kind
+    if (kind) {
+      setDesignMode(kind)
+    }
+  }
+
+  useEffect(() => {
+    bridge.projectsDir().then(setProjectsDir, () => {})
+  }, [])
+
+  useEffect(() => {
+    if (!dir && import.meta.env.DEV && engineRoot.root) {
+      setDir(joinPath(engineRoot.root, 'examples', 'hello'))
+    }
+  }, [dir, engineRoot.root])
+
+  const prepare = useCallback(async () => !project.dirty || (await project.save()), [project.dirty, project.save])
+
+  const onEngineDone = useCallback((job: EngineJob, ok: boolean) => {
+    refreshFiles()
+    if (job.kind === 'render' && ok) {
+      refreshPreview()
+    }
+  }, [])
+
+  const onAgentFinished = useCallback(() => {
+    void project.reload()
+    refreshFiles()
+    refreshPreview()
+  }, [project.reload])
+
+  const engine = useEngine({ engineRoot: engineRoot.root, projectDir: dir, prepare, onDone: onEngineDone })
+  const agent = useAgent({ engineRoot: engineRoot.root, projectDir: dir, prepare, onFinished: onAgentFinished })
+  const busy = engine.running || agent.running
+
+  const keepEdits = () => project.dirty && !window.confirm(t('app.confirmDiscard'))
+
+  const show = (next: string) => {
+    setNotice(null)
+    setSettings(null)
+    localStorage.setItem(DIR_KEY, next)
+    select(null)
+    setDir(next)
+  }
+
+  const openProject = async () => {
+    if (keepEdits()) {
+      return
+    }
+    const picked = await bridge.pickFolder()
+    if (!picked) {
+      return
+    }
+    if (!(await bridge.exists(joinPath(picked, 'project.yml')))) {
+      setNotice(t('app.noProjectFile', { path: picked }))
+      return
+    }
+    show(picked)
+  }
+
+  const explore = () => {
+    if (!view) {
+      return
+    }
+    setAsked(null)
+    setWholeProject(true)
+    setTab('agent')
+    agent.startNew()
+    void agent.run({ request: t('app.exploreRequest'), prompt: explorePrompt(view.site), target: null, targetLabel: t('app.exploreTarget'), access: 'run' })
+  }
+
+  const startNew = () => {
+    if (!keepEdits()) {
+      setCreating(true)
+    }
+  }
+
+  const openExample = async () => {
+    if (!engineRoot.root || keepEdits()) {
+      return
+    }
+    try {
+      show(await prepareExample(engineRoot.root))
+    } catch (error) {
+      setNotice(t('app.exampleFailed', { error: error instanceof Error ? error.message : String(error) }))
+    }
+  }
+
+  const openLink = (url: string) => {
+    bridge.openExternal(url).catch((error: unknown) => {
+      setNotice(t('app.linkFailed', { url, error: error instanceof Error ? error.message : String(error) }))
+    })
+  }
+
+  const ask = (next: AgentTarget) => {
+    setAsked(next)
+    setTab('agent')
+    const preview = next.kind === 'theme' ? themeGroups.find((group) => group.id === next.group)?.preview : null
+    if (preview) {
+      setDesignMode(preview)
+    }
+  }
+
+  const apply = (to: AgentTarget, suggestion: Suggestion) => {
+    project.edit((doc) => {
+      if (suggestion.kind === 'theme') {
+        for (const [path, value] of Object.entries(suggestion.values)) {
+          setThemeValue(doc, path, value)
+        }
+      } else if (to.kind === 'caption') {
+        setCaptionText(doc, to.item, to.caption, suggestion.value)
+      } else if (to.kind === 'cover') {
+        const set = to.field === 'title' ? setCoverTitle : setCoverSub
+        set(doc, to.item, suggestion.value)
+      }
+    })
+  }
+
+  // 디자인 후보는 고르는 대로 모양을 봐야 해서, AI 탭에 있어도 디자인 미리보기를 보인다
+  const designing = tab === 'design' || (tab === 'agent' && target?.kind === 'theme')
+
+  const insertAt = selected === null ? count : selected + 1
+
+  if (engineRoot.failed && !isTauri) {
+    return <BridgeDown />
+  }
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden">
+      <TopBar
+        projectDir={dir}
+        ready={project.ready}
+        dirty={project.dirty}
+        busy={busy}
+        job={engine.job}
+        selectedScene={selectedItem?.kind === 'scene' ? selectedItem.scene : null}
+        onOpen={() => void openProject()}
+        onNew={startNew}
+        onSettings={(tab) => {
+          setSettingsTab(tab)
+          setSettings(tab)
+        }}
+        onOpenLink={openLink}
+        onReveal={() => {
+          if (dir) {
+            bridge.reveal(joinPath(dir, 'project.yml')).catch((error: unknown) => {
+              setNotice(t('app.revealFailed', { error: error instanceof Error ? error.message : String(error) }))
+            })
+          }
+        }}
+        onSave={() => void project.save()}
+        onDiscard={() => void project.reload(true)}
+        onRun={(job) => void engine.run(job)}
+        onStop={engine.stop}
+      />
+      <Notices project={project} extra={notice} onSelect={select} />
+      {settings !== null && engineRoot.root && (
+        <SettingsPage tab={settingsTab} engineRoot={engineRoot.root} onTab={setSettingsTab} onBack={() => setSettings(null)} onOpenLink={openLink} />
+      )}
+      {settings === null && !dir && engineRoot.root && (
+        <Welcome
+          engineRoot={engineRoot.root}
+          onExample={() => void openExample()}
+          onNew={startNew}
+          onOpen={() => void openProject()}
+        />
+      )}
+      {settings === null && dir && !view && !project.loadError && <Loading />}
+      {settings === null && dir && view && (
+        <div className="flex min-h-0 flex-1">
+          <TimelinePanel
+            view={view}
+            files={files}
+            problems={project.problems}
+            selection={selected}
+            onSelect={select}
+            onMove={(item, delta) => {
+              const to = item + delta
+              if (to >= 0 && to < count) {
+                project.edit((doc) => moveItem(doc, item, to))
+                setSelection(to)
+              }
+            }}
+            onRemove={(item) => {
+              project.edit((doc) => removeItem(doc, item))
+              setSelection(null)
+            }}
+            busy={busy}
+            onRecord={(scene) => void engine.run({ kind: 'record', scenes: [scene] })}
+            onAsk={(item) => {
+              if (view.timeline[item]?.kind === 'cover') {
+                ask({ kind: 'cover', item, field: 'title' })
+              } else {
+                select(item)
+                setTab('agent')
+              }
+            }}
+            onAddCover={() => {
+              project.edit((doc) => insertCover(doc, insertAt))
+              setSelection(insertAt)
+            }}
+            onAddScene={(scene) => {
+              project.edit((doc) => insertScene(doc, insertAt, scene))
+              setSelection(insertAt)
+            }}
+          />
+          <main className="flex min-w-0 flex-1 flex-col">
+            {designing ? (
+              <DesignPreview projectDir={dir} view={view} files={files} systems={systems} selection={selected} mode={designMode} onMode={setDesignMode} />
+            ) : (
+              <PreviewPanel key={dir} projectDir={dir} name={view.name} version={previewKey} />
+            )}
+            <LogPanel lines={engine.lines} running={engine.running} />
+          </main>
+          <InspectorPanel
+            view={view}
+            files={files}
+            project={project}
+            selection={selected}
+            systems={systems}
+            tab={tab}
+            onTab={setTab}
+            onPreview={setDesignMode}
+            target={target}
+            onAsk={ask}
+            onClearTarget={() => {
+              if (asked) {
+                setAsked(null)
+              } else {
+                setWholeProject(true)
+              }
+            }}
+            onApply={apply}
+            agent={agent}
+            agentBlocked={engine.running}
+            projectDir={dir}
+            setup={setup}
+            busy={busy}
+            filesVersion={filesKey}
+            onLogin={() => void engine.run({ kind: 'login' })}
+            onExplore={explore}
+          />
+        </div>
+      )}
+      {engineRoot.root && (
+        <NewProjectDialog
+          open={creating}
+          engineRoot={engineRoot.root}
+          defaultParent={projectsDir}
+          onOpenChange={setCreating}
+          onCreated={(created) => {
+            setCreating(false)
+            show(created)
+            setTab('setup')
+          }}
+        />
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,21 @@
+{
+  "mainBinaryName": "taeu-recorder",
+  "build": {
+    "beforeBuildCommand": "npm run build && node scripts/stage.mjs"
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "resources": {
+      "resources/engine/": "engine/",
+      "resources/bin/": "bin/",
+      "resources/licenses/": "licenses/"
+    },
+    "externalBin": ["binaries/node"],
+    "windows": {
+      "nsis": {
+        "languages": ["Korean", "English"]
+      }
+    }
+  }
+}

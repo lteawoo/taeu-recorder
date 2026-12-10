@@ -1,0 +1,7 @@
+node_modules/
+.takes/
+.cache/
+out/
+.auth
+.probe
+.studio

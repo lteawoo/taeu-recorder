@@ -1,0 +1,133 @@
+import { Clapperboard, Copy, Film, FolderOpen, FolderPlus, LoaderCircle, Save, Settings, Square, Undo2, Video } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { APP_VERSION, REPO_URL } from '@/about'
+import { ActionMenu, copyText } from '@/components/ActionMenu'
+import { GitHubMark } from '@/components/GitHubMark'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { t } from '@/i18n'
+import type { EngineJob } from '@/run/useEngine'
+
+interface Props {
+  projectDir: string | null
+  ready: boolean
+  dirty: boolean
+  busy: boolean
+  job: EngineJob | null
+  selectedScene: string | null
+  onOpen: () => void
+  onNew: () => void
+  /** 버전을 누르면 정보, 톱니바퀴를 누르면 일반으로 설정 화면을 연다 */
+  onSettings: (tab: 'about' | 'general') => void
+  onOpenLink: (url: string) => void
+  /** 탐색기에서 프로젝트 폴더를 연다 */
+  onReveal: () => void
+  onSave: () => void
+  onDiscard: () => void
+  onRun: (job: EngineJob) => void
+  onStop: () => void
+}
+
+function RunIcon({ active, children }: { active: boolean; children: ReactNode }) {
+  return active ? <LoaderCircle className="animate-spin" /> : children
+}
+
+const Divider = () => <div className="mx-1.5 h-5 w-px bg-border" />
+
+export function TopBar({ projectDir, ready, dirty, busy, job, selectedScene, onOpen, onNew, onSettings, onOpenLink, onReveal, onSave, onDiscard, onRun, onStop }: Props) {
+  const recordingAll = job?.kind === 'record' && job.scenes.length === 0
+  const recordingScene = job?.kind === 'record' && job.scenes.length > 0
+  const blocked = !ready || busy
+
+  return (
+    <header className="shrink-0">
+      <div className="flex h-9 items-center gap-2 bg-card px-3">
+        <Clapperboard className="size-4 text-sky-300" />
+        <span className="text-sm font-semibold">taeu-recorder</span>
+        <button type="button" data-testid="app-version" className="rounded px-1 font-mono text-xs text-muted-foreground hover:bg-accent hover:text-foreground" title={t('topbar.versionInfo')} onClick={() => onSettings('about')}>
+          v{APP_VERSION}
+        </button>
+        <Button variant="ghost" size="icon-xs" title={REPO_URL} aria-label={t('topbar.openRepo')} onClick={() => onOpenLink(REPO_URL)}>
+          <GitHubMark className="size-3.5" />
+        </Button>
+        {projectDir ? (
+          <ActionMenu
+            entries={[
+              { label: t('common.openFolder'), icon: <FolderOpen />, onSelect: onReveal },
+              { label: t('common.copyPath'), icon: <Copy />, onSelect: () => void copyText(projectDir) },
+            ]}
+          >
+            <span data-testid="project-path" className="min-w-0 flex-1 truncate text-center font-mono text-xs text-muted-foreground" title={projectDir}>
+              {projectDir}
+            </span>
+          </ActionMenu>
+        ) : (
+          <span className="min-w-0 flex-1 truncate text-center font-mono text-xs text-muted-foreground">{t('topbar.noProject')}</span>
+        )}
+        <Button variant="ghost" size="icon-sm" title={t('topbar.settings')} aria-label={t('topbar.settings')} onClick={() => onSettings('general')}>
+          <Settings />
+        </Button>
+      </div>
+
+      <div role="toolbar" aria-label={t('topbar.toolbar')} className="flex h-10 items-center gap-1 border-y bg-muted/40 px-2">
+        <Button variant="ghost" size="sm" onClick={onOpen} disabled={busy}>
+          <FolderOpen />
+          {t('topbar.openProject')}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onNew} disabled={busy}>
+          <FolderPlus />
+          {t('topbar.newProject')}
+        </Button>
+
+        <Divider />
+
+        <Button variant="ghost" size="sm" onClick={onSave} disabled={!dirty}>
+          <Save />
+          {t('topbar.save')}
+        </Button>
+        <Button variant="ghost" size="icon-sm" onClick={onDiscard} disabled={!dirty} title={t('topbar.discard')} aria-label={t('topbar.discard')}>
+          <Undo2 />
+        </Button>
+        {ready && <Badge variant={dirty ? 'destructive' : 'outline'}>{dirty ? t('topbar.unsaved') : t('topbar.saved')}</Badge>}
+
+        <div className="flex-1" />
+
+        <Button variant="ghost" size="sm" disabled={blocked} onClick={() => onRun({ kind: 'record', scenes: [] })}>
+          <RunIcon active={recordingAll}>
+            <Video />
+          </RunIcon>
+          {t('topbar.recordAll')}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={blocked || !selectedScene}
+          title={selectedScene ? t('topbar.recordSceneHint', { scene: selectedScene }) : t('topbar.recordSceneDisabledHint')}
+          onClick={() => {
+            if (selectedScene) {
+              onRun({ kind: 'record', scenes: [selectedScene] })
+            }
+          }}
+        >
+          <RunIcon active={recordingScene}>
+            <Video />
+          </RunIcon>
+          {t('topbar.recordScene')}
+        </Button>
+        <Button variant="ghost" size="sm" disabled={blocked} onClick={() => onRun({ kind: 'render' })}>
+          <RunIcon active={job?.kind === 'render'}>
+            <Film />
+          </RunIcon>
+          {t('topbar.render')}
+        </Button>
+
+        <Divider />
+
+        <Button variant="ghost" size="sm" className="text-red-300 hover:text-red-200" disabled={job === null} onClick={onStop}>
+          <Square />
+          {t('topbar.stop')}
+        </Button>
+      </div>
+    </header>
+  )
+}

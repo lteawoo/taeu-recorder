@@ -1,0 +1,223 @@
+import { LoaderCircle, MessageSquarePlus, Send, Square, Target, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { DEFAULT_EFFORT, providers } from '@/agents/providers'
+import { type AgentTarget, type Suggestion, editPrompt, isSuggest, suggestPrompt, targetLabel } from '@/agents/target'
+import { type AgentState, CUSTOM_MODEL } from '@/agents/useAgent'
+import { AgentEntryView } from '@/components/agent/AgentEntryView'
+import { Field } from '@/components/form/Field'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { t } from '@/i18n'
+import { formatDateTime } from '@/lib/format'
+import type { ProjectView } from '@/project/document'
+
+interface Props {
+  agent: AgentState
+  view: ProjectView
+  /** 요청을 맡길 범위. null이면 프로젝트 전체 */
+  target: AgentTarget | null
+  onClearTarget: () => void
+  onApply: (target: AgentTarget, suggestion: Suggestion) => void
+  /** 촬영·합성이 도는 동안은 실행을 막는다 */
+  blocked: boolean
+}
+
+const NEW_CONVERSATION = 'new'
+
+function placeholder(target: AgentTarget | null) {
+  if (target?.kind === 'theme') {
+    return t('agent.placeholder.theme')
+  }
+  if (isSuggest(target)) {
+    return t('agent.placeholder.text')
+  }
+  return target ? t('agent.placeholder.item') : t('agent.placeholder.project')
+}
+
+export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocked }: Props) {
+  const { settings, provider, update } = agent
+  const [prompt, setPrompt] = useState('')
+  const scroller = useRef<HTMLDivElement>(null)
+  const label = target ? targetLabel(view, target) : null
+  const scoped = label === null ? null : target
+  const canRun = !blocked && !agent.running && provider.enabled && prompt.trim() !== '' && agent.model !== ''
+
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight })
+  }, [agent.entries])
+
+  const submit = () => {
+    if (canRun) {
+      const request = prompt.trim()
+      void agent.run({ request, prompt: isSuggest(scoped) ? suggestPrompt(view, scoped, request) : editPrompt(view, scoped, request), target: scoped, targetLabel: label })
+      setPrompt('')
+    }
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="grid shrink-0 gap-2 border-b p-3">
+        <div className="flex gap-2">
+          <Field label="CLI" className="min-w-0 flex-[1.4]">
+            <Select value={settings.providerId} onValueChange={(providerId) => update({ providerId })}>
+              <SelectTrigger size="sm" className="w-full" aria-label="CLI">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {providers.map((candidate) => (
+                  <SelectItem key={candidate.id} value={candidate.id} disabled={!candidate.enabled}>
+                    {candidate.enabled ? candidate.label : t('agent.providerPending', { name: candidate.label })}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label={t('agent.model')} className="min-w-0 flex-1">
+            <Select value={settings.model} onValueChange={(model) => update({ model })}>
+              <SelectTrigger size="sm" className="w-full" aria-label={t('agent.model')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {provider.models.map((model) => (
+                  <SelectItem key={model.id} value={model.id}>
+                    {model.label}
+                  </SelectItem>
+                ))}
+                {provider.allowCustomModel && <SelectItem value={CUSTOM_MODEL}>{t('common.custom')}</SelectItem>}
+              </SelectContent>
+            </Select>
+          </Field>
+          {provider.efforts && (
+            <Field label="effort" className="min-w-0 flex-1">
+              <Select value={settings.effort} onValueChange={(effort) => update({ effort })}>
+                <SelectTrigger size="sm" className="w-full" aria-label="effort">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {provider.efforts.map((effort) => (
+                    <SelectItem key={effort.id} value={effort.id}>
+                      {effort.id === DEFAULT_EFFORT ? t('agent.effortDefault') : effort.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+        </div>
+        {settings.model === CUSTOM_MODEL && (
+          <Input
+            aria-label={t('agent.modelId')}
+            className="h-7 font-mono"
+            placeholder={t('agent.modelId')}
+            value={settings.customModel}
+            onChange={(event) => update({ customModel: event.target.value })}
+          />
+        )}
+        <Field label={t('agent.access')} className="min-w-0">
+          <Select value={settings.access} onValueChange={(access) => update({ access: access as typeof settings.access })}>
+            <SelectTrigger size="sm" className="w-full min-w-0" aria-label={t('agent.access')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="files">{t('agent.access.files')}</SelectItem>
+              <SelectItem value="run">{t('agent.access.run')}</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+        {settings.access === 'run' && (
+          <p className="text-xs leading-5 text-amber-200/90">{t('agent.access.warning')}</p>
+        )}
+        <Field label={t('agent.conversation')} className="min-w-0">
+          <Select
+            value={agent.conversationId ?? NEW_CONVERSATION}
+            disabled={agent.running}
+            onValueChange={(id) => {
+              if (id === NEW_CONVERSATION) {
+                agent.startNew()
+              } else {
+                void agent.open(id)
+              }
+            }}
+          >
+            <SelectTrigger size="sm" className="w-full min-w-0" aria-label={t('agent.conversation')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NEW_CONVERSATION}>{t('agent.newConversation')}</SelectItem>
+              {agent.conversations.map((conversation) => (
+                <SelectItem key={conversation.id} value={conversation.id}>
+                  <span className="truncate">{conversation.title}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {formatDateTime(conversation.updatedAt)} · ${conversation.costUsd.toFixed(4)}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </div>
+
+      <div ref={scroller} data-testid="agent-entries" className="grid min-h-0 flex-1 content-start gap-2.5 overflow-y-auto p-3">
+        {agent.entries.length === 0 && (
+          <p className="text-xs leading-5 text-muted-foreground">
+            {t('agent.intro')}
+          </p>
+        )}
+        {agent.entries.map((entry) => (
+          <AgentEntryView key={entry.key} entry={entry} view={view} onApply={onApply} />
+        ))}
+        {agent.running && <LoaderCircle className="size-4 animate-spin text-sky-300" aria-label={t('common.running')} />}
+      </div>
+
+      <div className="grid shrink-0 gap-2 border-t p-3">
+        <div data-testid="agent-target" className="flex min-h-6 items-center gap-1.5 text-xs">
+          <Target className="size-3.5 shrink-0 text-sky-300" />
+          {scoped ? (
+            <>
+              <span className="min-w-0 truncate rounded-md bg-accent px-2 py-0.5 font-medium">{label}</span>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{isSuggest(scoped) ? t('agent.scope.suggest') : t('agent.scope.item')}</span>
+              <Button variant="ghost" size="icon-xs" aria-label={t('agent.clearTarget')} title={t('agent.clearTarget')} onClick={onClearTarget}>
+                <X />
+              </Button>
+            </>
+          ) : (
+            <span className="text-muted-foreground">{t('agent.scope.project')}</span>
+          )}
+        </div>
+        <Textarea
+          aria-label={t('agent.request')}
+          rows={3}
+          className="max-h-48 min-h-20 resize-none"
+          placeholder={placeholder(scoped)}
+          value={prompt}
+          onChange={(event) => setPrompt(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+              submit()
+            }
+          }}
+        />
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={agent.startNew} disabled={agent.running || (agent.conversationId === null && agent.entries.length === 0)}>
+            <MessageSquarePlus />
+            {t('agent.newConversation')}
+          </Button>
+          <span className="flex-1 text-right text-xs text-muted-foreground">Ctrl+Enter</span>
+          {agent.running ? (
+            <Button variant="destructive" size="sm" onClick={agent.stop}>
+              <Square />
+              {t('topbar.stop')}
+            </Button>
+          ) : (
+            <Button size="sm" onClick={submit} disabled={!canRun}>
+              <Send />
+              {t('agent.run')}
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

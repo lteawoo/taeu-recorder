@@ -1,0 +1,247 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { type AgentMode, type Conversation, type ConversationSummary, listConversations, loadConversation, newConversation, saveConversation, summarize } from '@/agents/conversations'
+import { type AgentEvent, type AgentProvider, DEFAULT_EFFORT, providers } from '@/agents/providers'
+import type { AgentAccess } from '@/agents/prompts'
+import { type AgentTarget, type Suggestion, isSuggest, parseSuggestions } from '@/agents/target'
+import { t } from '@/i18n'
+import { useRunner } from '@/run/useRunner'
+
+export const CUSTOM_MODEL = 'custom'
+
+export interface AgentSettings {
+  providerId: string
+  model: string
+  customModel: string
+  effort: string
+  access: AgentAccess
+}
+
+type Extra = { kind: 'prompt'; text: string; target: string | null } | { kind: 'suggestions'; target: AgentTarget; items: Suggestion[] }
+
+export type AgentEntry = { key: number } & (AgentEvent | Extra)
+
+export interface AgentRequest {
+  /** 사용자가 적은 요청 그대로. 기록에 보인다 */
+  request: string
+  /** CLI에 넘길 전체 프롬프트 */
+  prompt: string
+  target: AgentTarget | null
+  targetLabel: string | null
+  /** 이번 실행에만 쓸 허용 범위. 없으면 설정값 */
+  access?: AgentAccess
+}
+
+interface Options {
+  engineRoot: string | null
+  projectDir: string | null
+  /** 파일을 고치게 하기 전에 저장하지 않은 편집을 디스크에 맞춘다. false면 실행하지 않는다 */
+  prepare: () => Promise<boolean>
+  /** 파일을 고치는 실행이 끝났을 때 */
+  onFinished: () => void
+}
+
+const STORAGE_KEY = 'studio.agent'
+const MAX_ENTRIES = 1000
+
+const firstEnabled = providers.find((provider) => provider.enabled) ?? providers[0]
+
+function defaults(provider: AgentProvider): AgentSettings {
+  return { providerId: provider.id, model: provider.models[0]?.id ?? CUSTOM_MODEL, customModel: '', effort: DEFAULT_EFFORT, access: 'files' }
+}
+
+function loadSettings(): AgentSettings {
+  try {
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<AgentSettings> | null
+    const provider = providers.find((candidate) => candidate.id === stored?.providerId && candidate.enabled) ?? firstEnabled
+    return { ...defaults(provider), ...stored, providerId: provider.id }
+  } catch {
+    return defaults(firstEnabled)
+  }
+}
+
+export function useAgent({ engineRoot, projectDir, prepare, onFinished }: Options) {
+  const runner = useRunner()
+  const [settings, setSettings] = useState(loadSettings)
+  const [entries, setEntries] = useState<AgentEntry[]>([])
+  const [conversationId, setConversationId] = useState<string | null>(null)
+  const [saved, setSaved] = useState<ConversationSummary[]>([])
+  // 실행 중에 쌓이는 기록과 세션 id를 끝날 때 한 번에 저장하려고 렌더와 따로 들고 있는다
+  const active = useRef<Conversation | null>(null)
+  const log = useRef<AgentEntry[]>([])
+  const nextKey = useRef(0)
+
+  const provider = providers.find((candidate) => candidate.id === settings.providerId) ?? firstEnabled
+  const model = settings.model === CUSTOM_MODEL ? settings.customModel.trim() : settings.model
+
+  const update = useCallback((patch: Partial<AgentSettings>) => {
+    setSettings((previous) => {
+      const switched = patch.providerId !== undefined && patch.providerId !== previous.providerId
+      const base = switched ? defaults(providers.find((candidate) => candidate.id === patch.providerId) ?? firstEnabled) : previous
+      const next = { ...base, ...patch }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [])
+
+  const push = useCallback((events: (AgentEvent | Extra)[]) => {
+    if (events.length === 0) {
+      return
+    }
+    const keyed = events.map((event) => ({ ...event, key: nextKey.current++ }))
+    log.current = [...log.current, ...keyed].slice(-MAX_ENTRIES)
+    setEntries(log.current)
+  }, [])
+
+  const show = useCallback((conversation: Conversation | null) => {
+    active.current = conversation
+    log.current = conversation?.entries ?? []
+    nextKey.current = log.current.reduce((next, entry) => Math.max(next, entry.key + 1), 0)
+    setEntries(log.current)
+    setConversationId(conversation?.id ?? null)
+  }, [])
+
+  useEffect(() => {
+    let stale = false
+    show(null)
+    setSaved([])
+    if (projectDir) {
+      listConversations(projectDir).then(
+        (list) => {
+          if (!stale) {
+            setSaved(list)
+          }
+        },
+        () => {},
+      )
+    }
+    return () => {
+      stale = true
+    }
+  }, [projectDir, show])
+
+  const open = useCallback(
+    async (id: string) => {
+      if (!projectDir || runner.running) {
+        return
+      }
+      const conversation = await loadConversation(projectDir, id)
+      if (conversation) {
+        show(conversation)
+      }
+    },
+    [projectDir, runner.running, show],
+  )
+
+  const run = useCallback(
+    async ({ request, prompt, target, targetLabel, access }: AgentRequest) => {
+      if (!engineRoot || !projectDir || runner.running) {
+        return
+      }
+      const suggest = isSuggest(target)
+      const mode: AgentMode = suggest ? 'suggest' : 'edit'
+      const conversation = active.current ?? newConversation(provider.id, request)
+      if (!active.current) {
+        active.current = conversation
+        setConversationId(conversation.id)
+      }
+      push([{ kind: 'prompt', text: request, target: targetLabel }])
+      if (!suggest && !(await prepare())) {
+        push([{ kind: 'error', text: t('agent.saveFailedNotRun') }])
+        return
+      }
+      const resumed = conversation.providerId === provider.id ? conversation.sessions[mode] : null
+      const seen: { sessionId: string | null; stopped: boolean } = { sessionId: null, stopped: false }
+      const carried = resumed && provider.cumulativeCost ? conversation.sessionCost[mode] : 0
+      const charge = (event: AgentEvent): AgentEvent => {
+        if (event.kind !== 'result' || event.costUsd === undefined || !seen.sessionId) {
+          return event
+        }
+        const spent = Math.max(0, event.costUsd - carried)
+        conversation.sessionCost[mode] = event.costUsd
+        conversation.costUsd += spent
+        return { ...event, costUsd: spent }
+      }
+      let sawResult = false
+      try {
+        const command = provider.buildCommand({ mode, access: access ?? settings.access, prompt, model, effort: provider.efforts ? settings.effort : null, projectDir, engineRoot, sessionId: resumed })
+        const outcome = await runner.start({ ...command, cwd: projectDir }, (line) => {
+          seen.sessionId = provider.sessionId(line) ?? seen.sessionId
+          const events = provider.parseLine(line).map(charge)
+          sawResult = sawResult || events.some((event) => event.kind === 'result')
+          if (!suggest) {
+            push(events)
+            return
+          }
+          // 답은 후보 목록(JSON)이라 글로 보여 주지 않고 고를 수 있는 카드로 바꾼다
+          for (const event of events) {
+            if (event.kind === 'result' && event.ok) {
+              const items = parseSuggestions(target, event.text)
+              push(items.length > 0 ? [{ kind: 'suggestions', target, items }] : [{ kind: 'error', text: t('agent.suggestParseFailed', { text: event.text.slice(0, 300) }) }])
+            }
+            if (event.kind !== 'text') {
+              push([event])
+            }
+          }
+        })
+        seen.stopped = outcome.stopped
+        if (outcome.stopped) {
+          push([{ kind: 'info', text: t('run.stopped') }])
+        } else if (!sawResult) {
+          push([{ kind: outcome.code === 0 ? 'info' : 'error', text: t('agent.finishedCode', { code: outcome.code ?? t('common.none') }) }])
+        }
+      } catch (error) {
+        push([{ kind: 'error', text: error instanceof Error ? error.message : String(error) }])
+      }
+      if (conversation.providerId !== provider.id) {
+        conversation.providerId = provider.id
+        conversation.sessions = { edit: null, suggest: null }
+        conversation.sessionCost = { edit: 0, suggest: 0 }
+      }
+      if (seen.sessionId) {
+        conversation.sessions[mode] = seen.sessionId
+      } else if (resumed && !seen.stopped) {
+        // 세션 id를 한 번도 못 봤다면 CLI가 그 세션을 열지 못한 것이다(세션 파일이 지워진 경우 등)
+        conversation.sessions[mode] = null
+        conversation.sessionCost[mode] = 0
+        push([{ kind: 'error', text: t('agent.resumeFailed') }])
+      }
+      conversation.updatedAt = new Date().toISOString()
+      conversation.entries = log.current
+      try {
+        await saveConversation(projectDir, conversation)
+        setSaved(await listConversations(projectDir))
+      } catch (error) {
+        push([{ kind: 'error', text: t('agent.saveConversationFailed', { error: error instanceof Error ? error.message : String(error) }) }])
+      }
+      if (!suggest) {
+        onFinished()
+      }
+    },
+    [engineRoot, projectDir, runner, provider, model, settings.effort, settings.access, push, prepare, onFinished],
+  )
+
+  // 아직 저장되지 않은 새 대화도 목록에서 고른 상태로 보이게 한다
+  const current = active.current
+  const conversations = current && conversationId === current.id && !saved.some((item) => item.id === current.id) ? [summarize(current), ...saved] : saved
+
+  return {
+    settings,
+    provider,
+    model,
+    entries,
+    conversationId,
+    conversations,
+    running: runner.running,
+    update,
+    run,
+    stop: runner.stop,
+    open,
+    startNew: () => {
+      if (!runner.running) {
+        show(null)
+      }
+    },
+  }
+}
+
+export type AgentState = ReturnType<typeof useAgent>

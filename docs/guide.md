@@ -1,0 +1,144 @@
+# Project and scene guide
+
+[한국어](guide.ko.md)
+
+For people and AI agents who write scenes. It covers the project folder, what a scene can do, the commands for exploring a site and checking results, and the theme.
+
+Commands are written as `tvr`. An agent started by the app can use `tvr` as is. From source, read it as `node src/cli.ts`.
+
+## Two passes
+
+| Pass | What it holds | When it changes |
+|---|---|---|
+| Record (`record`) | Browser actions, pointer, click ripple, zoom, spotlight | Re-record that scene only |
+| Render (`render`) | Covers, the section label, captions | Render again, no re-recording |
+
+The pointer, zoom and spotlight are tied to positions on the page, so they are burned in while recording. Covers, labels and captions are composited later on top of the recorded scenes.
+
+```bash
+tvr make <project>             # record everything and render → <project>/out/<name>.mp4
+tvr record <project> <scene>   # re-record one scene
+tvr render <project>           # render again after editing captions or covers
+```
+
+`record --headed` shows the browser window. `--speed 1.2` makes movement, zoom, waits and typing that much faster. `--lang ko` prints messages in Korean.
+
+## Project folder
+
+```
+project.yml       timeline (order of covers and scenes), labels and captions per scene, theme
+scenes/<name>.ts  scene actions: prepare (not recorded) → run (recorded) → cleanup (not recorded)
+session.ts        (optional) runs once when a recording session opens, e.g. to sign in
+site.md           (optional) site notes: screens and things to watch out for
+.takes/           recorded scenes and their marks (not in git)
+out/              the finished video (.mp4) and subtitles (.srt) (not in git)
+.auth/            the session saved by `login` (not in git; never share it)
+.probe/           captures and element lists left by `probe` (not in git)
+```
+
+The skeleton of `project.yml`:
+
+```yaml
+name: my-video                 # file name of the finished video
+site: https://example.com      # where the site starts
+systems:
+  Store: '#7dd3fc'             # chip color of each system in the section label
+timeline:
+  - cover: { title: Title, sub: Subtitle, seconds: 2 }
+  - scene: search              # scenes/search.ts
+    section: [Store, Find a product]   # section label: [system, feature]
+    captions:
+      - { at: start, text: Search for what you need }
+      - { at: results, text: Pick a product and add it }
+```
+
+A caption starts at a mark the scene left with `s.mark('name')`. `at: start`, `at: end` and a number of seconds also work. `until` sets where it ends and `offset` nudges it.
+
+## Scene file
+
+```ts
+import type { Scene } from '<engine folder>/src/index.ts'
+
+export default {
+  // Not recorded. Build the starting screen here so the scene can be re-recorded on its own
+  async prepare({ page }) {
+    await page.goto('https://example.com')
+  },
+  // Everything here is recorded
+  async run(s) {
+    const q = s.page.getByRole('textbox', { name: 'Search' })
+    await s.click(q)
+    await s.zoom(q, 1.7, { spot: q })
+    await s.type(q, 'mouse', 140)
+    await s.zoomOut()
+    s.mark('results')
+    await s.wait(900)
+  },
+} satisfies Scene
+```
+
+What `s` gives you in `run`:
+
+| Call | What it does |
+|---|---|
+| `s.page` | The Playwright page. Find elements by visible role and name (`getByRole`, `getByLabel`) |
+| `s.wait(ms)` | Wait while the screen stays in the video |
+| `s.point(target)` | Move the pointer to an element |
+| `s.click(target)` | Move the pointer and click, with a ripple |
+| `s.press(target)` | Click where the pointer already is |
+| `s.type(target, text, delay)` | Type one character at a time |
+| `s.keys(text)` | Type text into whatever has focus. For a key such as Enter or Tab use `s.page.keyboard.press('Enter')` |
+| `s.zoom(target, scale, { spot, also, pad, tag })` | Zoom into an element. `spot` puts a highlight ring on that element and dims the rest |
+| `s.zoomOut()` | Zoom back out |
+| `s.spot(target, { hold, tag, pad })` | Highlight without zooming. `tag` is a short label on the ring |
+| `s.spotOff()` | Remove the highlight |
+| `s.scrollTo(target)` | Scroll smoothly until the element is visible |
+| `s.go(url)` | Go to another address |
+| `s.mark('name')` | Name this moment. Captions use the name for where they start and end |
+| `s.cut(async () => { … })` | Pause the recording while this runs. That time is not in the video (loading, new windows) |
+| `s.store` | An object for passing values between scenes. Saved in `.takes/store.json` |
+
+## Exploring a site and checking results
+
+For a site you have not recorded before: save a signed-in session, look at the screens, then write scenes.
+
+```bash
+tvr login <project> [url]      # opens a window. Sign in yourself and close it; the session goes to .auth/state.json
+tvr probe <project> [url]      # prints the address, scrolling, and elements (role and name); saves .probe/shot.png
+tvr probe <project> --do "click=role=button[name=\"Search\"]" --zoom "#q" --save search
+tvr frames <project> <scene>   # samples a recorded scene into one sheet (.takes/<scene>/frames.png)
+tvr frames <project> <scene> --at 3.5   # one full-size frame at that time
+tvr doctor                     # checks that a browser and ffmpeg are available
+```
+
+- Without a URL, `probe` and `login` open `site` from `project.yml`.
+- `probe` opens the page under the same conditions as recording (saved session, `capture.css`, `session.ts`). `--do` actions run in order (`goto=` `click=` `hover=` `fill=<selector>::<text>` `press=` `wait=`). If one fails, the screen at that moment is saved and the command exits with code 1.
+- `--zoom` saves a zoomed capture (`.probe/zoom.png`). If the highlight ring is off its target, fix `capture.css`.
+- `--save name` also keeps the capture and element list under `.probe/screens/`.
+- When recording fails, the scene folder gets `failed.png` and an element list `failed.yml`.
+
+Write what you learn about the site in `site.md` in the project folder: screens and their addresses, the names that find each button, how to tell loading has finished, where new windows open, and which buttons change data. Whoever writes scenes reads it first.
+
+## Theme
+
+The look of captions, the section label and covers lives in `theme` in `project.yml`. Anything left out uses the default (dark). The full list and defaults are in `src/theme.ts`. It is applied at render time, so after a change only `render` is needed.
+
+```yaml
+theme:
+  text: '#f8fafc'              # text color. Colors are #rrggbb
+  surface: '#0a0e16'           # background of captions and the label
+  caption: { position: bottom, margin: 56, size: 28, opacity: 0.92, radius: 18 }
+  section: { corner: top-left, size: 24 }      # the section label; corner moves it
+  cover: { align: center, glowA: '#38bdf8', glowB: '#34d399', titleSize: 76 }
+  transition: { cover: 0.45, caption: 0.3, section: 0.25 }   # fade times in seconds
+```
+
+The pointer, click ripple and highlight ring are drawn into the page while recording, so `theme` cannot change them yet.
+
+## Good to know
+
+- Zoom works by transforming `body`, so it is misaligned on sites where the window itself scrolls. Move scrolling into an inner container with `capture.css` in `project.yml`. Sites that center a narrow `body` can also be off; check with `probe --zoom`.
+- Do not zoom while a popover or autocomplete list is open. Its position is computed wrong by the zoom factor.
+- New windows (`window.open`) are not recorded. Cut that part out with `s.cut()`.
+- The browser is found in this order: installed Edge → Chrome → Playwright Chromium. To choose, set `TVR_BROWSER` to a channel (`chrome`, `msedge`, `chromium`) or an executable path.
+- The bundled ffmpeg is used. To use another one, set `TVR_FFMPEG` to its path.

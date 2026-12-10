@@ -1,0 +1,119 @@
+import { Compass, Palette, SlidersHorizontal, Sparkles } from 'lucide-react'
+import type { AgentTarget, Suggestion } from '@/agents/target'
+import type { AgentState } from '@/agents/useAgent'
+import { AgentPanel } from '@/components/agent/AgentPanel'
+import { CoverForm } from '@/components/inspector/CoverForm'
+import { ProjectForm } from '@/components/inspector/ProjectForm'
+import { SceneForm } from '@/components/inspector/SceneForm'
+import { SetupForm } from '@/components/inspector/SetupForm'
+import { ThemeForm } from '@/components/inspector/ThemeForm'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { t } from '@/i18n'
+import { type ProjectView, setSite } from '@/project/document'
+import type { PreviewMode } from '@/project/themeFields'
+import type { ProjectState } from '@/project/useProject'
+import type { ProjectFiles } from '@/project/useProjectFiles'
+import type { SiteSetupState } from '@/project/useSiteSetup'
+
+interface Props {
+  view: ProjectView
+  files: ProjectFiles
+  project: ProjectState
+  selection: number | null
+  /** 타임라인에 처음 나온 순서의 시스템 이름 */
+  systems: string[]
+  tab: InspectorTab
+  onTab: (tab: InspectorTab) => void
+  onPreview: (mode: PreviewMode) => void
+  target: AgentTarget | null
+  /** 속성이나 디자인 옆 AI 버튼. 그 값을 대상으로 잡고 AI 탭으로 넘어간다 */
+  onAsk: (target: AgentTarget) => void
+  onClearTarget: () => void
+  onApply: (target: AgentTarget, suggestion: Suggestion) => void
+  agent: AgentState
+  agentBlocked: boolean
+  projectDir: string
+  setup: SiteSetupState
+  /** 촬영·합성·AI 중 하나라도 돌고 있는지 */
+  busy: boolean
+  /** 실행이 끝날 때마다 바뀌는 값 */
+  filesVersion: number
+  onLogin: () => void
+  onExplore: () => void
+}
+
+export type InspectorTab = 'setup' | 'properties' | 'design' | 'agent'
+
+function Properties({ view, files, project, selection, systems, onAsk }: Pick<Props, 'view' | 'files' | 'project' | 'selection' | 'systems' | 'onAsk'>) {
+  const problems = project.problems.filter((problem) => problem.item === selection && !problem.themePath).map((problem) => problem.message)
+  const item = selection === null ? undefined : view.timeline[selection]
+  if (selection === null || !item) {
+    return <ProjectForm view={view} problems={problems} edit={project.edit} />
+  }
+  if (item.kind === 'cover') {
+    return <CoverForm item={item} index={selection} problems={problems} edit={project.edit} onAsk={(field) => onAsk({ kind: 'cover', item: selection, field })} />
+  }
+  return (
+    <SceneForm
+      item={item}
+      index={selection}
+      take={files.takes[item.scene]}
+      systems={[...new Set([...Object.keys(view.systems), ...systems])]}
+      problems={problems}
+      edit={project.edit}
+      onAskCaption={(caption) => onAsk({ kind: 'caption', item: selection, caption })}
+    />
+  )
+}
+
+export function InspectorPanel(props: Props) {
+  const { view, files, project, selection, systems, tab, onTab, onPreview, target, onAsk, onClearTarget, onApply, agent, agentBlocked } = props
+  const { projectDir, setup, busy, filesVersion, onLogin, onExplore } = props
+  const themeProblems = project.problems.filter((problem) => problem.themePath).map((problem) => problem.message)
+
+  return (
+    <Tabs value={tab} onValueChange={(next) => onTab(next as InspectorTab)} className="flex w-104 shrink-0 flex-col gap-0 border-l">
+      <div className="flex h-10 shrink-0 items-center border-b px-2">
+        <TabsList className="h-7">
+          <TabsTrigger value="setup">
+            <Compass />
+            {t('tab.setup')}
+          </TabsTrigger>
+          <TabsTrigger value="properties">
+            <SlidersHorizontal />
+            {t('tab.properties')}
+          </TabsTrigger>
+          <TabsTrigger value="design">
+            <Palette />
+            {t('tab.design')}
+          </TabsTrigger>
+          <TabsTrigger value="agent">
+            <Sparkles />
+            AI
+          </TabsTrigger>
+        </TabsList>
+      </div>
+      <TabsContent value="setup" className="min-h-0 flex-1 overflow-y-auto p-3">
+        <SetupForm
+          projectDir={projectDir}
+          site={view.site}
+          setup={setup}
+          busy={busy}
+          version={filesVersion}
+          onSite={(site) => project.edit((doc) => setSite(doc, site))}
+          onLogin={onLogin}
+          onExplore={onExplore}
+        />
+      </TabsContent>
+      <TabsContent value="properties" className="min-h-0 flex-1 overflow-y-auto p-3">
+        <Properties view={view} files={files} project={project} selection={selection} systems={systems} onAsk={onAsk} />
+      </TabsContent>
+      <TabsContent value="design" className="min-h-0 flex-1 overflow-y-auto p-3">
+        <ThemeForm view={view} systems={systems} problems={themeProblems} edit={project.edit} onPreview={onPreview} onAsk={(group) => onAsk({ kind: 'theme', group })} />
+      </TabsContent>
+      <TabsContent value="agent" forceMount className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
+        <AgentPanel agent={agent} view={view} target={target} onClearTarget={onClearTarget} onApply={onApply} blocked={agentBlocked} />
+      </TabsContent>
+    </Tabs>
+  )
+}

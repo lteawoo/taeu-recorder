@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <title>데모 상점</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: 'Pretendard Variable', Pretendard, 'Malgun Gothic', sans-serif; background: #f4f6f9; color: #1a1d24; }
+      header { padding: 22px 40px; background: #fff; border-bottom: 1px solid #e7e9ee; font-size: 20px; font-weight: 700; }
+      main { max-width: 1100px; margin: 40px auto; padding: 0 24px; }
+      .search { display: flex; gap: 10px; }
+      .search input { flex: 1; height: 52px; padding: 0 18px; border: 1px solid #cfd5df; border-radius: 12px; font-size: 17px; }
+      .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 24px; }
+      .card { background: #fff; border: 1px solid #e7e9ee; border-radius: 14px; padding: 20px; }
+      .card h3 { margin: 0 0 6px; font-size: 18px; }
+      .card p { margin: 0 0 16px; color: #6b7280; font-size: 14px; }
+      button { height: 40px; padding: 0 18px; border: 0; border-radius: 10px; background: #2b6cb0; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+      form { display: none; margin-top: 32px; background: #fff; border: 1px solid #e7e9ee; border-radius: 14px; padding: 24px; }
+      form.open { display: block; }
+      form h2 { margin: 0 0 16px; font-size: 20px; }
+      form label { display: block; margin-bottom: 14px; font-size: 14px; color: #6b7280; }
+      form input { display: block; width: 360px; height: 44px; margin-top: 6px; padding: 0 14px; border: 1px solid #cfd5df; border-radius: 10px; font-size: 16px; }
+      .done { display: none; margin-top: 18px; padding: 14px 18px; border-radius: 10px; background: #e6f6ec; color: #146c2e; font-weight: 700; }
+      .done.open { display: inline-block; }
+    </style>
+  </head>
+  <body>
+    <header>데모 상점</header>
+    <main>
+      <div class="search"><input id="q" placeholder="필요한 물건을 검색하세요" autocomplete="off" /></div>
+      <div class="grid" id="grid"></div>
+      <form id="order">
+        <h2>주문서 — <span id="picked"></span></h2>
+        <label>받는 사람<input id="name" autocomplete="off" /></label>
+        <button type="submit">주문하기</button>
+        <div><span class="done" id="done">주문이 접수되었습니다</span></div>
+      </form>
+    </main>
+    <script>
+      const items = [
+        ['기계식 키보드', '타건감 좋은 적축'],
+        ['무선 마우스', '조용한 클릭'],
+        ['모니터 받침대', '높이 조절'],
+        ['노트북 거치대', '알루미늄'],
+        ['USB 허브', '포트 7개'],
+        ['웹캠', '화상 회의용'],
+      ]
+      const grid = document.getElementById('grid')
+      const pick = (name) => {
+        document.getElementById('picked').textContent = name
+        document.getElementById('order').classList.add('open')
+      }
+      const draw = (q) => {
+        grid.innerHTML = ''
+        for (const [name, desc] of items.filter(([n, d]) => (n + d).includes(q))) {
+          const card = document.createElement('div')
+          card.className = 'card'
+          card.innerHTML = `<h3>${name}</h3><p>${desc}</p><button type="button">담기</button>`
+          card.querySelector('button').onclick = () => pick(name)
+          grid.appendChild(card)
+        }
+      }
+      document.getElementById('q').oninput = (e) => draw(e.target.value.trim())
+      document.getElementById('order').onsubmit = (e) => {
+        e.preventDefault()
+        document.getElementById('done').classList.add('open')
+      }
+      draw('')
+      // 주문서 장면만 다시 찍을 때 쓰는 시작 화면: index.html#order=무선 마우스
+      const preset = decodeURIComponent(location.hash).match(/^#order=(.+)$/)
+      if (preset) {
+        document.getElementById('q').value = '마우스'
+        draw('마우스')
+        pick(preset[1])
+      }
+    </script>
+  </body>
+</html>

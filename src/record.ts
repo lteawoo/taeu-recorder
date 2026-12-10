@@ -1,0 +1,82 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import type { Page } from 'playwright-core'
+import type { Scene } from './index.ts'
+import { type Project, type Take, isScene, takeDir } from './project.ts'
+import { startRecorder } from './recorder.ts'
+import { load, openSession } from './session.ts'
+import { type PointerState, createStage } from './stage.ts'
+
+export interface RecordOptions {
+  /** 찍을 장면 이름. 비면 타임라인의 모든 장면 */
+  only: string[]
+  headed: boolean
+  speed?: number
+}
+
+/** 실패한 순간의 화면과 요소 목록을 남겨, 다시 돌리지 않고도 어디서 막혔는지 알 수 있게 한다 */
+async function saveFailure(page: Page, dir: string): Promise<string> {
+  const shot = path.join(dir, 'failed.png')
+  await page.screenshot({ path: shot }).catch(() => {})
+  const snapshot = await page.locator('body').ariaSnapshot({ timeout: 3000 }).catch(() => null)
+  if (snapshot !== null) {
+    writeFileSync(path.join(dir, 'failed.yml'), `# ${page.url()}\n${snapshot}`)
+  }
+  return shot
+}
+
+/** 타임라인 순서대로 장면을 찍어 장면별 영상과 시점 기록을 남긴다 */
+export async function record(project: Project, options: RecordOptions): Promise<void> {
+  const names = project.timeline.filter(isScene).map((item) => item.scene)
+  const unknown = options.only.filter((name) => !names.includes(name))
+  if (unknown.length) {
+    throw new Error(`unknown scene: ${unknown.join(', ')} (timeline has ${names.join(', ')})`)
+  }
+  const targets = [...new Set(names)].filter((name) => !options.only.length || options.only.includes(name))
+  const speed = options.speed ?? project.speed
+
+  const { browser, context, page, sceneContext, saveStore } = await openSession(project, { headed: options.headed })
+  const { store } = sceneContext
+  try {
+    // 장면마다 포인터가 처음 자리로 돌아가지 않게 위치를 이어 준다
+    const pointer: PointerState = { x: 0, y: 0, placed: false }
+
+    for (const name of targets) {
+      const scene = await load<Scene>(path.join(project.dir, 'scenes', name + '.ts'))
+      const dir = takeDir(project, name)
+      mkdirSync(dir, { recursive: true })
+      console.log(`● ${name}`)
+      try {
+        await scene.prepare?.(sceneContext)
+      } catch (error) {
+        throw new Error(`scene "${name}" prepare failed — see ${await saveFailure(page, dir)} (elements are listed in failed.yml)\n${(error as Error).stack}`)
+      }
+
+      const marks: Record<string, number> = {}
+      const recorder = await startRecorder(page, path.join(dir, 'take.mp4'), project.size, project.fps)
+      const { stage, dispose } = createStage({ page, context, recorder, marks, store, projectDir: project.dir, speed, pointer })
+      let duration: number
+      try {
+        // prepare가 다른 사이트로 넘어갔으면 새 화면은 포인터 위치를 모른다. 녹화를 켜기 전에 다시 놓는다
+        if (pointer.placed) {
+          await page.evaluate(([x, y]) => (window as any).__tvr?.restore(x, y), [pointer.x, pointer.y]).catch(() => {})
+        }
+        await recorder.resume()
+        await scene.run(stage)
+      } catch (error) {
+        throw new Error(`scene "${name}" failed — see ${await saveFailure(page, dir)} (elements are listed in failed.yml)\n${(error as Error).stack}`)
+      } finally {
+        dispose()
+        duration = await recorder.stop()
+      }
+      const take: Take = { duration, marks, recordedAt: new Date().toISOString() }
+      writeFileSync(path.join(dir, 'take.json'), JSON.stringify(take, null, 2))
+      saveStore()
+      await scene.cleanup?.(sceneContext)
+      saveStore()
+      console.log(`  ${duration.toFixed(1)}s  marks: ${Object.keys(marks).join(', ') || '-'}`)
+    }
+  } finally {
+    await browser.close()
+  }
+}
