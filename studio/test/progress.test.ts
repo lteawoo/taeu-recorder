@@ -19,6 +19,10 @@ describe('studio engine progress parser', () => {
       stage: 'encode',
       percent: 64,
     })
+    assert.deepEqual(parseProgressLine('@progress {"stage":"gif","percent":82.7}'), {
+      stage: 'gif',
+      percent: 83,
+    })
     assert.equal(parseProgressLine('● search'), null)
     assert.equal(parseProgressLine('@progress invalid-json'), null)
   })

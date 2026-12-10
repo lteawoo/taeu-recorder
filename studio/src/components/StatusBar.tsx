@@ -44,7 +44,7 @@ function progressPercent(engine: EngineState): number | null {
   if (!progress) {
     return null
   }
-  if (progress.stage === 'encode') {
+  if (progress.stage === 'encode' || progress.stage === 'gif') {
     return progress.percent
   }
   if (progress.total <= 0) {
@@ -63,6 +63,9 @@ function engineStatusText(engine: EngineState): string {
   }
   if (progress?.stage === 'encode') {
     return t('status.encoding', { percent: progress.percent })
+  }
+  if (progress?.stage === 'gif') {
+    return t('status.exportingGif', { percent: progress.percent })
   }
   if (job?.kind === 'record') {
     return t('status.recording')

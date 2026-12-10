@@ -6,13 +6,13 @@ import path from 'node:path'
 import { describe, it } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import type { BrowserContext, Locator, Page } from 'playwright-core'
-import { isCliEntry, parseSpeed } from '../src/cli.ts'
+import { isCliEntry, parsePositiveInt, parseSpeed } from '../src/cli.ts'
 import { sheetTimes } from '../src/frames.ts'
 import { parseAction } from '../src/probe.ts'
 import { isScene, loadProject, type SceneItem, type Take } from '../src/project.ts'
 import { formatProgressLine, parseFfmpegProgressLine } from '../src/progress.ts'
 import type { Recorder } from '../src/recorder.ts'
-import { captionLayers, sceneBaseFilter, srtTime } from '../src/render.ts'
+import { captionLayers, gifFilter, sceneBaseFilter, srtTime } from '../src/render.ts'
 import { createStage } from '../src/stage.ts'
 import { captionHtml, overlayCss, resolveTheme, stageRect } from '../src/theme.ts'
 
@@ -108,6 +108,22 @@ describe('render helpers', () => {
   it('formats SRT timestamps', () => {
     assert.equal(srtTime(0), '00:00:00,000')
     assert.equal(srtTime(3661.234), '01:01:01,234')
+  })
+
+  it('builds 2-pass palette GIF filter and validates positive integer flags', () => {
+    assert.equal(
+      gifFilter(),
+      "fps=15,scale='min(960,iw)':-1:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3",
+    )
+    assert.equal(
+      gifFilter(720, 12),
+      "fps=12,scale='min(720,iw)':-1:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3",
+    )
+    assert.equal(parsePositiveInt('--gif-width', undefined, 120, 3840), undefined)
+    assert.equal(parsePositiveInt('--gif-width', '1280', 120, 3840), 1280)
+    assert.throws(() => parsePositiveInt('--gif-width', '50', 120, 3840), /--gif-width/)
+    assert.throws(() => parsePositiveInt('--gif-fps', '12.5', 1, 60), /--gif-fps/)
+    assert.throws(() => parsePositiveInt('--gif-fps', 'abc', 1, 60), /--gif-fps/)
   })
 })
 

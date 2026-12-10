@@ -49,6 +49,15 @@ export function validate(view: ProjectView): Problem[] {
   } else if (!NAME.test(view.name)) {
     problems.push({ item: null, message: t('validate.projectNameChars') })
   }
+  if (!Number.isInteger(view.size.width) || view.size.width <= 0 || !Number.isInteger(view.size.height) || view.size.height <= 0) {
+    problems.push({ item: null, message: t('validate.projectSize') })
+  }
+  if (!Number.isInteger(view.fps) || view.fps <= 0) {
+    problems.push({ item: null, message: t('validate.projectFps') })
+  }
+  if (!Number.isFinite(view.speed) || view.speed <= 0) {
+    problems.push({ item: null, message: t('validate.projectSpeed') })
+  }
   if (view.timeline.length === 0) {
     problems.push({ item: null, message: t('validate.timelineEmpty') })
   }
