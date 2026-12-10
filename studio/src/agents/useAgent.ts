@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type AgentMode, type Conversation, type ConversationSummary, listConversations, loadConversation, newConversation, saveConversation, summarize } from '@/agents/conversations'
-import { type AgentEvent, type AgentProvider, DEFAULT_EFFORT, providers } from '@/agents/providers'
+import { type AgentEvent, type AgentOption, type AgentProvider, DEFAULT_EFFORT, DEFAULT_MODEL, providers } from '@/agents/providers'
 import type { AgentAccess } from '@/agents/prompts'
 import { type AgentTarget, type Suggestion, isSuggest, parseSuggestions } from '@/agents/target'
+import { bridge } from '@/bridge'
 import { t } from '@/i18n'
 import { useRunner } from '@/run/useRunner'
 
@@ -42,6 +43,7 @@ interface Options {
 
 const STORAGE_KEY = 'studio.agent'
 const MAX_ENTRIES = 1000
+const discoveredModels = new Map<string, AgentOption[]>()
 
 const firstEnabled = providers.find((provider) => provider.enabled) ?? providers[0]
 
@@ -53,10 +55,38 @@ function loadSettings(): AgentSettings {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<AgentSettings> | null
     const provider = providers.find((candidate) => candidate.id === stored?.providerId && candidate.enabled) ?? firstEnabled
-    return { ...defaults(provider), ...stored, providerId: provider.id }
+    const base = defaults(provider)
+    const modelValid = stored?.model === CUSTOM_MODEL || provider.models.some((candidate) => candidate.id === stored?.model)
+    return { ...base, ...stored, providerId: provider.id, model: modelValid && stored?.model ? stored.model : base.model }
   } catch {
     return defaults(firstEnabled)
   }
+}
+
+function discoverProviderModels(provider: AgentProvider, cwd: string): Promise<AgentOption[] | null> {
+  const spec = provider.listModels
+  if (!spec) {
+    return Promise.resolve(null)
+  }
+  return new Promise((resolve) => {
+    const lines: string[] = []
+    bridge
+      .run(
+        { id: crypto.randomUUID(), program: spec.program, args: spec.args, cwd },
+        (line) => {
+          lines.push(line)
+        },
+        (code) => {
+          if (code !== 0) {
+            resolve(null)
+            return
+          }
+          const found = spec.parse(lines)
+          resolve(found.length > 0 ? [{ id: DEFAULT_MODEL, label: DEFAULT_MODEL }, ...found] : null)
+        },
+      )
+      .catch(() => resolve(null))
+  })
 }
 
 export function useAgent({ engineRoot, projectDir, prepare, onFinished }: Options) {
@@ -71,7 +101,26 @@ export function useAgent({ engineRoot, projectDir, prepare, onFinished }: Option
   const nextKey = useRef(0)
 
   const provider = providers.find((candidate) => candidate.id === settings.providerId) ?? firstEnabled
+  const [modelsByProvider, setModelsByProvider] = useState<Record<string, AgentOption[]>>(() => Object.fromEntries(discoveredModels))
+  const models = modelsByProvider[provider.id] ?? provider.models
   const model = settings.model === CUSTOM_MODEL ? settings.customModel.trim() : settings.model
+
+  useEffect(() => {
+    if (!engineRoot || !provider.listModels || discoveredModels.has(provider.id)) {
+      return
+    }
+    let stale = false
+    void discoverProviderModels(provider, engineRoot).then((found) => {
+      if (stale || !found) {
+        return
+      }
+      discoveredModels.set(provider.id, found)
+      setModelsByProvider((previous) => ({ ...previous, [provider.id]: found }))
+    })
+    return () => {
+      stale = true
+    }
+  }, [engineRoot, provider])
 
   const update = useCallback((patch: Partial<AgentSettings>) => {
     setSettings((previous) => {
@@ -235,6 +284,7 @@ export function useAgent({ engineRoot, projectDir, prepare, onFinished }: Option
   return {
     settings,
     provider,
+    models,
     model,
     entries,
     conversationId,

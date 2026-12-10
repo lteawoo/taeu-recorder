@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   DEFAULT_EFFORT,
+  DEFAULT_MODEL,
   type ProtocolCommandInput,
   buildAgyCommand,
   buildClaudeCommand,
@@ -9,8 +10,10 @@ import {
   createAgyParser,
   createClaudeParser,
   createCodexParser,
+  parseAgyModels,
   parseClaudeAuth,
   parseCodexAuth,
+  parseCodexModels,
 } from '../src/agents/protocol.ts'
 
 const baseInput: ProtocolCommandInput = {
@@ -227,5 +230,49 @@ describe('codex protocol', () => {
   it('parses codex auth status output', () => {
     assert.deepEqual(parseCodexAuth({ code: 0, lines: ['Logged in using ChatGPT'] }), { loggedIn: true, detail: 'ChatGPT' })
     assert.deepEqual(parseCodexAuth({ code: 1, lines: ['Not logged in'] }), { loggedIn: false })
+  })
+})
+
+describe('model discovery and DEFAULT_MODEL', () => {
+  it('omits --model / -m flags when model is DEFAULT_MODEL', () => {
+    const claude = buildClaudeCommand({ ...baseInput, model: DEFAULT_MODEL })
+    assert.ok(!claude.args.includes('--model'))
+
+    const agy = buildAgyCommand({ ...baseInput, model: DEFAULT_MODEL })
+    assert.ok(!agy.args.includes('--model'))
+
+    const codexNew = buildCodexCommand({ ...baseInput, model: DEFAULT_MODEL })
+    assert.ok(!codexNew.args.includes('-m'))
+
+    const codexResume = buildCodexCommand({ ...baseInput, model: DEFAULT_MODEL, sessionId: 'thread-1' })
+    assert.ok(!codexResume.args.includes('-m'))
+  })
+
+  it('parses codex debug models JSON sorted by priority and filtered to visibility=list', () => {
+    const payload = JSON.stringify({
+      models: [
+        { slug: 'hidden-model', display_name: 'Hidden', visibility: 'hide', priority: 0 },
+        { slug: 'gpt-6.1-terra', display_name: 'GPT-6.1 Terra', visibility: 'list', priority: 3 },
+        { slug: 'gpt-6.2-sol', display_name: 'GPT-6.2-Sol', visibility: 'list', priority: 1 },
+      ],
+    })
+    assert.deepEqual(parseCodexModels([payload]), [
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' },
+      { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
+    ])
+    assert.deepEqual(parseCodexModels(['not json']), [])
+  })
+
+  it('parses agy models output stripping spinner CR prefixes and ANSI escapes', () => {
+    const lines = [
+      '\r⠋ Fetching available models...\r\x1b[32mgemini-4-neon-high\x1b[0m             Gemini 4 Neon (High)',
+      'claude-sonnet-5-5-high         Claude Sonnet 5.5 (High)',
+      'gemini-4-neon-high             Gemini 4 Neon (High)',
+      'random notice line',
+    ]
+    assert.deepEqual(parseAgyModels(lines), [
+      { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon (High)' },
+      { id: 'claude-sonnet-5-5-high', label: 'Claude Sonnet 5.5 (High)' },
+    ])
   })
 })

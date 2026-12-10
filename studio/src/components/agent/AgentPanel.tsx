@@ -1,6 +1,6 @@
 import { LoaderCircle, MessageSquarePlus, Send, Square, Target, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { DEFAULT_EFFORT, providers } from '@/agents/providers'
+import { DEFAULT_EFFORT, DEFAULT_MODEL, providers } from '@/agents/providers'
 import { type AgentTarget, type Suggestion, editPrompt, isSuggest, suggestPrompt, targetLabel } from '@/agents/target'
 import { type AgentState, CUSTOM_MODEL } from '@/agents/useAgent'
 import { AgentEntryView } from '@/components/agent/AgentEntryView'
@@ -80,9 +80,9 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {provider.models.map((model) => (
+                {agent.models.map((model) => (
                   <SelectItem key={model.id} value={model.id}>
-                    {model.label}
+                    {model.id === DEFAULT_MODEL ? t('agent.modelDefault') : model.label}
                   </SelectItem>
                 ))}
                 {provider.allowCustomModel && <SelectItem value={CUSTOM_MODEL}>{t('common.custom')}</SelectItem>}

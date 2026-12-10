@@ -173,6 +173,7 @@ export const ko: Record<keyof typeof en, string> = {
 
   'agent.sessionStart': '세션 시작 · {model}',
   'agent.effortDefault': '기본값',
+  'agent.modelDefault': 'CLI 기본값',
   'agent.providerPending': '{name} (준비 중)',
   'agent.saveFailedNotRun': '저장하지 못해 실행하지 않았습니다. 위쪽 안내의 고칠 곳을 먼저 고쳐 주세요',
   'agent.suggestParseFailed': '후보를 읽지 못했습니다: {text}',

@@ -35,6 +35,12 @@ export interface ProviderEnvCheck {
   loginCommand?: { program: string; args: string[] }
 }
 
+export interface ProviderModelDiscovery {
+  program: string
+  args: string[]
+  parse(lines: string[]): { id: string; label: string }[]
+}
+
 export interface ProtocolCommandInput {
   mode: 'edit' | 'suggest'
   access: AgentAccess
@@ -49,6 +55,7 @@ export interface ProtocolCommandInput {
 }
 
 export const DEFAULT_EFFORT = 'default'
+export const DEFAULT_MODEL = 'default'
 
 export type Json = Record<string, unknown>
 
@@ -141,7 +148,9 @@ export function buildClaudeCommand({ mode, access, prompt, systemPrompt, engineC
       args.push('--allowedTools', `Bash(${engineCommand}:*)`)
     }
   }
-  args.push('--model', model)
+  if (model && model !== DEFAULT_MODEL) {
+    args.push('--model', model)
+  }
   if (effort && effort !== DEFAULT_EFFORT) {
     args.push('--effort', effort)
   }
@@ -215,7 +224,7 @@ export function buildAgyCommand({ mode, access, prompt, systemPrompt, engineComm
       args.push('--settings', JSON.stringify({ permissions: { allow: [`command(${engineCommand})`, `unsandboxed(${engineCommand})`] } }))
     }
   }
-  if (model) {
+  if (model && model !== DEFAULT_MODEL) {
     args.push('--model', model)
   }
   if (effort && effort !== DEFAULT_EFFORT) {
@@ -329,7 +338,7 @@ export function buildCodexCommand({ mode, prompt, systemPrompt, model, effort, e
   if (sessionId) {
     // codex exec resume does not accept --sandbox or --add-dir; it inherits session settings
     const args = ['exec', 'resume', ...base]
-    if (model) {
+    if (model && model !== DEFAULT_MODEL) {
       args.push('-m', model)
     }
     if (effort && effort !== DEFAULT_EFFORT) {
@@ -343,7 +352,7 @@ export function buildCodexCommand({ mode, prompt, systemPrompt, model, effort, e
   if (mode === 'edit') {
     args.push('--add-dir', engineRoot)
   }
-  if (model) {
+  if (model && model !== DEFAULT_MODEL) {
     args.push('-m', model)
   }
   if (effort && effort !== DEFAULT_EFFORT) {
@@ -438,4 +447,50 @@ export function parseCodexAuth(outcome: { code: number | null; lines: string[] }
     return { loggedIn: true, detail: first.replace(/^logged in(?:\s+using)?\s*/i, '').trim() || undefined }
   }
   return { loggedIn: false }
+}
+
+export function parseCodexModels(lines: string[]): { id: string; label: string }[] {
+  const raw = lines.join('\n').trim()
+  const start = raw.indexOf('{')
+  if (start < 0) {
+    return []
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw.slice(start))
+  } catch {
+    return []
+  }
+  if (!isJson(parsed) || !Array.isArray(parsed.models)) {
+    return []
+  }
+  const items = parsed.models.filter((entry): entry is Json => isJson(entry) && typeof entry.slug === 'string')
+  const visible = items.filter((entry) => entry.visibility === 'list')
+  const chosen = visible.length > 0 ? visible : items
+  return chosen
+    .slice()
+    .sort((a, b) => (typeof a.priority === 'number' ? a.priority : Number.MAX_SAFE_INTEGER) - (typeof b.priority === 'number' ? b.priority : Number.MAX_SAFE_INTEGER))
+    .map((entry) => ({
+      id: String(entry.slug),
+      label: typeof entry.display_name === 'string' && entry.display_name.trim() !== '' ? entry.display_name.trim() : String(entry.slug),
+    }))
+}
+
+const ANSI_ESCAPE = /\x1b\[[0-9;]*[a-zA-Z]/g
+
+export function parseAgyModels(lines: string[]): { id: string; label: string }[] {
+  const seen = new Set<string>()
+  const result: { id: string; label: string }[] = []
+  for (const rawLine of lines) {
+    // agy prints spinner frames separated by \r on the same line before the first model row
+    const segments = rawLine.replace(ANSI_ESCAPE, '').split('\r')
+    for (const segment of segments) {
+      const match = /^([a-z0-9][a-z0-9._-]*)\s{2,}(.+?)\s*$/.exec(segment.trim())
+      if (match && !seen.has(match[1])) {
+        seen.add(match[1])
+        result.push({ id: match[1], label: match[2] })
+      }
+    }
+  }
+  return result
 }

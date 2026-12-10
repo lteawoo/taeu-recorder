@@ -3,20 +3,24 @@ import {
   type AgentEvent,
   type AgentParser,
   DEFAULT_EFFORT,
+  DEFAULT_MODEL,
   type ProviderCapabilities,
   type ProviderEnvCheck,
+  type ProviderModelDiscovery,
   buildAgyCommand,
   buildClaudeCommand,
   buildCodexCommand,
   createAgyParser,
   createClaudeParser,
   createCodexParser,
+  parseAgyModels,
   parseClaudeAuth,
   parseCodexAuth,
+  parseCodexModels,
 } from '@/agents/protocol'
 import { t } from '@/i18n'
 
-export { DEFAULT_EFFORT, type AgentEvent, type AgentParser, type ProviderCapabilities, type ProviderEnvCheck }
+export { DEFAULT_EFFORT, DEFAULT_MODEL, type AgentEvent, type AgentParser, type ProviderCapabilities, type ProviderEnvCheck, type ProviderModelDiscovery }
 
 export interface AgentOption {
   id: string
@@ -47,6 +51,7 @@ export interface AgentProvider {
   efforts: AgentOption[] | null
   capabilities: ProviderCapabilities
   env: ProviderEnvCheck
+  listModels?: ProviderModelDiscovery
   /** 프롬프트는 argv 한 칸으로 넘긴다. 셸 명령 문자열을 만들지 않는다 */
   buildCommand(input: AgentCommandInput): { program: string; args: string[] }
   /** 실행 한 번의 표준 출력을 줄 단위로 해석하는 상태 파서를 만든다 */
@@ -104,9 +109,15 @@ const codex: AgentProvider = {
   label: 'Codex',
   enabled: true,
   models: [
-    { id: 'gpt-5.4', label: 'gpt-5.4' },
-    { id: 'gpt-5.3-codex', label: 'gpt-5.3-codex' },
-    { id: 'o4-mini', label: 'o4-mini' },
+    { id: DEFAULT_MODEL, label: DEFAULT_MODEL },
+    { id: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' },
+    { id: 'gpt-6.2-astra', label: 'GPT-6.2-Astra' },
+    { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
+    { id: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' },
+    { id: 'gpt-6-astra', label: 'GPT-6-Astra' },
+    { id: 'gpt-6-sol', label: 'GPT-6-Sol' },
+    { id: 'gpt-6-luna', label: 'GPT-6-Luna' },
+    { id: 'gpt-5.6-luna', label: 'GPT-5.6-Luna' },
   ],
   allowCustomModel: true,
   efforts: [
@@ -115,6 +126,8 @@ const codex: AgentProvider = {
     { id: 'medium', label: 'medium' },
     { id: 'high', label: 'high' },
     { id: 'xhigh', label: 'xhigh' },
+    { id: 'max', label: 'max' },
+    { id: 'ultra', label: 'ultra' },
   ],
   capabilities: { restrictRunToEngine: false, filesOnlyEdit: false },
   env: {
@@ -123,6 +136,11 @@ const codex: AgentProvider = {
     authArgs: ['login', 'status'],
     parseAuth: parseCodexAuth,
     loginCommand: { program: 'codex', args: ['login'] },
+  },
+  listModels: {
+    program: 'codex',
+    args: ['debug', 'models'],
+    parse: parseCodexModels,
   },
   buildCommand: (input) => buildCodexCommand(withEngine(input)),
   createParser: () => createCodexParser(sessionStart),
@@ -134,6 +152,7 @@ const antigravity: AgentProvider = {
   label: 'Antigravity',
   enabled: true,
   models: [
+    { id: DEFAULT_MODEL, label: DEFAULT_MODEL },
     { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon (High)' },
     { id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon (Medium)' },
     { id: 'gemini-4-carbon-high', label: 'Gemini 4 Carbon (High)' },
@@ -154,6 +173,11 @@ const antigravity: AgentProvider = {
     program: 'agy',
     versionArgs: ['--version'],
     authArgs: null,
+  },
+  listModels: {
+    program: 'agy',
+    args: ['models'],
+    parse: parseAgyModels,
   },
   buildCommand: (input) => buildAgyCommand(withEngine(input)),
   createParser: () => createAgyParser(sessionStart),

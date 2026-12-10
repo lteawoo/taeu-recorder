@@ -172,6 +172,7 @@ export const en = {
 
   'agent.sessionStart': 'Session started · {model}',
   'agent.effortDefault': 'Default',
+  'agent.modelDefault': 'CLI default',
   'agent.providerPending': '{name} (coming soon)',
   'agent.saveFailedNotRun': 'Not run because the project could not be saved. Fix the problems listed above first',
   'agent.suggestParseFailed': 'Could not read the suggestions: {text}',
