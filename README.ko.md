@@ -32,7 +32,7 @@
 
 ### 요구 사항
 
-- Windows 10 또는 11. 다른 OS용은 아직 만들지 않습니다.
+- Windows 10 또는 11(x64)이나 macOS(Apple Silicon · Intel).
 - Microsoft Edge나 Google Chrome. 촬영에 씁니다.
 - Claude Code, Codex, Antigravity CLI 중 하나와 로그인된 계정. 장면을 쓰고 고치는 데 씁니다. 자막·표지·디자인 편집과 합성은 없어도 됩니다.
 
@@ -44,10 +44,12 @@
 git clone https://github.com/lteawoo/taeu-recorder.git
 cd taeu-recorder/studio
 npm install
-npm run dist      # → src-tauri/target/release/bundle/nsis/taeu-recorder_<버전>_x64-setup.exe
+npm run dist      # Windows → bundle/nsis/*_x64-setup.exe, macOS → bundle/dmg/*_<arch>.dmg
 ```
 
-설치 파일에는 Node 실행 파일과 FFmpeg가 들어 있어서 PC에 따로 설치할 것이 없습니다. 아직 서명이 없으므로 Windows 경고에서 **추가 정보 → 실행**을 누릅니다.
+설치 파일에는 Node 실행 파일과 FFmpeg가 들어 있어서 PC에 따로 설치할 것이 없습니다. 아직 코드 서명이 없으므로 처음 실행할 때 경고가 뜹니다.
+- Windows: 경고 창에서 **추가 정보 → 실행**을 누릅니다.
+- macOS: **응용 프로그램** 폴더로 옮긴 뒤 터미널에서 `xattr -cr /Applications/taeu-recorder.app`을 한 번 실행하거나 **시스템 설정 → 개인정보 보호 및 보안**에서 열기를 허용합니다.
 
 ## 빠른 시작
 

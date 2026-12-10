@@ -47,21 +47,21 @@ cd studio && npm run dev
 
 From source, recording and rendering use `node` from PATH and the AI tab uses `claude`, `codex`, or `agy` from PATH. The `tvr` command the agent uses is in `studio/shims/`; the app (or the development server) puts it first on PATH when it starts the agent.
 
-GitHub Actions workflows live in `.github/workflows/`: `ci.yml` runs engine typecheck/tests, studio tests/build, and Rust `cargo check`; `release.yml` builds the Windows NSIS installer on `v*` tags and creates a Draft Release with its SHA-256 checksum.
+GitHub Actions workflows live in `.github/workflows/`: `ci.yml` runs engine typecheck/tests, studio tests/build, and Rust `cargo test` on Windows and macOS; `release.yml` builds Windows (x64 NSIS) and macOS (Apple Silicon and Intel DMG) installers on `v*` tags and creates a Draft Release with SHA-256 checksums.
 
 ## Building the installer
 
 ```bash
 cd studio
 npm install
-npm run dist      # the installer appears in src-tauri/target/release/bundle/nsis/
+npm run dist      # Windows → bundle/nsis/, macOS → bundle/dmg/
 ```
 
 The installer contains the app, a Node executable, the engine with its libraries (including ffmpeg) and the example.
 
 - The installed app runs the engine with its own Node, not the one on the PC. The Node of the build machine is what gets bundled, so build with Node 24 or later.
 - The example and new projects default to `Documents/taeu-recorder/`. The install folder is overwritten on update, so no work is kept there.
-- Only Windows (NSIS) is built for now. It is unsigned, so Windows shows a warning during installation.
+- Windows builds produce an NSIS installer (`x64`) and macOS builds produce a DMG (`aarch64` on Apple Silicon, `x64` on Intel). Both are unsigned unless Apple signing secrets are configured.
 - The bundled ffmpeg is a GPL build. Keep its license notice with anything you distribute.
 
 ## Version

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { t } from '@/i18n'
 import { joinPath } from '@/lib/paths'
 import { PROJECT_NAME, isWebUrl, scaffold } from '@/project/scaffold'
+import { isWindows } from '@/setup/useEnvironment'
 
 interface Props {
   open: boolean
@@ -80,7 +81,7 @@ export function NewProjectDialog({ open, engineRoot, defaultParent, onOpenChange
         >
           <Field label={t('newProject.location')}>
             <div className="flex gap-1.5">
-              <Input className="font-mono" spellCheck={false} placeholder="D:\videos" value={parent} onChange={(event) => setParent(event.target.value)} />
+              <Input className="font-mono" spellCheck={false} placeholder={isWindows ? 'D:\\videos' : '~/Documents/taeu-recorder'} value={parent} onChange={(event) => setParent(event.target.value)} />
               <Button type="button" variant="outline" onClick={() => void pick()}>
                 <FolderOpen />
                 {t('newProject.pickFolder')}
