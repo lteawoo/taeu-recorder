@@ -75,7 +75,7 @@ writeFileSync(
   path.join(bin, 'tvr'),
   [
     '#!/bin/sh',
-    'd="$(cd "$(dirname "$0")/.." && pwd)"',
+    'd="$(cd "$(dirname "$0")/.." && pwd -P)"',
     'for n in "$d/node" "$d/../MacOS/node" "$d/node.exe"; do',
     '  [ -x "$n" ] && exec "$n" "$d/engine/src/cli.ts" "$@"',
     'done',

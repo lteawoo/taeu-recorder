@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import type { BrowserContext, Locator, Page } from 'playwright-core'
-import { parseSpeed } from '../src/cli.ts'
+import { isCliEntry, parseSpeed } from '../src/cli.ts'
 import { sheetTimes } from '../src/frames.ts'
 import { parseAction } from '../src/probe.ts'
 import { isScene, loadProject, type SceneItem, type Take } from '../src/project.ts'
@@ -42,6 +43,20 @@ describe('parseSpeed', () => {
   it('rejects non-positive or non-numeric values', () => {
     for (const bad of ['0', '-1', 'abc', 'Infinity', '']) {
       assert.throws(() => parseSpeed(bad), /invalid --speed/)
+    }
+  })
+
+  it('recognizes symlinked CLI entry paths', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'tvr-cli-entry-'))
+    try {
+      const real = path.join(dir, 'cli.ts')
+      const link = path.join(dir, 'cli-link.ts')
+      writeFileSync(real, '')
+      symlinkSync(real, link)
+      assert.equal(isCliEntry(link, pathToFileURL(real).href), true)
+      assert.equal(isCliEntry(undefined, pathToFileURL(real).href), false)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 })

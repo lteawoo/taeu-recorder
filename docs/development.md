@@ -61,7 +61,7 @@ The installer contains the app, a Node executable, the engine with its libraries
 
 - The installed app runs the engine with its own Node, not the one on the PC. The Node of the build machine is what gets bundled, so build with Node 24 or later.
 - The example and new projects default to `Documents/taeu-recorder/`. The install folder is overwritten on update, so no work is kept there.
-- Windows builds produce an NSIS installer (`x64`) and macOS builds produce a DMG (`aarch64` on Apple Silicon, `x64` on Intel). Both are unsigned unless Apple signing secrets are configured.
+- Windows builds produce an NSIS installer (`x64`, unsigned) and macOS builds produce a DMG (`aarch64` on Apple Silicon, `x64` on Intel; unsigned unless Apple signing secrets are configured).
 - The bundled ffmpeg is a GPL build. Keep its license notice with anything you distribute.
 
 ## Version
