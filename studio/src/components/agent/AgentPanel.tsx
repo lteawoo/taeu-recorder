@@ -126,8 +126,13 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
             </SelectContent>
           </Select>
         </Field>
+        {settings.access === 'files' && !provider.capabilities.filesOnlyEdit && (
+          <p className="text-xs leading-5 text-amber-200/90">{t('agent.access.filesUnrestrictedWarning', { name: provider.label })}</p>
+        )}
         {settings.access === 'run' && (
-          <p className="text-xs leading-5 text-amber-200/90">{t('agent.access.warning')}</p>
+          <p className="text-xs leading-5 text-amber-200/90">
+            {provider.capabilities.restrictRunToEngine ? t('agent.access.warning') : t('agent.access.runUnrestrictedWarning', { name: provider.label })}
+          </p>
         )}
         <Field label={t('agent.conversation')} className="min-w-0">
           <Select
