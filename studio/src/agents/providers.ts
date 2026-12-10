@@ -5,9 +5,14 @@ import {
   DEFAULT_EFFORT,
   type ProviderCapabilities,
   type ProviderEnvCheck,
+  buildAgyCommand,
   buildClaudeCommand,
+  buildCodexCommand,
+  createAgyParser,
   createClaudeParser,
+  createCodexParser,
   parseClaudeAuth,
+  parseCodexAuth,
 } from '@/agents/protocol'
 import { t } from '@/i18n'
 
@@ -52,6 +57,12 @@ export interface AgentProvider {
 
 const sessionStart = (model: string) => t('agent.sessionStart', { model })
 
+const withEngine = (input: AgentCommandInput) => ({
+  ...input,
+  engineCommand: ENGINE_COMMAND,
+  systemPrompt: systemPrompt(input.engineRoot, input.projectDir, input.access),
+})
+
 const claudeCode: AgentProvider = {
   id: 'claude-code',
   label: 'Claude Code',
@@ -83,36 +94,70 @@ const claudeCode: AgentProvider = {
     },
     loginCommand: { program: 'claude', args: ['auth', 'login'] },
   },
-  buildCommand(input) {
-    return buildClaudeCommand({
-      ...input,
-      engineCommand: ENGINE_COMMAND,
-      systemPrompt: systemPrompt(input.engineRoot, input.projectDir, input.access),
-    })
-  },
+  buildCommand: (input) => buildClaudeCommand(withEngine(input)),
   createParser: () => createClaudeParser(sessionStart),
   cumulativeCost: true,
 }
 
-function pending(id: string, name: string, program: string): AgentProvider {
-  return {
-    id,
-    label: name,
-    enabled: false,
-    models: [],
-    allowCustomModel: true,
-    efforts: null,
-    capabilities: { restrictRunToEngine: false, filesOnlyEdit: false },
-    env: { program, versionArgs: ['--version'], authArgs: null },
-    buildCommand() {
-      throw new Error(`${name}: not implemented`)
-    },
-    createParser: () => ({
-      push: (line) => [{ kind: 'raw', text: line }],
-      sessionId: () => null,
-    }),
-    cumulativeCost: false,
-  }
+const codex: AgentProvider = {
+  id: 'codex',
+  label: 'Codex',
+  enabled: true,
+  models: [
+    { id: 'gpt-5.4', label: 'gpt-5.4' },
+    { id: 'gpt-5.3-codex', label: 'gpt-5.3-codex' },
+    { id: 'o4-mini', label: 'o4-mini' },
+  ],
+  allowCustomModel: true,
+  efforts: [
+    { id: DEFAULT_EFFORT, label: DEFAULT_EFFORT },
+    { id: 'low', label: 'low' },
+    { id: 'medium', label: 'medium' },
+    { id: 'high', label: 'high' },
+    { id: 'xhigh', label: 'xhigh' },
+  ],
+  capabilities: { restrictRunToEngine: false, filesOnlyEdit: false },
+  env: {
+    program: 'codex',
+    versionArgs: ['--version'],
+    authArgs: ['login', 'status'],
+    parseAuth: parseCodexAuth,
+    loginCommand: { program: 'codex', args: ['login'] },
+  },
+  buildCommand: (input) => buildCodexCommand(withEngine(input)),
+  createParser: () => createCodexParser(sessionStart),
+  cumulativeCost: false,
 }
 
-export const providers: AgentProvider[] = [claudeCode, pending('codex', 'Codex', 'codex'), pending('antigravity', 'Antigravity', 'agy')]
+const antigravity: AgentProvider = {
+  id: 'antigravity',
+  label: 'Antigravity',
+  enabled: true,
+  models: [
+    { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon (High)' },
+    { id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon (Medium)' },
+    { id: 'gemini-4-carbon-high', label: 'Gemini 4 Carbon (High)' },
+    { id: 'claude-sonnet-5-5-high', label: 'Claude Sonnet 5.5 (High)' },
+    { id: 'claude-opus-5-5-high', label: 'Claude Opus 5.5 (High)' },
+  ],
+  allowCustomModel: true,
+  efforts: [
+    { id: DEFAULT_EFFORT, label: DEFAULT_EFFORT },
+    { id: 'low', label: 'low' },
+    { id: 'medium', label: 'medium' },
+    { id: 'high', label: 'high' },
+    { id: 'xhigh', label: 'xhigh' },
+    { id: 'max', label: 'max' },
+  ],
+  capabilities: { restrictRunToEngine: true, filesOnlyEdit: true },
+  env: {
+    program: 'agy',
+    versionArgs: ['--version'],
+    authArgs: null,
+  },
+  buildCommand: (input) => buildAgyCommand(withEngine(input)),
+  createParser: () => createAgyParser(sessionStart),
+  cumulativeCost: false,
+}
+
+export const providers: AgentProvider[] = [claudeCode, codex, antigravity]
