@@ -52,7 +52,7 @@ timeline:
       - { at: results, text: 맞는 상품을 골라 담습니다 }
 ```
 
-자막은 장면이 `s.mark('이름')`으로 남긴 시점에 건다. `at: start`·`at: end`·초 단위 숫자도 되고, `until`로 끝 시점을, `offset`으로 앞뒤 보정을 준다.
+자막은 장면이 `s.mark('이름')`으로 남긴 시점에 건다. `at: start`·`at: end`·초 단위 숫자도 되고, `until`로 끝 시점을, `offset`으로 앞뒤 보정을 주며, 개별 자막에 `position`(`bottom`, `bottom-left`, `bottom-right`, `top`, `top-left`, `top-right`)을 적으면 그 자막만 위치를 바꿀 수 있다.
 
 ## 장면 파일
 
@@ -127,7 +127,18 @@ tvr doctor                     # 촬영용 브라우저와 ffmpeg가 갖춰졌�
 theme:
   text: '#f8fafc'              # 글자 색. 색은 #rrggbb
   surface: '#0a0e16'           # 자막·표기 바탕 색
-  caption: { position: bottom, margin: 56, size: 28, opacity: 0.92, radius: 18 }
+  caption:
+    layout: overlay            # overlay(화면 위 겹침) 또는 bar(하단/상단 전용 영역 프레임)
+    position: bottom           # bottom 또는 top
+    align: center              # center, left, right
+    text: '#f8fafc'            # 자막 전용 글자 색 (생략 시 공통 text 색)
+    background: '#0a0e16'      # 자막 전용 바탕 색 (생략 시 공통 surface 색)
+    margin: 56
+    size: 28
+    opacity: 0.92              # 0이면 배경 상자 없이 그림자 있는 글자만 표시
+    radius: 18
+    barHeight: 120             # layout: bar일 때 전용 영역 높이
+    barBackground: '#0a0e16'   # layout: bar일 때 프레임·바 바탕 색 (생략 시 cover.background)
   section: { corner: top-left, size: 24 }      # 좌측 위 표기. corner로 다른 모서리에 둘 수 있다
   cover: { align: center, glowA: '#38bdf8', glowB: '#34d399', titleSize: 76 }
   transition: { cover: 0.45, caption: 0.3, section: 0.25 }   # 나타나고 사라지는 시간(초)

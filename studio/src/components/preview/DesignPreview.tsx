@@ -1,4 +1,4 @@
-import { captionHtml, coverHtml, overlayCss, sectionHtml, systemColor } from '@engine/theme'
+import { CAPTION_POSITIONS, type CaptionPosition, captionHtml, coverHtml, overlayCss, sectionHtml, stageRect, systemColor } from '@engine/theme'
 import { Palette } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { bridge } from '@/bridge'
@@ -36,7 +36,9 @@ function overlayHtml(view: ProjectView, systems: string[], selection: number | n
   }
   const scene = sample(view, selection, 'scene')
   const [system, feature] = scene?.section ?? [t('design.sample.system'), t('design.sample.feature')]
-  return sectionHtml(systemColor(view.systems, systems, system), system, feature) + captionHtml(scene?.captions[0]?.text || t('design.sample.caption'))
+  const first = scene?.captions[0]
+  const position = first?.position && (CAPTION_POSITIONS as readonly string[]).includes(first.position) ? (first.position as CaptionPosition) : undefined
+  return sectionHtml(systemColor(view.systems, systems, system), system, feature) + captionHtml(first?.text || t('design.sample.caption'), position)
 }
 
 function useFitScale(width: number, height: number) {
@@ -66,8 +68,10 @@ export function DesignPreview({ projectDir, view, files, systems, selection, mod
   const { width, height } = view.size
   const { box, scale } = useFitScale(width, height)
   const frame = useRef<HTMLIFrameElement>(null)
-  const css = overlayCss(view.theme)
+  const css = overlayCss(view.theme, view.size)
   const html = overlayHtml(view, systems, selection, mode)
+  const stage = stageRect(view.size, view.theme)
+  const framed = mode === 'scene' && view.theme.caption.layout === 'bar'
 
   const scene = sample(view, selection, 'scene')
   const take = scene ? files.takes[scene.scene] : undefined
@@ -108,8 +112,19 @@ export function DesignPreview({ projectDir, view, files, systems, selection, mod
       </div>
       <div className="min-h-0 flex-1 bg-black/40 p-4">
         <div ref={box} className="flex h-full w-full items-center justify-center overflow-hidden">
-          <div data-testid="design-stage" className="relative shrink-0 overflow-hidden rounded-lg bg-neutral-300 shadow-lg" style={{ width: width * scale, height: height * scale }}>
-            {backdrop && <video key={backdrop} src={backdrop} muted preload="auto" className="absolute inset-0 size-full" />}
+          <div
+            data-testid="design-stage"
+            className="relative shrink-0 overflow-hidden rounded-lg bg-neutral-300 shadow-lg"
+            style={{ width: width * scale, height: height * scale, backgroundColor: framed ? view.theme.caption.barBackground : undefined }}
+          >
+            {mode === 'scene' && (
+              <div
+                className="absolute overflow-hidden bg-neutral-300"
+                style={{ left: stage.x * scale, top: stage.y * scale, width: stage.width * scale, height: stage.height * scale }}
+              >
+                {backdrop && <video key={backdrop} src={backdrop} muted preload="auto" className="size-full object-fill" />}
+              </div>
+            )}
             {/* 바깥 화면이 dark라서 안쪽 문서와 색 구성이 다르면 브라우저가 iframe 바탕을 불투명하게 칠한다 */}
             <iframe
               ref={frame}

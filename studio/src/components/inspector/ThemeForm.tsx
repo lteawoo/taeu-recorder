@@ -102,11 +102,13 @@ function Group({ group, view, edit, onPreview, onAsk, children }: Pick<Props, 'v
         )}
       </div>
       <div className="grid grid-cols-2 gap-x-2 gap-y-2.5">
-        {group.fields.map((field) => (
-          <Field key={field.path} label={t(field.label)} className={field.kind === 'text' ? 'col-span-2' : undefined}>
-            <FieldInput field={field} value={themeValue(view.theme, field.path)} onChange={(value) => edit((doc) => setThemeValue(doc, field.path, value))} />
-          </Field>
-        ))}
+        {group.fields
+          .filter((field) => !field.when || field.when(view.theme))
+          .map((field) => (
+            <Field key={field.path} label={t(field.label)} className={field.kind === 'text' ? 'col-span-2' : undefined}>
+              <FieldInput field={field} value={themeValue(view.theme, field.path)} onChange={(value) => edit((doc) => setThemeValue(doc, field.path, value))} />
+            </Field>
+          ))}
       </div>
       {children}
     </section>

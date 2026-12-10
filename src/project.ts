@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
-import { type Theme, resolveTheme } from './theme.ts'
+import { CAPTION_POSITIONS, type Theme, resolveTheme } from './theme.ts'
 
 const caption = z.strictObject({
   /** 시작 시점. 장면이 남긴 mark 이름, 'start', 또는 장면 시작부터의 초 */
@@ -11,6 +11,8 @@ const caption = z.strictObject({
   until: z.union([z.string(), z.number()]).optional(),
   /** at에 더할 초(음수 가능) */
   offset: z.number().default(0),
+  /** 이 자막만 놓을 위치. 적지 않으면 theme.caption 설정을 따른다 */
+  position: z.enum(CAPTION_POSITIONS).optional(),
   text: z.string().min(1),
 })
 
@@ -42,7 +44,21 @@ const theme = z
     font: z.string().regex(/^[^;{}<>]+$/),
     text: color,
     surface: color,
-    caption: z.strictObject({ position: z.enum(['bottom', 'top']), margin: px, size: fontSize, opacity, radius: px }).partial(),
+    caption: z
+      .strictObject({
+        layout: z.enum(['overlay', 'bar']),
+        position: z.enum(['bottom', 'top']),
+        align: z.enum(['center', 'left', 'right']),
+        text: color,
+        background: color,
+        margin: px,
+        size: fontSize,
+        opacity,
+        radius: px,
+        barHeight: z.number().min(60).max(400),
+        barBackground: color,
+      })
+      .partial(),
     section: z
       .strictObject({ corner: z.enum(['top-left', 'top-right', 'bottom-left', 'bottom-right']), marginX: px, marginY: px, size: fontSize, opacity, radius: px })
       .partial(),

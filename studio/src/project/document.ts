@@ -1,4 +1,4 @@
-import { type Theme, resolveTheme } from '@engine/theme'
+import { type CaptionPosition, type Theme, resolveTheme } from '@engine/theme'
 import { type Document, type Pair, Scalar, type YAMLMap, YAMLSeq, isMap, isNode, isScalar, isSeq, parseDocument, visit } from 'yaml'
 import { t } from '@/i18n'
 
@@ -8,6 +8,7 @@ export interface Caption {
   at: TimeRef
   until?: TimeRef
   offset?: number
+  position?: CaptionPosition | string
   text: string
 }
 
@@ -48,7 +49,7 @@ const STRINGIFY = { lineWidth: 0 } as const
 
 const COVER_KEYS = ['title', 'sub', 'seconds']
 const SCENE_KEYS = ['scene', 'section', 'captions']
-const CAPTION_KEYS = ['at', 'until', 'offset', 'text']
+const CAPTION_KEYS = ['at', 'until', 'offset', 'position', 'text']
 
 const asRaw = (value: unknown): Raw => (value !== null && typeof value === 'object' ? (value as Raw) : {})
 const asText = (value: unknown) => (value === undefined || value === null ? '' : String(value))
@@ -60,6 +61,7 @@ function toCaption(value: unknown): Caption {
     at: asTimeRef(raw.at) ?? 'start',
     until: asTimeRef(raw.until),
     offset: typeof raw.offset === 'number' ? raw.offset : undefined,
+    position: typeof raw.position === 'string' ? raw.position : undefined,
     text: asText(raw.text),
   }
 }
@@ -327,6 +329,10 @@ export function setCaptionUntil(doc: Document, item: number, caption: number, un
 
 export function setCaptionOffset(doc: Document, item: number, caption: number, offset: number | undefined) {
   setField(doc, captionPath(item, caption), 'offset', offset === 0 ? undefined : offset, CAPTION_KEYS)
+}
+
+export function setCaptionPosition(doc: Document, item: number, caption: number, position: CaptionPosition | undefined) {
+  setField(doc, captionPath(item, caption), 'position', position, CAPTION_KEYS)
 }
 
 export function setCaptionText(doc: Document, item: number, caption: number, text: string) {

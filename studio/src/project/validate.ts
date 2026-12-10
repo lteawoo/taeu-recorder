@@ -1,3 +1,4 @@
+import { CAPTION_POSITIONS } from '@engine/theme'
 import { t } from '@/i18n'
 import type { ProjectView, TimelineItem } from '@/project/document'
 import { fieldProblem, themeGroups, themeValue } from '@/project/themeFields'
@@ -34,6 +35,9 @@ function itemProblems(item: TimelineItem): string[] {
     if (caption.at === '' || caption.until === '') {
       messages.push(t('validate.captionTime', { number: index + 1 }))
     }
+    if (caption.position !== undefined && !(CAPTION_POSITIONS as readonly string[]).includes(caption.position)) {
+      messages.push(t('validate.captionPosition', { number: index + 1 }))
+    }
   })
   return messages
 }
@@ -50,6 +54,9 @@ export function validate(view: ProjectView): Problem[] {
   }
   for (const group of themeGroups) {
     for (const field of group.fields) {
+      if (!view.themeOverrides.includes(field.path)) {
+        continue
+      }
       const reason = fieldProblem(field, themeValue(view.theme, field.path))
       if (reason) {
         problems.push({ item: null, themePath: field.path, message: t('validate.theme', { group: t(group.title), field: t(field.label), reason }) })

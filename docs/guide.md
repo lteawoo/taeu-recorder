@@ -52,7 +52,7 @@ timeline:
       - { at: results, text: Pick a product and add it }
 ```
 
-A caption starts at a mark the scene left with `s.mark('name')`. `at: start`, `at: end` and a number of seconds also work. `until` sets where it ends and `offset` nudges it.
+A caption starts at a mark the scene left with `s.mark('name')`. `at: start`, `at: end` and a number of seconds also work. `until` sets where it ends, `offset` nudges it, and optional `position` (`bottom`, `bottom-left`, `bottom-right`, `top`, `top-left`, `top-right`) overrides that caption's placement.
 
 ## Scene file
 
@@ -127,7 +127,18 @@ The look of captions, the section label and covers lives in `theme` in `project.
 theme:
   text: '#f8fafc'              # text color. Colors are #rrggbb
   surface: '#0a0e16'           # background of captions and the label
-  caption: { position: bottom, margin: 56, size: 28, opacity: 0.92, radius: 18 }
+  caption:
+    layout: overlay            # overlay (on top of video) or bar (dedicated framed area)
+    position: bottom           # bottom or top
+    align: center              # center, left, or right
+    text: '#f8fafc'            # optional caption-only text color (defaults to theme.text)
+    background: '#0a0e16'      # optional caption-only background (defaults to theme.surface)
+    margin: 56
+    size: 28
+    opacity: 0.92              # 0 draws plain text with a shadow (no box)
+    radius: 18
+    barHeight: 120             # height of the dedicated area when layout: bar
+    barBackground: '#0a0e16'   # frame/bar color when layout: bar (defaults to cover.background)
   section: { corner: top-left, size: 24 }      # the section label; corner moves it
   cover: { align: center, glowA: '#38bdf8', glowB: '#34d399', titleSize: 76 }
   transition: { cover: 0.45, caption: 0.3, section: 0.25 }   # fade times in seconds
