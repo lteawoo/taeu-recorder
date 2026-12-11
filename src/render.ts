@@ -118,7 +118,7 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
       const next = project.timeline[i + 1]
       // 앞뒤가 표지면 표지 전환이 대신 나타나고 사라지게 하고, 같은 표기가 이어지면 끊김 없이 둔다
       const fadeIn = prev && isScene(prev) && !sameSection(prev, item) ? transition.section : 0
-      const fadeOut = next && isScene(next) && !sameSection(item, next) ? transition.section : 0
+      const fadeOut = next && isScene(next) && !sameSection(item, next) ? Math.min(transition.section, take.duration) : 0
       layers.push({ overlay: sectionOverlay(project, item.section[0], item.section[1]), from: 0, to: take.duration, fadeIn, fadeOut })
     }
     return { kind: 'scene', file: take.file, duration: take.duration, layers }
