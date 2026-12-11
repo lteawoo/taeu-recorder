@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import type { Document } from 'yaml'
+import { type Document, isSeq } from 'yaml'
 import { bridge } from '@/bridge'
 import { useLanguage } from '@/i18n'
 import { joinPath } from '@/lib/paths'
@@ -24,18 +24,21 @@ export function useProject(dir: string | null) {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saveBlocked, setSaveBlocked] = useState(false)
-  const [diskChanged, setDiskChanged] = useState(false)
+  const [diskChange, setDiskChange] = useState<string | null>(null)
+  const dismissedDiskChange = useRef<string | null>(null)
   const [revision, touch] = useReducer((count: number) => count + 1, 0)
   const currentDir = useRef(dir)
   currentDir.current = dir
   const requestSeq = useRef(0)
+  const activeReload = useRef<{ dir: string; seq: number } | null>(null)
 
   useEffect(() => {
     let stale = false
     const seq = ++requestSeq.current
     setLoaded(null)
     setLoadError(null)
-    setDiskChanged(false)
+    dismissedDiskChange.current = null
+    setDiskChange(null)
     setSaveBlocked(false)
     if (dir) {
       readProject(dir).then(
@@ -102,41 +105,63 @@ export function useProject(dir: string | null) {
     requestSeq.current++
     setSaveError(null)
     setSaveBlocked(false)
-    setDiskChanged(false)
+    dismissedDiskChange.current = null
+    setDiskChange(null)
     setLoaded({ ...loaded, savedText: text })
     return true
   }, [loaded, problems, text])
 
-  /** 디스크의 project.yml을 다시 읽음. 저장하지 않은 편집이 있으면 force 없이는 덮지 않고 diskChanged만 올림. silent면 일시적 파싱 실패를 무시한다 */
   const reload = useCallback(async (options: boolean | { force?: boolean; silent?: boolean } = false) => {
-    const startLoaded = loadedRef.current
-    if (!startLoaded) {
+    const targetDir = loadedRef.current?.dir
+    if (!targetDir || currentDir.current !== targetDir) {
       return
     }
     const force = typeof options === 'boolean' ? options : Boolean(options.force)
     const silent = typeof options === 'boolean' ? false : Boolean(options.silent)
-    const targetDir = startLoaded.dir
+    if (silent && activeReload.current?.dir === targetDir) {
+      return
+    }
     const seq = ++requestSeq.current
+    activeReload.current = { dir: targetDir, seq }
     try {
       const next = await readProject(targetDir)
       const latestLoaded = loadedRef.current
-      if (seq !== requestSeq.current || currentDir.current !== targetDir || !latestLoaded || latestLoaded.dir !== targetDir) {
+      if (seq !== requestSeq.current || currentDir.current !== targetDir || latestLoaded?.dir !== targetDir) {
         return
       }
-      if (next.savedText === latestLoaded.savedText && !force) {
+      if (silent) {
+        const name = next.doc.get('name')
+        const timeline = next.doc.get('timeline', true)
+        if (typeof name !== 'string' || name.trim() === '' || !isSeq(timeline) || timeline.items.length === 0) {
+          return
+        }
+      }
+      if (!force && next.savedText === latestLoaded.savedText) {
+        dismissedDiskChange.current = null
+        setDiskChange(null)
+        if (!silent) {
+          setLoadError(null)
+        }
         return
       }
-      if (dirtyRef.current && !force) {
-        setDiskChanged(true)
+      if (!force && dirtyRef.current) {
+        setDiskChange(next.savedText === dismissedDiskChange.current ? null : next.savedText)
         return
       }
+      loadedRef.current = next
+      dirtyRef.current = false
       setLoaded(next)
-      setDiskChanged(false)
+      dismissedDiskChange.current = null
+      setDiskChange(null)
       setSaveBlocked(false)
       setLoadError(null)
     } catch (error) {
       if (!silent && seq === requestSeq.current && currentDir.current === targetDir) {
         setLoadError(errorText(error))
+      }
+    } finally {
+      if (activeReload.current?.seq === seq) {
+        activeReload.current = null
       }
     }
   }, [])
@@ -149,12 +174,13 @@ export function useProject(dir: string | null) {
     loadError,
     saveError,
     saveBlocked: saveBlocked && problems.length > 0,
-    diskChanged,
+    diskChanged: diskChange !== null,
     edit,
     save,
     reload,
     dismissDiskChanged: () => {
-      setDiskChanged(false)
+      dismissedDiskChange.current = diskChange
+      setDiskChange(null)
     },
   }
 }

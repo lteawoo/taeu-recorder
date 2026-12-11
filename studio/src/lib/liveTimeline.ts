@@ -45,9 +45,11 @@ export function sameProjectFiles(a: ProjectFiles, b: ProjectFiles): boolean {
   )
 }
 
-const SCENE_FILE_RE = /(?:^|[\s"'`(,/\\])scenes[/\\]([A-Za-z0-9_-]+)\.ts\b/
-const TAKE_DIR_RE = /(?:^|[\s"'`(,/\\])\.takes[/\\]([A-Za-z0-9_-]+)(?:[/\\]|$|\s|["'`),])/
-const ENGINE_SCENE_CMD_RE = /(?:^|[\s"'`(;|&])(?:tvr|node\s+\S*cli\.[cm]?[jt]s)\s+(?:record|frames)\s+(?:"[^"]+"|'[^']+'|(?!-)\S+)\s+["']?([A-Za-z0-9_-]+)["']?(?=$|\s|["'`),;|&])/
+const SCENE_FILE_RE = /(?:^|[\s"'\x60(,/\\])scenes[/\\]([A-Za-z0-9_-]+)\.ts(?=$|[\s"'\x60),;|&])/
+const TAKE_DIR_RE = /(?:^|[\s"'\x60(,/\\])\.takes[/\\]([A-Za-z0-9_-]+)(?:[/\\]|$|\s|["'\x60),])/
+const SHELL_WRAPPER_RE = /^(?:\S*[/\\])?(?:bash|zsh|sh)\s+-[A-Za-z]*c\s+(["'])([\s\S]*)\1$/
+const SHELL_SEGMENT_RE = /(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^"'\\;&|\n])+/g
+const ENGINE_SCENE_CMD_RE = /^\s*(?:tvr(?:\.cmd)?|node\s+\S*cli\.[cm]?[jt]s)\s+(?:record|frames)\s+(?:"[^"]+"|'[^']+'|(?!-)[^\s"'<>]+)\s+(?:"([\w-]+)"|'([\w-]+)'|([\w-]+))(?=$|\s)/
 
 /** project.yml 타임라인에 아직 등록되지 않은 scenes/*.ts 파일 이름 목록 */
 export function unregisteredSceneFiles(timeline: readonly TimelineItem[], sceneFiles: readonly string[]): string[] {
@@ -75,44 +77,76 @@ export function extractSceneFromTool(summary: string): string | null {
   if (takeMatch) {
     return takeMatch[1]
   }
-  const cmdMatch = ENGINE_SCENE_CMD_RE.exec(summary)
-  if (cmdMatch && !cmdMatch[1].startsWith('-')) {
-    return cmdMatch[1]
+  const command = SHELL_WRAPPER_RE.exec(summary.trim())?.[2] ?? summary
+  for (const [segment] of command.matchAll(SHELL_SEGMENT_RE)) {
+    const match = ENGINE_SCENE_CMD_RE.exec(segment)
+    const scene = match?.[1] ?? match?.[2] ?? match?.[3]
+    if (scene && !scene.startsWith('-')) {
+      return scene
+    }
   }
   return null
 }
 
-function targetItemIndex(target: AgentTarget | null): number | null {
+export interface AgentTimelineTarget {
+  item: TimelineItem
+  occurrence: number
+}
+
+function sameTimelineTarget(candidate: TimelineItem, target: TimelineItem) {
+  if (candidate.kind === 'scene' && target.kind === 'scene') {
+    return candidate.scene === target.scene
+  }
+  return candidate.kind === 'cover' && target.kind === 'cover' &&
+    candidate.title === target.title && candidate.sub === target.sub && candidate.seconds === target.seconds
+}
+
+export function captureTimelineTarget(timeline: readonly TimelineItem[], target: AgentTarget | null): AgentTimelineTarget | null {
   if (!target || target.kind === 'theme') {
     return null
   }
-  return target.item
+  const item = timeline[target.item]
+  if (!item) {
+    return null
+  }
+  const occurrence = timeline.slice(0, target.item).filter((candidate) => sameTimelineTarget(candidate, item)).length
+  return { item, occurrence }
 }
 
-/** 현재 진행 중인 AI 턴의 타겟과 최근 툴 호출에서 타임라인 작업 대상을 추론한다 */
-export function inferAgentActivity(running: boolean, runningTarget: AgentTarget | null, entries: readonly AgentEntry[]): AgentTimelineActivity {
+export function inferAgentActivity(
+  running: boolean,
+  runningTarget: AgentTimelineTarget | null,
+  entries: readonly AgentEntry[],
+  timeline: readonly TimelineItem[],
+  sceneFiles: readonly string[],
+): AgentTimelineActivity {
   if (!running) {
     return { active: false, itemIndex: null, sceneName: null }
   }
-  let sceneName: string | null = null
+  const knownScenes = new Set(sceneFiles)
+  for (const item of timeline) {
+    if (item.kind === 'scene') {
+      knownScenes.add(item.scene)
+    }
+  }
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i]
     if (entry.kind === 'prompt') {
       break
     }
     if (entry.kind === 'tool') {
-      const found = extractSceneFromTool(entry.summary)
-      if (found) {
-        sceneName = found
-        break
+      const scene = extractSceneFromTool(entry.summary)
+      if (scene !== null && knownScenes.has(scene)) {
+        return { active: true, itemIndex: null, sceneName: scene }
       }
     }
   }
-  return {
-    active: true,
-    itemIndex: targetItemIndex(runningTarget),
-    sceneName,
+  let itemIndex = -1
+  if (runningTarget) {
+    let remaining = runningTarget.occurrence
+    itemIndex = timeline.findIndex((item) => sameTimelineTarget(item, runningTarget.item) && remaining-- === 0)
   }
+  return { active: true, itemIndex: itemIndex < 0 ? null : itemIndex, sceneName: null }
 }
 
 /** 타임라인 특정 행에 표시할 실시간 작업 상태 */

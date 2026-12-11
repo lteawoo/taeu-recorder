@@ -6,6 +6,7 @@ import type { AgentAccess } from '@/agents/prompts'
 import { type AgentTarget, type Suggestion, isSuggest, parseSuggestions } from '@/agents/target'
 import { bridge } from '@/bridge'
 import { t } from '@/i18n'
+import type { AgentTimelineTarget } from '@/lib/liveTimeline'
 import { useRunner } from '@/run/useRunner'
 
 export const CUSTOM_MODEL = 'custom'
@@ -29,6 +30,7 @@ export interface AgentRequest {
   prompt: string
   target: AgentTarget | null
   targetLabel: string | null
+  timelineTarget?: AgentTimelineTarget | null
   /** 이번 실행에만 쓸 허용 범위. 없으면 설정값 */
   access?: AgentAccess
 }
@@ -107,7 +109,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
   const [entries, setEntries] = useState<AgentEntry[]>([])
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [saved, setSaved] = useState<ConversationSummary[]>([])
-  const [runningTarget, setRunningTarget] = useState<AgentTarget | null>(null)
+  const [runningTarget, setRunningTarget] = useState<AgentTimelineTarget | null>(null)
   // 실행 중에 쌓이는 기록과 세션 id를 끝날 때 한 번에 저장하려고 렌더와 따로 들고 있는다
   const active = useRef<Conversation | null>(null)
   const log = useRef<AgentEntry[]>([])
@@ -217,7 +219,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
   )
 
   const run = useCallback(
-    async ({ request, prompt, target, targetLabel, access }: AgentRequest) => {
+    async ({ request, prompt, target, targetLabel, timelineTarget, access }: AgentRequest) => {
       if (!engineRoot || !projectDir || runner.running) {
         return
       }
@@ -265,7 +267,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
           }
         }
       }
-      setRunningTarget(target)
+      setRunningTarget(timelineTarget ?? null)
       try {
         const command = provider.buildCommand({ mode, access: access ?? settings.access, prompt, model, effort: provider.efforts ? settings.effort : null, projectDir, engineRoot, sessionId: resumed })
         const outcome = await runner.start({ ...command, cwd: projectDir }, (line) => {

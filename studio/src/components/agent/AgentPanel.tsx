@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { t } from '@/i18n'
 import { formatDateTime } from '@/lib/format'
+import { captureTimelineTarget } from '@/lib/liveTimeline'
 import type { ProjectView } from '@/project/document'
 
 interface Props {
@@ -51,7 +52,13 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
   const submit = () => {
     if (canRun) {
       const request = prompt.trim()
-      void agent.run({ request, prompt: isSuggest(scoped) ? suggestPrompt(view, scoped, request) : editPrompt(view, scoped, request), target: scoped, targetLabel: label })
+      void agent.run({
+        request,
+        prompt: isSuggest(scoped) ? suggestPrompt(view, scoped, request) : editPrompt(view, scoped, request),
+        target: scoped,
+        targetLabel: label,
+        timelineTarget: captureTimelineTarget(view.timeline, scoped),
+      })
       setPrompt('')
     }
   }

@@ -100,8 +100,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const [asked, setAsked] = useState<AgentTarget | null>(null)
   const [wholeProject, setWholeProject] = useState(false)
   const [logOpen, setLogOpen] = useState(() => localStorage.getItem(LOG_OPEN_KEY) !== 'false')
-  const [filesKey, refreshFiles] = useReducer(increment, 0)
-  const [liveSyncKey, bumpLiveSync] = useReducer(increment, 0)
+  const [filesKey, bumpFiles] = useReducer(increment, 0)
   const [previewKey, refreshPreview] = useReducer(increment, 0)
   const [scenePlayhead, setScenePlayhead] = useState<ScenePlayhead | null>(null)
 
@@ -114,7 +113,11 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   }, [])
 
   const project = useProject(dir)
-  const files = useProjectFiles(dir, filesKey + liveSyncKey)
+  const { files, scanFiles } = useProjectFiles(dir)
+  const refreshFiles = useCallback(() => {
+    scanFiles()
+    bumpFiles()
+  }, [scanFiles])
   const setup = useSiteSetup(dir, filesKey)
   const { view } = project
   const count = view?.timeline.length ?? 0
@@ -156,13 +159,13 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     if (job.kind === 'render' && ok) {
       refreshPreview()
     }
-  }, [])
+  }, [refreshFiles])
 
   const onAgentFinished = useCallback(() => {
     void project.reload()
     refreshFiles()
     refreshPreview()
-  }, [project.reload])
+  }, [project.reload, refreshFiles])
 
   const engine = useEngine({ engineRoot, projectDir: dir, prepare, onDone: onEngineDone })
   const agent = useAgent({ engineRoot, projectDir: dir, providerReadiness, prepare, onFinished: onAgentFinished })
@@ -170,53 +173,40 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
 
   const recordingScene = activeRecordingScene(engine.progress)
   const agentActivity = useMemo(
-    () => inferAgentActivity(agent.running, agent.runningTarget, agent.entries),
-    [agent.running, agent.runningTarget, agent.entries],
+    () => inferAgentActivity(agent.running, agent.runningTarget, agent.entries, view?.timeline ?? [], files.sceneFiles),
+    [agent.running, agent.runningTarget, agent.entries, view, files.sceneFiles],
   )
-  const agentToolCount = useMemo(() => agent.entries.reduce((total, entry) => total + (entry.kind === 'tool' ? 1 : 0), 0), [agent.entries])
+  const latestTool = agent.entries.findLast((entry) => entry.kind === 'tool' || entry.kind === 'prompt')
+  const toolKey = latestTool?.kind === 'tool' ? latestTool.key : null
+  const syncLiveTimeline = useCallback(() => {
+    void project.reload({ silent: true })
+    scanFiles()
+  }, [project.reload, scanFiles])
 
-  // 최신 project.reload를 참조해 실시간 폴링 타이머가 매 재로드마다 초기화되지 않게 한다
-  const reloadProjectRef = useRef(project.reload)
-  reloadProjectRef.current = project.reload
-
-  // AI가 실행되는 동안 project.yml과 scenes/.takes 변화를 주기적으로 반영한다
   useEffect(() => {
     if (!agent.running || !dir) {
       return
     }
-    const sync = () => {
-      void reloadProjectRef.current({ silent: true })
-      bumpLiveSync()
-    }
-    const timer = window.setInterval(sync, 1500)
-    return () => {
-      window.clearInterval(timer)
-    }
-  }, [agent.running, dir])
+    const timer = window.setInterval(syncLiveTimeline, 1500)
+    return () => window.clearInterval(timer)
+  }, [agent.running, dir, syncLiveTimeline])
 
-  // AI가 툴을 호출할 때마다 짧은 디바운스로 즉시 타임라인을 갱신한다
   useEffect(() => {
-    if (!agent.running || !dir || agentToolCount === 0) {
+    if (!agent.running || !dir || toolKey === null) {
       return
     }
-    const timer = window.setTimeout(() => {
-      void reloadProjectRef.current({ silent: true })
-      bumpLiveSync()
-    }, 250)
-    return () => {
-      window.clearTimeout(timer)
-    }
-  }, [agent.running, dir, agentToolCount])
+    const timer = window.setTimeout(syncLiveTimeline, 250)
+    return () => window.clearTimeout(timer)
+  }, [agent.running, dir, toolKey, syncLiveTimeline])
 
-  // 여러 장면을 연속 촬영할 때 다음 장면으로 넘어갈 때마다 직전 장면의 촬영 결과를 즉시 반영한다
   const prevRecordingSceneRef = useRef<string | null>(null)
   useEffect(() => {
     const previous = prevRecordingSceneRef.current
     prevRecordingSceneRef.current = recordingScene
     if (previous !== null && recordingScene !== null && previous !== recordingScene) {
-      bumpLiveSync()
+      scanFiles()
     }
-  }, [recordingScene])
+  }, [recordingScene, scanFiles])
 
   const keepEdits = () => project.dirty && !window.confirm(t('app.confirmDiscard'))
 

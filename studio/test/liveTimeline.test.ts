@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AgentEntry } from '../src/agents/useAgent.ts'
-import { activeRecordingScene, extractSceneFromTool, inferAgentActivity, sameProjectFiles, timelineRowActivity, unregisteredSceneFiles } from '../src/lib/liveTimeline.ts'
+import { activeRecordingScene, captureTimelineTarget, extractSceneFromTool, inferAgentActivity, sameProjectFiles, timelineRowActivity, unregisteredSceneFiles } from '../src/lib/liveTimeline.ts'
 import type { TimelineItem } from '../src/project/document.ts'
 import type { ProjectFiles } from '../src/project/useProjectFiles.ts'
 
@@ -67,7 +67,7 @@ describe('inferAgentActivity', () => {
       { key: 1, kind: 'prompt', text: 'add checkout', target: null },
       { key: 2, kind: 'tool', name: 'Write', summary: 'scenes/checkout.ts' },
     ]
-    assert.deepEqual(inferAgentActivity(false, { kind: 'item', item: 1 }, entries), { active: false, itemIndex: null, sceneName: null })
+    assert.deepEqual(inferAgentActivity(false, captureTimelineTarget(timeline, { kind: 'item', item: 1 }), entries, timeline, []), { active: false, itemIndex: null, sceneName: null })
   })
 
   it('ignores tool entries from previous turns before the latest prompt', () => {
@@ -77,11 +77,24 @@ describe('inferAgentActivity', () => {
       { key: 3, kind: 'result', ok: true, text: 'done' },
       { key: 4, kind: 'prompt', text: 'turn 2', target: null },
     ]
-    assert.deepEqual(inferAgentActivity(true, { kind: 'cover', item: 0, field: 'title' }, entries), {
+    assert.deepEqual(inferAgentActivity(true, captureTimelineTarget(timeline, { kind: 'cover', item: 0, field: 'title' }), entries, timeline, []), {
       active: true,
       itemIndex: 0,
       sceneName: null,
     })
+  })
+
+  it('keeps a scoped scene targeted when its index changes', () => {
+    const target = captureTimelineTarget(timeline, { kind: 'item', item: 1 })
+    const addedCover: TimelineItem = { kind: 'cover', title: 'New cover', sub: '', seconds: 2 }
+    const updatedTimeline = [addedCover, ...timeline]
+    const entries: AgentEntry[] = [
+      { key: 1, kind: 'prompt', text: 'edit scene', target: null },
+      { key: 2, kind: 'tool', name: 'Read', summary: 'scenes/not-in-project.ts' },
+    ]
+    const activity = inferAgentActivity(true, target, entries, updatedTimeline, [])
+    assert.equal(timelineRowActivity(updatedTimeline[1], 1, null, activity), null)
+    assert.equal(timelineRowActivity(updatedTimeline[2], 2, null, activity), 'working')
   })
 
   it('prefers the most recent scene tool entry in the active turn', () => {
@@ -91,7 +104,7 @@ describe('inferAgentActivity', () => {
       { key: 3, kind: 'tool', name: 'Write', summary: 'scenes/checkout.ts' },
       { key: 4, kind: 'tool', name: 'Edit', summary: 'project.yml' },
     ]
-    assert.deepEqual(inferAgentActivity(true, null, entries), {
+    assert.deepEqual(inferAgentActivity(true, null, entries, timeline, []), {
       active: true,
       itemIndex: null,
       sceneName: 'checkout',
