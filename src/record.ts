@@ -55,7 +55,8 @@ export async function record(project: Project, options: RecordOptions): Promise<
       const marks: Record<string, number> = {}
       const recorder = await startRecorder(page, path.join(dir, 'take.mp4'), project.size, project.fps)
       const { stage, dispose } = createStage({ page, context, recorder, marks, store, projectDir: project.dir, speed, pointer })
-      let duration: number
+      let duration = 0
+      let sceneFailed = false
       try {
         // prepare가 다른 사이트로 넘어갔으면 새 화면은 포인터 위치를 모른다. 녹화를 켜기 전에 다시 놓는다
         if (pointer.placed) {
@@ -64,10 +65,15 @@ export async function record(project: Project, options: RecordOptions): Promise<
         await recorder.resume()
         await scene.run(stage)
       } catch (error) {
+        sceneFailed = true
         throw new Error(`scene "${name}" failed — see ${await saveFailure(page, dir)} (elements are listed in failed.yml)\n${(error as Error).stack}`)
       } finally {
         dispose()
-        duration = await recorder.stop()
+        if (sceneFailed) {
+          await recorder.stop().catch(() => {})
+        } else {
+          duration = await recorder.stop()
+        }
       }
       const take: Take = { duration, marks, recordedAt: new Date().toISOString() }
       writeFileSync(path.join(dir, 'take.json'), JSON.stringify(take, null, 2))
