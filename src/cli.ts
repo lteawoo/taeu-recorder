@@ -9,6 +9,7 @@ import { login } from './login.ts'
 import { msg, setLang } from './messages.ts'
 import { parseAction, probe } from './probe.ts'
 import { loadProject } from './project.ts'
+import { type ProgressReporter, formatProgressLine } from './progress.ts'
 import { record } from './record.ts'
 import { render } from './render.ts'
 
@@ -47,6 +48,7 @@ async function main() {
       save: { type: 'string' },
       at: { type: 'string' },
       json: { type: 'boolean', default: false },
+      progress: { type: 'boolean', default: false },
       lang: { type: 'string' },
     },
   })
@@ -99,11 +101,12 @@ async function main() {
     await frames(project, scenes[0], at)
     return
   }
+  const onProgress: ProgressReporter | undefined = values.progress ? (event) => console.log(formatProgressLine(event)) : undefined
   if (command !== 'render') {
-    await record(project, { only: scenes, headed: values.headed, speed })
+    await record(project, { only: scenes, headed: values.headed, speed, onProgress })
   }
   if (command !== 'record') {
-    const result = await render(project)
+    const result = await render(project, { onProgress })
     console.log(`✔ ${result.file}  ${result.seconds.toFixed(1)}s`)
   }
 }

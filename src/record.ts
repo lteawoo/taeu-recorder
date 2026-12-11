@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { Page } from 'playwright-core'
 import type { Scene } from './index.ts'
 import { type Project, type Take, isScene, takeDir } from './project.ts'
+import type { ProgressReporter } from './progress.ts'
 import { startRecorder } from './recorder.ts'
 import { load, openSession } from './session.ts'
 import { type PointerState, createStage } from './stage.ts'
@@ -12,6 +13,7 @@ export interface RecordOptions {
   only: string[]
   headed: boolean
   speed?: number
+  onProgress?: ProgressReporter
 }
 
 /** 실패한 순간의 화면과 요소 목록을 남겨, 다시 돌리지 않고도 어디서 막혔는지 알 수 있게 한다 */
@@ -41,7 +43,9 @@ export async function record(project: Project, options: RecordOptions): Promise<
     // 장면마다 포인터가 처음 자리로 돌아가지 않게 위치를 이어 준다
     const pointer: PointerState = { x: 0, y: 0, placed: false }
 
-    for (const name of targets) {
+    for (let i = 0; i < targets.length; i++) {
+      const name = targets[i]
+      options.onProgress?.({ stage: 'record', current: i + 1, total: targets.length, scene: name })
       const scene = await load<Scene>(path.join(project.dir, 'scenes', name + '.ts'))
       const dir = takeDir(project, name)
       mkdirSync(dir, { recursive: true })

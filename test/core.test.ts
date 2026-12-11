@@ -10,6 +10,7 @@ import { isCliEntry, parseSpeed } from '../src/cli.ts'
 import { sheetTimes } from '../src/frames.ts'
 import { parseAction } from '../src/probe.ts'
 import { isScene, loadProject, type SceneItem, type Take } from '../src/project.ts'
+import { formatProgressLine, parseFfmpegProgressLine } from '../src/progress.ts'
 import type { Recorder } from '../src/recorder.ts'
 import { captionLayers, sceneBaseFilter, srtTime } from '../src/render.ts'
 import { createStage } from '../src/stage.ts'
@@ -428,5 +429,20 @@ describe('startRecorder cleanup on screencast failure', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('progress protocol helpers', () => {
+  it('formats structured @progress lines and parses ffmpeg out_time_us', () => {
+    assert.equal(formatProgressLine({ stage: 'record', current: 1, total: 3, scene: 'search' }), '@progress {"stage":"record","current":1,"total":3,"scene":"search"}')
+    assert.equal(formatProgressLine({ stage: 'overlay', current: 2, total: 5 }), '@progress {"stage":"overlay","current":2,"total":5}')
+    assert.equal(formatProgressLine({ stage: 'encode', percent: 42 }), '@progress {"stage":"encode","percent":42}')
+
+    assert.equal(parseFfmpegProgressLine('out_time_us=5000000', 20), 25)
+    assert.equal(parseFfmpegProgressLine('out_time_ms=10000000', 20), 50)
+    assert.equal(parseFfmpegProgressLine('out_time_us=25000000', 20), 100)
+    assert.equal(parseFfmpegProgressLine('progress=end', 20), 100)
+    assert.equal(parseFfmpegProgressLine('fps=30.0', 20), null)
+    assert.equal(parseFfmpegProgressLine('out_time_us=5000000', 0), null)
   })
 })

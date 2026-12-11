@@ -3,6 +3,7 @@ import path from 'node:path'
 import { ffmpeg } from './ffmpeg.ts'
 import { type Overlay, captionOverlay, coverOverlay, drawOverlays, sectionOverlay } from './overlays.ts'
 import { type Project, type SceneItem, type Take, isScene, takeDir } from './project.ts'
+import { type ProgressReporter, parseFfmpegProgressLine } from './progress.ts'
 import { DEFAULT_THEME, type FrameSize, type Theme, stageRect } from './theme.ts'
 
 /** 장면 위에 얹는 그림 한 장의 구간(장면 시작부터의 초) */
@@ -73,7 +74,7 @@ export function sceneBaseFilter(size: FrameSize, theme: Theme, fps: number): str
 }
 
 /** 찍어 둔 장면에 표지·좌측 위 표기·자막을 얹어 한 편으로 잇는다. 장면을 다시 찍지 않음 */
-export async function render(project: Project): Promise<{ file: string; seconds: number }> {
+export async function render(project: Project, options?: { onProgress?: ProgressReporter }): Promise<{ file: string; seconds: number }> {
   const { transition } = project.theme
   const segments: Segment[] = project.timeline.map((item, i) => {
     if (!isScene(item)) {
@@ -93,7 +94,9 @@ export async function render(project: Project): Promise<{ file: string; seconds:
   })
 
   const overlays = segments.flatMap((segment) => (segment.kind === 'cover' ? [segment.overlay] : segment.layers.map((layer) => layer.overlay)))
-  const pngs = await drawOverlays(project, overlays)
+  const pngs = await drawOverlays(project, overlays, (current, total) => {
+    options?.onProgress?.({ stage: 'overlay', current, total })
+  })
   const pngOf = new Map(overlays.map((overlay, i) => [overlay, pngs[i]]))
 
   const fps = project.fps
@@ -145,7 +148,26 @@ export async function render(project: Project): Promise<{ file: string; seconds:
   const graphFile = path.join(project.dir, '.cache', 'render-graph.txt')
   writeFileSync(graphFile, graph.join(';\n'))
   const file = path.join(outDir, project.name + '.mp4')
-  await ffmpeg([...inputs, '-filter_complex_script', graphFile, '-map', `[${joined}]`, '-an'].concat(['-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-y', file]))
+  const report = options?.onProgress
+  let lastPercent = -1
+  if (report) {
+    report({ stage: 'encode', percent: 0 })
+    lastPercent = 0
+  }
+  await ffmpeg(
+    [...inputs, '-filter_complex_script', graphFile, '-map', `[${joined}]`, '-an'].concat(['-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-y', file]),
+    report
+      ? {
+          onStdoutLine: (line) => {
+            const percent = parseFfmpegProgressLine(line, total)
+            if (percent !== null && percent > lastPercent) {
+              lastPercent = percent
+              report({ stage: 'encode', percent })
+            }
+          },
+        }
+      : undefined,
+  )
 
   const cues = segments.flatMap((segment, i) =>
     segment.kind === 'scene' ? segment.layers.filter((layer) => layer.text).map((layer) => ({ from: starts[i] + layer.from, to: starts[i] + layer.to, text: layer.text as string })) : [],
