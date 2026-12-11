@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -319,6 +320,77 @@ describe('caption style, position, and dedicated bar layout', () => {
         'name: bad\ntimeline:\n  - scene: main\n    captions:\n      - { at: start, position: middle, text: Bad }\n',
       )
       assert.throws(() => loadProject(dir), /project\.yml/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('startRecorder cleanup on screencast failure', () => {
+  const runSnippet = (script: string, outFile: string) =>
+    spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+      cwd: process.cwd(),
+      env: { ...process.env, TEST_OUT: outFile },
+      encoding: 'utf8',
+      timeout: 3000,
+    })
+
+  it('closes ffmpeg and exits without hanging when screencast.start throws', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'tvr-rec-start-fail-'))
+    try {
+      const result = runSnippet(
+        `
+        import { startRecorder } from './src/recorder.ts'
+        const fakePage = {
+          screencast: {
+            async start() { throw new Error('start boom') },
+            async stop() {},
+          },
+        }
+        try {
+          await startRecorder(fakePage, process.env.TEST_OUT, { width: 320, height: 240 }, 30)
+          process.exit(2)
+        } catch (error) {
+          if (!(error instanceof Error) || !error.message.includes('start boom')) {
+            process.exit(3)
+          }
+        }
+        `,
+        path.join(dir, 'take.mp4'),
+      )
+      assert.equal(result.error, undefined, `expected clean exit without hang, got: ${result.error?.message}`)
+      assert.equal(result.status, 0, `stderr: ${result.stderr}`)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('closes ffmpeg and exits without hanging when screencast.stop throws', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'tvr-rec-stop-fail-'))
+    try {
+      const result = runSnippet(
+        `
+        import { startRecorder } from './src/recorder.ts'
+        const fakePage = {
+          screencast: {
+            async start() {},
+            async stop() { throw new Error('stop boom') },
+          },
+        }
+        const recorder = await startRecorder(fakePage, process.env.TEST_OUT, { width: 320, height: 240 }, 30)
+        try {
+          await recorder.stop()
+          process.exit(2)
+        } catch (error) {
+          if (!(error instanceof Error) || !error.message.includes('stop boom')) {
+            process.exit(3)
+          }
+        }
+        `,
+        path.join(dir, 'take.mp4'),
+      )
+      assert.equal(result.error, undefined, `expected clean exit without hang, got: ${result.error?.message}`)
+      assert.equal(result.status, 0, `stderr: ${result.stderr}`)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
