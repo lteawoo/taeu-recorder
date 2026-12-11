@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { bridge } from '@/bridge'
+import { sameProjectFiles } from '@/lib/liveTimeline'
 import { joinPath } from '@/lib/paths'
 
 export interface Take {
@@ -57,28 +58,31 @@ async function readFiles(dir: string): Promise<ProjectFiles> {
       failures[entry.name] = { hasImage, hasSnapshot }
     }
   }
-  const sceneFiles = sceneEntries.filter((entry) => !entry.isDir && entry.name.endsWith('.ts')).map((entry) => entry.name.slice(0, -3))
+  const sceneFiles = sceneEntries
+    .filter((entry) => !entry.isDir && entry.name.endsWith('.ts'))
+    .map((entry) => entry.name.slice(0, -3))
+    .sort((a, b) => a.localeCompare(b))
   return { sceneFiles, takes, failures }
 }
 
 export function useProjectFiles(dir: string | null, refreshKey: number): ProjectFiles {
-  const [files, setFiles] = useState<ProjectFiles>(EMPTY)
+  const [state, setState] = useState<{ dir: string | null; files: ProjectFiles }>({ dir: null, files: EMPTY })
 
   useEffect(() => {
     let stale = false
     if (!dir) {
-      setFiles(EMPTY)
+      setState({ dir: null, files: EMPTY })
       return
     }
     readFiles(dir).then(
       (next) => {
         if (!stale) {
-          setFiles(next)
+          setState((previous) => (previous.dir === dir && sameProjectFiles(previous.files, next) ? previous : { dir, files: next }))
         }
       },
       () => {
         if (!stale) {
-          setFiles(EMPTY)
+          setState((previous) => (previous.dir === dir ? previous : { dir, files: EMPTY }))
         }
       },
     )
@@ -87,5 +91,5 @@ export function useProjectFiles(dir: string | null, refreshKey: number): Project
     }
   }, [dir, refreshKey])
 
-  return files
+  return state.dir === dir ? state.files : EMPTY
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Document } from 'yaml'
 import { bridge } from '@/bridge'
 import { useLanguage } from '@/i18n'
@@ -26,9 +26,13 @@ export function useProject(dir: string | null) {
   const [saveBlocked, setSaveBlocked] = useState(false)
   const [diskChanged, setDiskChanged] = useState(false)
   const [revision, touch] = useReducer((count: number) => count + 1, 0)
+  const currentDir = useRef(dir)
+  currentDir.current = dir
+  const requestSeq = useRef(0)
 
   useEffect(() => {
     let stale = false
+    const seq = ++requestSeq.current
     setLoaded(null)
     setLoadError(null)
     setDiskChanged(false)
@@ -36,12 +40,12 @@ export function useProject(dir: string | null) {
     if (dir) {
       readProject(dir).then(
         (next) => {
-          if (!stale) {
+          if (!stale && seq === requestSeq.current) {
             setLoaded(next)
           }
         },
         (error: unknown) => {
-          if (!stale) {
+          if (!stale && seq === requestSeq.current) {
             setLoadError(errorText(error))
           }
         },
@@ -60,10 +64,16 @@ export function useProject(dir: string | null) {
   const problems = useMemo(() => (view ? validate(view) : []), [view, language])
   const dirty = loaded !== null && text !== loaded.savedText
 
+  const loadedRef = useRef(loaded)
+  loadedRef.current = loaded
+  const dirtyRef = useRef(dirty)
+  dirtyRef.current = dirty
+
   const edit = useCallback(
     (change: (doc: Document) => void) => {
       if (loaded) {
         change(loaded.doc)
+        dirtyRef.current = stringifyProject(loaded.doc) !== loaded.savedText
         touch()
       }
     },
@@ -78,12 +88,18 @@ export function useProject(dir: string | null) {
       setSaveBlocked(true)
       return false
     }
+    const targetDir = loaded.dir
     try {
-      await bridge.writeText(joinPath(loaded.dir, 'project.yml'), text)
+      await bridge.writeText(joinPath(targetDir, 'project.yml'), text)
     } catch (error) {
       setSaveError(errorText(error))
       return false
     }
+    if (currentDir.current !== targetDir) {
+      return false
+    }
+    // 저장 중 진행 중이던 이전 reload 응답이 방금 저장한 상태를 덮지 못하게 무효화한다
+    requestSeq.current++
     setSaveError(null)
     setSaveBlocked(false)
     setDiskChanged(false)
@@ -91,31 +107,39 @@ export function useProject(dir: string | null) {
     return true
   }, [loaded, problems, text])
 
-  /** 디스크의 project.yml을 다시 읽음. 저장하지 않은 편집이 있으면 force 없이는 덮지 않고 diskChanged만 올림 */
-  const reload = useCallback(
-    async (force = false) => {
-      if (!loaded) {
+  /** 디스크의 project.yml을 다시 읽음. 저장하지 않은 편집이 있으면 force 없이는 덮지 않고 diskChanged만 올림. silent면 일시적 파싱 실패를 무시한다 */
+  const reload = useCallback(async (options: boolean | { force?: boolean; silent?: boolean } = false) => {
+    const startLoaded = loadedRef.current
+    if (!startLoaded) {
+      return
+    }
+    const force = typeof options === 'boolean' ? options : Boolean(options.force)
+    const silent = typeof options === 'boolean' ? false : Boolean(options.silent)
+    const targetDir = startLoaded.dir
+    const seq = ++requestSeq.current
+    try {
+      const next = await readProject(targetDir)
+      const latestLoaded = loadedRef.current
+      if (seq !== requestSeq.current || currentDir.current !== targetDir || !latestLoaded || latestLoaded.dir !== targetDir) {
         return
       }
-      try {
-        const next = await readProject(loaded.dir)
-        if (next.savedText === loaded.savedText && !force) {
-          return
-        }
-        if (dirty && !force) {
-          setDiskChanged(true)
-          return
-        }
-        setLoaded(next)
-        setDiskChanged(false)
-        setSaveBlocked(false)
-        setLoadError(null)
-      } catch (error) {
+      if (next.savedText === latestLoaded.savedText && !force) {
+        return
+      }
+      if (dirtyRef.current && !force) {
+        setDiskChanged(true)
+        return
+      }
+      setLoaded(next)
+      setDiskChanged(false)
+      setSaveBlocked(false)
+      setLoadError(null)
+    } catch (error) {
+      if (!silent && seq === requestSeq.current && currentDir.current === targetDir) {
         setLoadError(errorText(error))
       }
-    },
-    [loaded, dirty],
-  )
+    }
+  }, [])
 
   return {
     ready: loaded !== null,

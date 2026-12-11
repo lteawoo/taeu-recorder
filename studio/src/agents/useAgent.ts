@@ -107,6 +107,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
   const [entries, setEntries] = useState<AgentEntry[]>([])
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [saved, setSaved] = useState<ConversationSummary[]>([])
+  const [runningTarget, setRunningTarget] = useState<AgentTarget | null>(null)
   // 실행 중에 쌓이는 기록과 세션 id를 끝날 때 한 번에 저장하려고 렌더와 따로 들고 있는다
   const active = useRef<Conversation | null>(null)
   const log = useRef<AgentEntry[]>([])
@@ -264,6 +265,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
           }
         }
       }
+      setRunningTarget(target)
       try {
         const command = provider.buildCommand({ mode, access: access ?? settings.access, prompt, model, effort: provider.efforts ? settings.effort : null, projectDir, engineRoot, sessionId: resumed })
         const outcome = await runner.start({ ...command, cwd: projectDir }, (line) => {
@@ -286,6 +288,8 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
           { kind: 'error', text: error instanceof Error ? error.message : String(error) },
           { kind: 'info', text: t('agent.notStarted', { name: provider.label }) },
         ])
+      } finally {
+        setRunningTarget(null)
       }
       if (conversation.providerId !== provider.id) {
         conversation.providerId = provider.id
@@ -328,6 +332,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
     conversationId,
     conversations,
     running: runner.running,
+    runningTarget,
     update,
     run,
     stop: runner.stop,
