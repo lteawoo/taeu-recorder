@@ -23,6 +23,7 @@ import { useProject } from '@/project/useProject'
 import { useProjectFiles } from '@/project/useProjectFiles'
 import { useSiteSetup } from '@/project/useSiteSetup'
 import { type EngineJob, useEngine } from '@/run/useEngine'
+import { EnvironmentProvider } from '@/setup/useEnvironment'
 
 const DIR_KEY = 'studio.projectDir'
 const increment = (count: number) => count + 1
@@ -229,7 +230,8 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
+    <EnvironmentProvider engineRoot={engineRoot.root}>
+      <div className="flex h-screen flex-col overflow-hidden">
       <TopBar
         projectDir={dir}
         ready={project.ready}
@@ -258,11 +260,10 @@ export default function App() {
       />
       <Notices project={project} extra={notice} onSelect={select} />
       {settings !== null && engineRoot.root && (
-        <SettingsPage tab={settingsTab} engineRoot={engineRoot.root} onTab={setSettingsTab} onBack={() => setSettings(null)} onOpenLink={openLink} />
+        <SettingsPage tab={settingsTab} onTab={setSettingsTab} onBack={() => setSettings(null)} onOpenLink={openLink} />
       )}
       {settings === null && !dir && engineRoot.root && (
         <Welcome
-          engineRoot={engineRoot.root}
           onExample={() => void openExample()}
           onNew={startNew}
           onOpen={() => void openProject()}
@@ -358,6 +359,7 @@ export default function App() {
           }}
         />
       )}
-    </div>
+      </div>
+    </EnvironmentProvider>
   )
 }

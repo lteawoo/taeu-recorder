@@ -5,7 +5,6 @@ import { t } from '@/i18n'
 import { useEnvironment } from '@/setup/useEnvironment'
 
 interface Props {
-  engineRoot: string
   onExample: () => void
   onNew: () => void
   onOpen: () => void
@@ -28,8 +27,8 @@ function StartButton({ icon, title, note, onClick, primary }: { icon: ReactNode;
 }
 
 /** 열린 프로젝트가 없을 때의 첫 화면. 환경을 확인하고 시작할 길을 고르게 한다 */
-export function Welcome({ engineRoot, onExample, onNew, onOpen }: Props) {
-  const env = useEnvironment(engineRoot)
+export function Welcome({ onExample, onNew, onOpen }: Props) {
+  const env = useEnvironment()
 
   return (
     <div data-testid="welcome" className="min-h-0 flex-1 overflow-y-auto">

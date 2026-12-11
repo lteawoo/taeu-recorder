@@ -15,7 +15,6 @@ export type SettingsTab = 'general' | 'about' | 'environment' | 'update'
 
 interface Props {
   tab: SettingsTab
-  engineRoot: string
   onTab: (tab: SettingsTab) => void
   onBack: () => void
   onOpenLink: (url: string) => void
@@ -161,8 +160,8 @@ function Update({ onOpenLink }: { onOpenLink: (url: string) => void }) {
 }
 
 /** 앱 정보, 실행 환경, 업데이트를 보는 화면. 창을 띄우지 않고 작업 화면 자리를 대신한다 */
-export function SettingsPage({ tab, engineRoot, onTab, onBack, onOpenLink }: Props) {
-  const env = useEnvironment(engineRoot)
+export function SettingsPage({ tab, onTab, onBack, onOpenLink }: Props) {
+  const env = useEnvironment()
   const current = MENU.find((item) => item.id === tab) ?? MENU[0]
 
   return (
