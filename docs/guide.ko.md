@@ -143,9 +143,10 @@ theme:
   section: { corner: top-left, size: 24 }      # 좌측 위 표기. corner로 다른 모서리에 둘 수 있다
   cover: { align: center, glowA: '#38bdf8', glowB: '#34d399', titleSize: 76 }
   transition: { cover: 0.45, caption: 0.3, section: 0.25 }   # 나타나고 사라지는 시간(초)
+  effects: { pointerSize: 34, pointerFill: '#111111', pointerStroke: '#ffffff', rippleColor: '#2563eb', spotColor: '#60a5fa', dimOpacity: 0.5 }
 ```
 
-포인터·클릭 물결·강조 테두리는 촬영 때 화면에 넣는 것이라 아직 `theme`로 바꿀 수 없다.
+`effects`는 촬영(`record`) 중 화면에 그려지는 포인터·클릭 물결·강조 테두리 모양이므로 바꾼 뒤 장면을 다시 찍어야 반영된다.
 
 ## 알아둘 점
 

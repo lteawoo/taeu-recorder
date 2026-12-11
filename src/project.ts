@@ -66,6 +66,16 @@ const theme = z
       .strictObject({ background: color, glowA: color, glowB: color, align: z.enum(['center', 'left']), titleSize: fontSize, subSize: fontSize, subColor: color })
       .partial(),
     transition: z.strictObject({ cover: seconds, caption: seconds, section: seconds }).partial(),
+    effects: z
+      .strictObject({
+        pointerSize: z.number().min(16).max(64),
+        pointerFill: color,
+        pointerStroke: color,
+        rippleColor: color,
+        spotColor: color,
+        dimOpacity: opacity,
+      })
+      .partial(),
   })
   .partial()
 

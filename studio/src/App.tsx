@@ -370,6 +370,7 @@ export default function App() {
             setup={setup}
             busy={busy}
             filesVersion={filesKey}
+            onSavedScript={refreshFiles}
             onLogin={() => void engine.run({ kind: 'login' })}
             onExplore={explore}
           />
