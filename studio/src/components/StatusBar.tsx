@@ -1,9 +1,11 @@
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, LoaderCircle, Square, Terminal, XCircle } from 'lucide-react'
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronUp, LoaderCircle, Sparkles, Square, Terminal, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { DEFAULT_MODEL } from '@/agents/providers'
+import { DEFAULT_MODEL, providers } from '@/agents/providers'
+import type { ProviderStatus } from '@/agents/readiness'
 import type { AgentState } from '@/agents/useAgent'
 import { ProviderMark } from '@/components/ProviderMark'
-import { t } from '@/i18n'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { type MessageKey, t } from '@/i18n'
 import type { ProjectView } from '@/project/document'
 import type { ProjectFiles } from '@/project/useProjectFiles'
 import type { Problem } from '@/project/validate'
@@ -78,6 +80,15 @@ function engineStatusText(engine: EngineState): string {
   }
   return t('common.running')
 }
+
+const READINESS_LABEL: Record<ProviderStatus, MessageKey> = {
+  checking: 'agent.readiness.checking',
+  ready: 'agent.readiness.ready',
+  'signed-out': 'agent.readiness.signedOut',
+  missing: 'agent.readiness.missing',
+}
+
+const enabledProviders = providers.filter((provider) => provider.enabled)
 
 function modelLabel(agent: AgentState): string {
   if (!agent.model || agent.model === DEFAULT_MODEL) {
@@ -205,18 +216,59 @@ export function StatusBar({ view, files, problems, engine, agent, logOpen, onTog
           </span>
         )}
 
-        <button
-          type="button"
-          data-testid="status-ai-model"
-          onClick={onOpenAgent}
-          className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-foreground/90 hover:bg-accent"
-          title={t('status.openAgent')}
-        >
-          <ProviderMark providerId={agent.provider.id} className="size-3.5 shrink-0" />
-          <span className="max-w-44 truncate">
-            {agent.provider.label} · {currentModel}
-          </span>
-        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              data-testid="status-ai-model"
+              className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-foreground/90 hover:bg-accent"
+              title={t('status.switchProvider')}
+            >
+              <ProviderMark providerId={agent.provider.id} className="size-3.5 shrink-0" />
+              <span className="max-w-44 truncate">
+                {agent.provider.label} · {currentModel}
+              </span>
+              <ChevronUp className="size-3 opacity-60" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" side="top" className="w-56">
+            {enabledProviders.map((provider) => {
+              const status: ProviderStatus = env.providers[provider.id]?.status ?? 'checking'
+              const selected = provider.id === agent.provider.id
+              return (
+                <DropdownMenuItem
+                  key={provider.id}
+                  disabled={agent.running}
+                  onSelect={() => {
+                    if (!selected) {
+                      agent.update({ providerId: provider.id })
+                    }
+                  }}
+                >
+                  <ProviderMark providerId={provider.id} className="size-3.5 shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">{provider.label}</span>
+                  <span
+                    className={
+                      status === 'ready'
+                        ? 'text-xs text-emerald-300'
+                        : status === 'signed-out'
+                          ? 'text-xs text-amber-300'
+                          : 'text-xs text-muted-foreground'
+                    }
+                  >
+                    {t(READINESS_LABEL[status])}
+                  </span>
+                  <Check className={`size-3.5 shrink-0 ${selected ? 'opacity-100' : 'opacity-0'}`} />
+                </DropdownMenuItem>
+              )
+            })}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onOpenAgent}>
+              <Sparkles className="size-3.5 text-sky-300" />
+              <span>{t('status.openAgent')}</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {view && (
           <button
