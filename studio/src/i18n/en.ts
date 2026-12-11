@@ -128,7 +128,7 @@ export const en = {
 
   'timeline.unnamed': 'Untitled',
   'timeline.projectSettings': 'Project settings',
-  'timeline.count': 'Timeline ({count})',
+  'timeline.count': 'Sequence ({count})',
   'timeline.about': 'about {duration}',
   'timeline.addCover': 'Add cover',
   'timeline.addScene': 'Add scene',
@@ -159,11 +159,12 @@ export const en = {
   'menu.refine': 'Refine with AI…',
 
   'timeStrip.scene': 'Scene timeline',
-  'timeStrip.project': 'Rendered timeline',
+  'timeStrip.project': 'Video timeline',
   'timeStrip.sceneItem': 'Scene',
   'timeStrip.seek': 'Seek in scene take',
   'timeStrip.captionStart': 'Caption {index} start',
   'timeStrip.captionEnd': 'Caption {index} end',
+  'timeStrip.captionRanges': 'Caption intervals',
   'timeStrip.caption': 'Caption {index}',
   'timeStrip.mark': '{name} at {time}',
   'timeStrip.overlap': '{time} transition',

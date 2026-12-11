@@ -1,6 +1,6 @@
 import { type FileStamp, type RenderedTimeline, readRenderedTimeline, renderedTimelineName } from '@engine/renderedTimeline'
 import { AlertTriangle, Clapperboard, Copy, FileText, Film, FolderOpen } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bridge } from '@/bridge'
 import { ActionMenu, copyText } from '@/components/ActionMenu'
 import { ProjectTimeStrip } from '@/components/preview/ProjectTimeStrip'
@@ -11,7 +11,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { t } from '@/i18n'
 import { joinPath } from '@/lib/paths'
 import { type PreviewSource, resolvePreviewMode, roundTenths } from '@/lib/preview'
-import type { CaptionEdgeChange } from '@/lib/timeStrip'
+import { type CaptionEdgeChange, type CaptionRange, renderedCaptionRanges, renderedItemIndices } from '@/lib/timeStrip'
 import type { TimelineItem } from '@/project/document'
 import type { SceneFailure, Take } from '@/project/useProjectFiles'
 
@@ -30,6 +30,8 @@ interface Props {
   timeline: readonly TimelineItem[]
   selection: number | null
   onSelect: (index: number) => void
+  pendingSeek: number | null
+  onSeekHandled: () => void
   onCaptionEdit: (index: number, change: CaptionEdgeChange) => void
   selectedTake: Take | undefined
   selectedFailure: SceneFailure | undefined
@@ -42,14 +44,17 @@ const cacheBusted = (file: string, version: number) => {
 }
 
 export function PreviewPanel({
-  projectDir, name, version, filesVersion, timeline, selection, onSelect, onCaptionEdit, selectedTake, selectedFailure, onSceneTime,
+  projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, selectedTake, selectedFailure, onSceneTime,
 }: Props) {
   const finalFile = joinPath(projectDir, 'out', `${name}.mp4`)
   const timelineFile = joinPath(projectDir, 'out', renderedTimelineName(name))
+  const subtitleFile = joinPath(projectDir, 'out', `${name}.srt`)
   const finalKey = `${finalFile}:${version}`
-  const [result, setResult] = useState<{ key: string; stamp: FileStamp | null; overview: RenderedTimeline | null }>()
+  const [result, setResult] = useState<{ key: string; stamp: FileStamp | null; overview: RenderedTimeline | null; captions: CaptionRange[] }>()
   const finalAsset = result?.key === finalKey ? result : undefined
   const finalVideoRef = useRef<HTMLVideoElement>(null)
+  const renderedSegments = finalAsset?.overview?.segments
+  const indices = useMemo(() => renderedSegments ? renderedItemIndices(renderedSegments, timeline) : [], [renderedSegments, timeline])
   const [finalPosition, setFinalPosition] = useState<{ key: string; seconds: number }>()
   const finalSeconds = finalPosition?.key === finalKey ? finalPosition.seconds : 0
   const selectedItem = selection === null ? undefined : timeline[selection]
@@ -71,14 +76,20 @@ export function PreviewPanel({
     let stale = false
     const read = async () => {
       const stamp = await bridge.fileStamp(finalFile).catch(() => null)
-      const metadata = stamp ? await bridge.readText(timelineFile).catch(() => null) : null
+      const [metadata, subtitles] = stamp ? await Promise.all([
+        bridge.readText(timelineFile).catch(() => null),
+        bridge.readText(subtitleFile).catch(() => null),
+      ]) : [null, null]
       if (!stale) {
-        setResult({ key: finalKey, stamp, overview: metadata && stamp ? readRenderedTimeline(metadata, stamp) : null })
+        setResult({
+          key: finalKey, stamp, overview: metadata && stamp ? readRenderedTimeline(metadata, stamp) : null,
+          captions: subtitles ? renderedCaptionRanges(subtitles) : [],
+        })
       }
     }
     void read()
     return () => { stale = true }
-  }, [finalFile, finalKey, timelineFile])
+  }, [finalFile, finalKey, timelineFile, subtitleFile])
 
   useEffect(() => {
     if (mode !== 'take' || !selectedScene) {
@@ -142,16 +153,31 @@ export function PreviewPanel({
 
   const updateFinalSeconds = (seconds: number) => setFinalPosition({ key: finalKey, seconds })
 
-  const seekFinal = (seconds: number, index: number | null) => {
+  const seekFinalVideo = useCallback((seconds: number) => {
     const video = finalVideoRef.current
     if (video) {
       video.currentTime = Number.isFinite(video.duration) ? Math.min(seconds, video.duration) : seconds
-      updateFinalSeconds(video.currentTime)
+      setFinalPosition({ key: finalKey, seconds: video.currentTime })
     }
+  }, [finalKey])
+
+  const seekFinal = (seconds: number, index: number | null) => {
+    seekFinalVideo(seconds)
     if (index !== null) {
       onSelect(index)
     }
   }
+
+  useEffect(() => {
+    if (pendingSeek === null || (mode === 'final' && !finalAsset)) {
+      return
+    }
+    const segment = mode === 'final' ? renderedSegments?.[indices.indexOf(pendingSeek)] : undefined
+    if (segment) {
+      seekFinalVideo(segment.start)
+    }
+    onSeekHandled()
+  }, [pendingSeek, mode, finalAsset, renderedSegments, indices, seekFinalVideo, onSeekHandled])
 
   const headerFile =
     mode === 'take' && selectedScene
@@ -224,7 +250,7 @@ export function PreviewPanel({
             )}
           </div>
           {finalAsset?.overview
-            ? <ProjectTimeStrip overview={finalAsset.overview} timeline={timeline} selection={selection} seconds={finalSeconds} onSeek={seekFinal} />
+            ? <ProjectTimeStrip overview={finalAsset.overview} indices={indices} captions={finalAsset.captions} selection={selection} seconds={finalSeconds} onSeek={seekFinal} />
             : finalAsset?.stamp && <p className="border-t bg-background px-4 py-2 text-xs text-muted-foreground">{t('timeStrip.rerender')}</p>}
         </div>
       )}

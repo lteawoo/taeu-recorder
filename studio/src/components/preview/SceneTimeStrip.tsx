@@ -1,4 +1,5 @@
 import { type KeyboardEvent, type PointerEvent, useMemo, useRef, useState } from 'react'
+import { CaptionRanges } from '@/components/preview/CaptionRanges'
 import { t } from '@/i18n'
 import { formatSeconds } from '@/lib/format'
 import { sortedTakeMarks } from '@/lib/preview'
@@ -55,6 +56,12 @@ export function SceneTimeStrip({ take, captions, playhead, onSeek, onEdit }: Pro
   const drag = useRef<Drag | null>(null)
   const grid = useRef<HTMLDivElement>(null)
   const safePlayhead = clampTime(playhead, duration)
+
+  const displayedSpan = (bar: CaptionBar) => ({
+    from: draft?.index === bar.index && draft.edge === 'start' ? draft.time : bar.from,
+    to: draft?.index === bar.index && draft.edge === 'end' ? draft.time : bar.to,
+  })
+  const captionTitle = (index: number) => captions[index]?.text || t('timeStrip.caption', { index: index + 1 })
 
   const seekFromRuler = (event: PointerEvent<HTMLDivElement>) => {
     onSeek(timeAt(event.clientX, event.currentTarget.getBoundingClientRect(), duration))
@@ -193,9 +200,8 @@ export function SceneTimeStrip({ take, captions, playhead, onSeek, onEdit }: Pro
           {tracks.map((track, index) => (
             <div className="relative h-6 rounded-sm bg-muted/40" key={index}>
               {track.map((bar) => {
-                const from = draft?.index === bar.index && draft.edge === 'start' ? draft.time : bar.from
-                const to = draft?.index === bar.index && draft.edge === 'end' ? draft.time : bar.to
-                const title = captions[bar.index]?.text || t('timeStrip.caption', { index: bar.index + 1 })
+                const { from, to } = displayedSpan(bar)
+                const title = captionTitle(bar.index)
                 return (
                   <div key={bar.index}>
                     <button
@@ -218,6 +224,15 @@ export function SceneTimeStrip({ take, captions, playhead, onSeek, onEdit }: Pro
         </div>
         <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 z-20 w-px bg-sky-300" style={{ left: `${timePercent(safePlayhead, duration)}%` }} />
       </div>
+      <CaptionRanges
+        ranges={bars.map((bar) => ({
+          ...bar,
+          ...displayedSpan(bar),
+          text: captionTitle(bar.index),
+        }))}
+        seconds={safePlayhead}
+        onSelect={(index, time) => { setSelected(index); onSeek(time) }}
+      />
       {missing.length > 0 && <p className="text-xs text-amber-400">{t('timeStrip.missingMarks', { count: missing.length })}</p>}
     </div>
   )

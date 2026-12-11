@@ -1,22 +1,21 @@
 import type { RenderedTimeline } from '@engine/renderedTimeline'
-import { useMemo } from 'react'
+import { CaptionRanges } from '@/components/preview/CaptionRanges'
 import { t } from '@/i18n'
 import { formatSeconds } from '@/lib/format'
-import { renderedItemIndices, timePercent } from '@/lib/timeStrip'
+import { type CaptionRange, timePercent } from '@/lib/timeStrip'
 import { cn } from '@/lib/utils'
-import type { TimelineItem } from '@/project/document'
 
 interface Props {
   overview: RenderedTimeline
-  timeline: readonly TimelineItem[]
+  indices: readonly (number | null)[]
+  captions: readonly CaptionRange[]
   selection: number | null
   seconds: number
   onSeek: (time: number, index: number | null) => void
 }
 
-export function ProjectTimeStrip({ overview, timeline, selection, seconds, onSeek }: Props) {
+export function ProjectTimeStrip({ overview, indices, captions, selection, seconds, onSeek }: Props) {
   const { segments, duration } = overview
-  const indices = useMemo(() => renderedItemIndices(segments, timeline), [segments, timeline])
   const active = segments.findLastIndex((segment) => segment.start <= seconds)
   return (
     <div data-testid="project-time-strip" className="flex shrink-0 flex-col gap-2 border-t bg-background px-4 py-2">
@@ -60,6 +59,7 @@ export function ProjectTimeStrip({ overview, timeline, selection, seconds, onSee
         })}
         <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 z-20 w-px bg-sky-200" style={{ left: `${timePercent(seconds, duration)}%` }} />
       </div>
+      <CaptionRanges ranges={captions} seconds={seconds} onSelect={(_, time) => onSeek(time, null)} />
     </div>
   )
 }

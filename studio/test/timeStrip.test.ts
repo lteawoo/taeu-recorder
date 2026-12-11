@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { type RenderedTimeline, readRenderedTimeline } from '../../src/renderedTimeline.ts'
-import { captionBars, captionEdgeChange, captionEdgeTime, captionTracks, renderedItemIndices, rulerTicks } from '../src/lib/timeStrip.ts'
+import { captionBars, captionEdgeChange, captionEdgeTime, captionTracks, renderedCaptionRanges, renderedItemIndices, rulerTicks } from '../src/lib/timeStrip.ts'
 
 const take = { duration: 6, marks: { hero: 2.35 }, recordedAt: '' }
 
@@ -67,6 +67,18 @@ describe('rendered time strip', () => {
     assert.equal(readRenderedTimeline(JSON.stringify({ ...overview, duration: 11 }), overview.video), null)
     assert.equal(readRenderedTimeline(JSON.stringify({ ...overview, segments: overview.segments.slice(1) }), overview.video), null)
     assert.equal(readRenderedTimeline('{', overview.video), null)
+  })
+
+  it('reads absolute subtitle ranges from rendered SRT and keeps multiline text', () => {
+    const subtitles = [
+      '1', '00:00:01,600 --> 00:00:04,800', 'First line', '', 'Second line', '',
+      '2', '00:00:07,067 --> 00:00:09,100', 'Second caption', '',
+    ].join('\r\n')
+    assert.deepEqual(renderedCaptionRanges(subtitles), [
+      { index: 0, from: 1.6, to: 4.8, text: 'First line\n\nSecond line' },
+      { index: 1, from: 7.067, to: 9.1, text: 'Second caption' },
+    ])
+    assert.deepEqual(renderedCaptionRanges(''), [])
   })
 
   it('tracks moved items and avoids selecting an unrelated item after edits', () => {
