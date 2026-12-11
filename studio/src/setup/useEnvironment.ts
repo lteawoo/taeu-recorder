@@ -32,7 +32,6 @@ interface ProviderCheckResult {
   version: string
   loggedIn: boolean
   authDetail?: string
-  authCheckedOnRun: boolean
 }
 
 /** 명령 하나를 끝까지 돌리고 출력을 모은다. 실행 파일이 없으면 예외 */
@@ -96,20 +95,17 @@ async function checkOneProvider(provider: AgentProvider, cwd: string): Promise<P
   try {
     versionOutcome = await execute(provider.env.program, provider.env.versionArgs, cwd)
     if (versionOutcome.code !== 0) {
-      return { provider, installed: false, version: '', loggedIn: false, authCheckedOnRun: false }
+      return { provider, installed: false, version: '', loggedIn: false }
     }
   } catch {
-    return { provider, installed: false, version: '', loggedIn: false, authCheckedOnRun: false }
+    return { provider, installed: false, version: '', loggedIn: false }
   }
   const version = versionOutcome.lines.map((line) => line.trim()).find(Boolean) ?? ''
-  if (!provider.env.authArgs || !provider.env.parseAuth) {
-    return { provider, installed: true, version, loggedIn: true, authCheckedOnRun: true }
-  }
   try {
     const auth = provider.env.parseAuth(await execute(provider.env.program, provider.env.authArgs, cwd))
-    return { provider, installed: true, version, loggedIn: auth.loggedIn, authDetail: auth.detail, authCheckedOnRun: false }
+    return { provider, installed: true, version, loggedIn: auth.loggedIn, authDetail: auth.detail }
   } catch {
-    return { provider, installed: true, version, loggedIn: false, authCheckedOnRun: false }
+    return { provider, installed: true, version, loggedIn: false }
   }
 }
 
@@ -136,9 +132,6 @@ async function checkAgents(cwd: string): Promise<{ checks: Pick<Record<CheckId, 
       detail: () =>
         ready
           .map((result) => {
-            if (result.authCheckedOnRun) {
-              return `${result.provider.label} (${t('env.detail.authOnRun')})`
-            }
             const suffix = result.authDetail ? ` · ${result.authDetail}` : ''
             return `${result.provider.label} (${t('env.detail.loggedIn')}${suffix})`
           })

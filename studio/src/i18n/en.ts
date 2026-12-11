@@ -82,7 +82,6 @@ export const en = {
   'env.detail.agentInstalling': 'Installing {name}',
   'env.detail.loginNeedsAgent': 'Install an AI CLI first',
   'env.detail.loggedIn': 'Signed in',
-  'env.detail.authOnRun': 'checked on run',
   'env.detail.loginNeeded': 'Sign-in required',
   'env.progress.starting': 'Starting…',
   'env.progress.failed': 'Did not finish (exit code {code}): {line}',

@@ -13,6 +13,7 @@ import {
   createAgyParser,
   createClaudeParser,
   createCodexParser,
+  parseAgyAuth,
   parseAgyModels,
   parseClaudeAuth,
   parseCodexAuth,
@@ -177,7 +178,8 @@ const antigravity: AgentProvider = {
   env: {
     program: 'agy',
     versionArgs: ['--version'],
-    authArgs: null,
+    authArgs: ['login', '--status'],
+    parseAuth: parseAgyAuth,
     windowsInstall: {
       program: 'winget',
       args: ['install', '--id', 'Google.AntigravityCLI', '-e', '--accept-source-agreements', '--accept-package-agreements'],

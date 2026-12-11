@@ -83,7 +83,6 @@ export const ko: Record<keyof typeof en, string> = {
   'env.detail.agentInstalling': '{name} 설치하는 중',
   'env.detail.loginNeedsAgent': 'AI CLI를 먼저 설치해야 합니다',
   'env.detail.loggedIn': '로그인됨',
-  'env.detail.authOnRun': '실행 시 확인',
   'env.detail.loginNeeded': '로그인이 필요합니다',
   'env.progress.starting': '시작하는 중…',
   'env.progress.failed': '끝나지 못했습니다 (종료 코드 {code}): {line}',
