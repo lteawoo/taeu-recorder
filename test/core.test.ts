@@ -395,4 +395,38 @@ describe('startRecorder cleanup on screencast failure', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('applies backpressure from onFrame when ffmpeg stdin buffer exceeds threshold', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'tvr-rec-backpressure-'))
+    try {
+      let capturedOnFrame: ((frame: { data: Buffer }) => unknown) | undefined
+      const fakePage = {
+        screencast: {
+          async start(options: { onFrame: (frame: { data: Buffer }) => unknown }) {
+            capturedOnFrame = options.onFrame
+          },
+          async stop() {},
+        },
+        async screenshot() {
+          return Buffer.alloc(1024 * 1024)
+        },
+      }
+      const { startRecorder } = await import('../src/recorder.ts')
+      const recorder = await startRecorder(fakePage as unknown as Page, path.join(dir, 'take.mp4'), { width: 1920, height: 1080 }, 60)
+      try {
+        await recorder.resume()
+        // Wait briefly so flush() writes >8MB of frames into the pipe at 60fps
+        await new Promise((resolve) => setTimeout(resolve, 250))
+        const result = capturedOnFrame?.({ data: Buffer.alloc(1024 * 1024) })
+        assert.ok(result instanceof Promise, 'expected onFrame to return a Promise for backpressure')
+        await recorder.stop().catch(() => {})
+        // Pending backpressure promise must settle once stop() runs
+        await result
+      } finally {
+        await recorder.stop().catch(() => {})
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
