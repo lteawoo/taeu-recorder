@@ -1,4 +1,4 @@
-import { Copy, CopyPlus, LoaderCircle, Terminal } from 'lucide-react'
+import { ChevronDown, Copy, CopyPlus, LoaderCircle, Terminal } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { ActionMenu, copyText, selectedText } from '@/components/ActionMenu'
 import { t } from '@/i18n'
@@ -8,6 +8,7 @@ import type { LogLine } from '@/run/useEngine'
 interface Props {
   lines: LogLine[]
   running: boolean
+  onClose?: () => void
 }
 
 const TONE: Record<LogLine['tone'], string> = {
@@ -16,7 +17,7 @@ const TONE: Record<LogLine['tone'], string> = {
   info: 'text-sky-300',
 }
 
-export function LogPanel({ lines, running }: Props) {
+export function LogPanel({ lines, running, onClose }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -29,6 +30,17 @@ export function LogPanel({ lines, running }: Props) {
         <Terminal className="size-4 text-muted-foreground" />
         {t('log.title')}
         {running && <LoaderCircle className="size-3.5 animate-spin text-sky-300" aria-label={t('common.running')} />}
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="ml-auto rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            title={t('status.hideLog')}
+            aria-label={t('status.hideLog')}
+          >
+            <ChevronDown className="size-4" />
+          </button>
+        )}
       </div>
       <ActionMenu
         entries={() => {

@@ -1,9 +1,17 @@
 import { useCallback, useRef, useState } from 'react'
 import { getLanguage, t } from '@/i18n'
 import { joinPath } from '@/lib/paths'
+import { type EngineProgress, parseProgressLine } from '@/run/progress'
 import { useRunner } from '@/run/useRunner'
 
 export type EngineJob = { kind: 'record'; scenes: string[] } | { kind: 'render' } | { kind: 'login' }
+
+export interface EngineResult {
+  job: EngineJob
+  ok: boolean
+  stopped: boolean
+  finishedAt: number
+}
 
 export interface LogLine {
   key: number
@@ -25,6 +33,9 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
   const runner = useRunner()
   const [job, setJob] = useState<EngineJob | null>(null)
   const [lines, setLines] = useState<LogLine[]>([])
+  const [progress, setProgress] = useState<EngineProgress | null>(null)
+  const [startedAt, setStartedAt] = useState<number | null>(null)
+  const [lastResult, setLastResult] = useState<EngineResult | null>(null)
   const nextKey = useRef(0)
 
   const append = useCallback((text: string, tone: LogLine['tone']) => {
@@ -38,15 +49,30 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
         return
       }
       const args = next.kind === 'record' ? ['record', projectDir, ...next.scenes] : [next.kind, projectDir]
+      const cliArgs = [joinPath(engineRoot, 'src', 'cli.ts'), ...args, '--lang', getLanguage()]
+      if (next.kind === 'record' || next.kind === 'render') {
+        cliArgs.push('--progress')
+      }
       setLines([])
+      setProgress(null)
+      setStartedAt(Date.now())
       append(`$ node src/cli.ts ${args.join(' ')}`, 'info')
       setJob(next)
       let ok = false
+      let stopped = false
       try {
-        const outcome = await runner.start({ program: 'node', args: [joinPath(engineRoot, 'src', 'cli.ts'), ...args, '--lang', getLanguage()], cwd: engineRoot }, (line, stream) => {
+        const outcome = await runner.start({ program: 'node', args: cliArgs, cwd: engineRoot }, (line, stream) => {
+          if (stream === 'stdout') {
+            const parsed = parseProgressLine(line)
+            if (parsed) {
+              setProgress(parsed)
+              return
+            }
+          }
           append(line, stream === 'stderr' ? 'err' : 'out')
         })
         ok = outcome.code === 0
+        stopped = outcome.stopped
         if (outcome.stopped) {
           append(t('run.stopped'), 'info')
         } else if (ok) {
@@ -58,12 +84,15 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
         append(error instanceof Error ? error.message : String(error), 'err')
       }
       setJob(null)
+      setProgress(null)
+      setStartedAt(null)
+      setLastResult({ job: next, ok, stopped, finishedAt: Date.now() })
       onDone(next, ok)
     },
     [engineRoot, projectDir, runner, prepare, onDone, append],
   )
 
-  return { job, lines, run, stop: runner.stop, running: runner.running }
+  return { job, lines, progress, startedAt, lastResult, run, stop: runner.stop, running: runner.running }
 }
 
 export type EngineState = ReturnType<typeof useEngine>
