@@ -1,9 +1,10 @@
-import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clapperboard, RectangleHorizontal, Sparkles, Trash2, Video } from 'lucide-react'
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clapperboard, LoaderCircle, RectangleHorizontal, Sparkles, Trash2, Video } from 'lucide-react'
 import { ActionMenu, type MenuEntry } from '@/components/ActionMenu'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { formatDateTime, formatSeconds } from '@/lib/format'
+import type { RowActivity } from '@/lib/liveTimeline'
 import { cn } from '@/lib/utils'
 import type { TimelineItem } from '@/project/document'
 import type { Take } from '@/project/useProjectFiles'
@@ -17,6 +18,7 @@ interface Props {
   fileMissing: boolean
   selected: boolean
   invalid: boolean
+  activity?: RowActivity | null
   onSelect: () => void
   onMove: (delta: number) => void
   onRemove: () => void
@@ -37,7 +39,7 @@ function TakeStatus({ take }: { take: Take | undefined }) {
   )
 }
 
-export function TimelineRow({ item, index, count, take, hasFailure, fileMissing, selected, invalid, onSelect, onMove, onRemove, onRecord, onAsk }: Props) {
+export function TimelineRow({ item, index, count, take, hasFailure, fileMissing, selected, invalid, activity = null, onSelect, onMove, onRemove, onRecord, onAsk }: Props) {
   const isCover = item.kind === 'cover'
   const Icon = isCover ? RectangleHorizontal : Clapperboard
   const title = isCover ? item.title || t('timeline.untitledCover') : item.scene
@@ -68,24 +70,41 @@ export function TimelineRow({ item, index, count, take, hasFailure, fileMissing,
       className={cn(
         'group flex select-none items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 outline-none hover:bg-accent/50 focus-visible:border-ring',
         selected && 'border-border bg-accent',
+        activity === 'recording' && 'border-sky-400/40 bg-sky-400/8',
+        activity === 'working' && 'border-sky-400/30 bg-sky-400/5',
+        selected && activity && 'bg-accent',
       )}
     >
       <span className="w-4 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{index + 1}</span>
-      <Icon className={cn('size-4 shrink-0', isCover ? 'text-muted-foreground' : 'text-sky-300')} />
+      {activity ? (
+        <LoaderCircle className="size-4 shrink-0 animate-spin text-sky-300" aria-label={activity === 'recording' ? t('timeline.recording') : t('timeline.working')} />
+      ) : (
+        <Icon className={cn('size-4 shrink-0', isCover ? 'text-muted-foreground' : 'text-sky-300')} />
+      )}
       <div className="grid min-w-0 flex-1 gap-0.5">
         <span className="flex items-center gap-1.5 truncate text-sm">
           <span className={cn('truncate', !isCover && 'font-mono')}>{title}</span>
-          {hasFailure && (
+          {hasFailure && !activity && (
             <span title={t('timeline.hasFailure')} className="inline-flex shrink-0">
               <AlertTriangle className="size-3.5 text-amber-400" aria-label={t('timeline.hasFailure')} />
             </span>
           )}
           {invalid && <span className="size-1.5 shrink-0 rounded-full bg-destructive" title={t('timeline.needsFix')} />}
         </span>
-        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {activity === 'recording' && (
+            <Badge variant="outline" className="border-sky-400/40 text-sky-300">
+              {t('timeline.recording')}
+            </Badge>
+          )}
+          {activity === 'working' && (
+            <Badge variant="outline" className="border-sky-400/30 text-sky-300">
+              {t('timeline.working')}
+            </Badge>
+          )}
           {isCover && <span>{t('timeline.coverMeta', { duration: formatSeconds(item.seconds ?? 2) })}</span>}
-          {!isCover && fileMissing && <Badge variant="destructive">{t('timeline.sceneFileMissing')}</Badge>}
-          {!isCover && !fileMissing && <TakeStatus take={take} />}
+          {!isCover && fileMissing && !activity && <Badge variant="destructive">{t('timeline.sceneFileMissing')}</Badge>}
+          {!isCover && !fileMissing && (activity ? take && <TakeStatus take={take} /> : <TakeStatus take={take} />)}
         </span>
       </div>
       <div className={cn('flex shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100', selected && 'opacity-100')} onClick={(event) => event.stopPropagation()}>

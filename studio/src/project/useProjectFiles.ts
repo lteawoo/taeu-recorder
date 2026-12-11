@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { bridge } from '@/bridge'
+import { sameProjectFiles } from '@/lib/liveTimeline'
 import { joinPath } from '@/lib/paths'
 
 export interface Take {
@@ -39,8 +40,10 @@ async function readTake(file: string): Promise<Take | null> {
 }
 
 async function readFiles(dir: string): Promise<ProjectFiles> {
-  const sceneEntries = await listIfExists(joinPath(dir, 'scenes'))
-  const takeEntries = await listIfExists(joinPath(dir, '.takes'))
+  const [sceneEntries, takeEntries] = await Promise.all([
+    listIfExists(joinPath(dir, 'scenes')),
+    listIfExists(joinPath(dir, '.takes')),
+  ])
   const takes: Record<string, Take> = {}
   const failures: Record<string, SceneFailure> = {}
   for (const entry of takeEntries.filter((candidate) => candidate.isDir)) {
@@ -57,35 +60,56 @@ async function readFiles(dir: string): Promise<ProjectFiles> {
       failures[entry.name] = { hasImage, hasSnapshot }
     }
   }
-  const sceneFiles = sceneEntries.filter((entry) => !entry.isDir && entry.name.endsWith('.ts')).map((entry) => entry.name.slice(0, -3))
+  const sceneFiles = sceneEntries
+    .filter((entry) => !entry.isDir && entry.name.endsWith('.ts'))
+    .map((entry) => entry.name.slice(0, -3))
+    .sort((a, b) => a.localeCompare(b))
   return { sceneFiles, takes, failures }
 }
 
-export function useProjectFiles(dir: string | null, refreshKey: number): ProjectFiles {
-  const [files, setFiles] = useState<ProjectFiles>(EMPTY)
+export function useProjectFiles(dir: string | null) {
+  const [state, setState] = useState<{ dir: string | null; files: ProjectFiles }>({ dir: null, files: EMPTY })
+  const scanRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
-    let stale = false
     if (!dir) {
-      setFiles(EMPTY)
+      setState({ dir: null, files: EMPTY })
       return
     }
-    readFiles(dir).then(
-      (next) => {
-        if (!stale) {
-          setFiles(next)
+    let stale = false
+    let scanning = false
+    let pending = false
+
+    const scan = async () => {
+      if (scanning) {
+        pending = true
+        return
+      }
+      scanning = true
+      do {
+        pending = false
+        try {
+          const files = await readFiles(dir)
+          if (!stale) {
+            setState((previous) => (previous.dir === dir && sameProjectFiles(previous.files, files) ? previous : { dir, files }))
+          }
+        } catch {
+          if (!stale) {
+            setState((previous) => (previous.dir === dir ? previous : { dir, files: EMPTY }))
+          }
         }
-      },
-      () => {
-        if (!stale) {
-          setFiles(EMPTY)
-        }
-      },
-    )
+      } while (!stale && pending)
+      scanning = false
+    }
+
+    scanRef.current = () => void scan()
+    void scan()
     return () => {
       stale = true
+      scanRef.current = null
     }
-  }, [dir, refreshKey])
+  }, [dir])
 
-  return files
+  const scanFiles = useCallback(() => scanRef.current?.(), [])
+  return { files: state.dir === dir ? state.files : EMPTY, scanFiles }
 }

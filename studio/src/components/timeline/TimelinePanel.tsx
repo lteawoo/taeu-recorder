@@ -1,10 +1,12 @@
-import { Clapperboard, Plus, RectangleHorizontal, Settings2 } from 'lucide-react'
+import { AlertTriangle, Clapperboard, FileCode2, LoaderCircle, Plus, RectangleHorizontal, Settings2 } from 'lucide-react'
 import { ActionMenu } from '@/components/ActionMenu'
 import { TimelineRow } from '@/components/timeline/TimelineRow'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { t } from '@/i18n'
 import { formatSeconds } from '@/lib/format'
+import { type AgentTimelineActivity, timelineRowActivity, unregisteredSceneFiles } from '@/lib/liveTimeline'
 import { cn } from '@/lib/utils'
 import type { ProjectView, TimelineItem } from '@/project/document'
 import type { ProjectFiles } from '@/project/useProjectFiles'
@@ -22,6 +24,8 @@ interface Props {
   onAddScene: (scene: string) => void
   /** 촬영·합성·AI가 도는 동안은 장면을 찍지 못한다 */
   busy: boolean
+  recordingScene: string | null
+  agentActivity: AgentTimelineActivity
   onRecord: (scene: string) => void
   onAsk: (item: number) => void
 }
@@ -30,8 +34,27 @@ function totalSeconds(timeline: TimelineItem[], files: ProjectFiles) {
   return timeline.reduce((sum, item) => sum + (item.kind === 'cover' ? (item.seconds ?? 2) : (files.takes[item.scene]?.duration ?? 0)), 0)
 }
 
-export function TimelinePanel({ view, files, problems, selection, onSelect, onMove, onRemove, onAddCover, onAddScene, busy, onRecord, onAsk }: Props) {
+export function TimelinePanel({
+  view,
+  files,
+  problems,
+  selection,
+  onSelect,
+  onMove,
+  onRemove,
+  onAddCover,
+  onAddScene,
+  busy,
+  recordingScene,
+  agentActivity,
+  onRecord,
+  onAsk,
+}: Props) {
   const invalidItems = new Set(problems.map((problem) => problem.item))
+  const draftScenes = unregisteredSceneFiles(view.timeline, files.sceneFiles)
+  const draftsActive =
+    draftScenes.some((scene) => scene === recordingScene || (agentActivity.active && agentActivity.sceneName === scene)) ||
+    (agentActivity.active && agentActivity.itemIndex === null && agentActivity.sceneName === null)
 
   return (
     <aside className="flex w-76 shrink-0 flex-col border-r">
@@ -47,8 +70,16 @@ export function TimelinePanel({ view, files, problems, selection, onSelect, onMo
         <span className="ml-auto text-xs text-muted-foreground">{t('timeline.projectSettings')}</span>
       </button>
 
-      <div className="flex items-center justify-between px-3 pt-3 pb-1 text-xs text-muted-foreground">
-        <span>{t('timeline.count', { count: view.timeline.length })}</span>
+      <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-1 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5">
+          <span>{t('timeline.count', { count: view.timeline.length })}</span>
+          {agentActivity.active && (
+            <span data-testid="timeline-ai-working" className="inline-flex items-center gap-1 text-sky-300">
+              <LoaderCircle className="size-3 animate-spin" />
+              <span>{t('timeline.aiWorking')}</span>
+            </span>
+          )}
+        </span>
         <span>{t('timeline.about', { duration: formatSeconds(totalSeconds(view.timeline, files)) })}</span>
       </div>
       <ActionMenu
@@ -69,6 +100,7 @@ export function TimelinePanel({ view, files, problems, selection, onSelect, onMo
             fileMissing={item.kind === 'scene' && !files.sceneFiles.includes(item.scene)}
             selected={selection === index}
             invalid={invalidItems.has(index)}
+            activity={timelineRowActivity(item, index, recordingScene, agentActivity)}
             onSelect={() => onSelect(index)}
             onMove={(delta) => onMove(index, delta)}
             onRemove={() => onRemove(index)}
@@ -76,6 +108,70 @@ export function TimelinePanel({ view, files, problems, selection, onSelect, onMo
             onAsk={() => onAsk(index)}
           />
         ))}
+        {draftScenes.length > 0 && (
+          <div data-testid="timeline-drafts" className="mt-2 grid gap-1 border-t border-dashed pt-2">
+            <span className="px-2 text-[11px] font-medium text-muted-foreground">
+              {draftsActive ? t('timeline.draftsWorking', { count: draftScenes.length }) : t('timeline.drafts', { count: draftScenes.length })}
+            </span>
+            {draftScenes.map((scene) => {
+              const isRecording = recordingScene === scene
+              const isWorking = !isRecording && agentActivity.active && agentActivity.sceneName === scene
+              const take = files.takes[scene]
+              const hasFailure = Boolean(files.failures[scene])
+              return (
+                <div
+                  key={scene}
+                  data-testid={`timeline-draft-${scene}`}
+                  className={cn(
+                    'flex select-none items-center gap-2 rounded-lg border border-dashed px-2 py-1.5 text-muted-foreground',
+                    (isRecording || isWorking) && 'border-sky-400/40 bg-sky-400/5 text-foreground',
+                  )}
+                >
+                  {isRecording || isWorking ? (
+                    <LoaderCircle className="size-3.5 shrink-0 animate-spin text-sky-300" />
+                  ) : (
+                    <FileCode2 className="size-3.5 shrink-0 text-muted-foreground" />
+                  )}
+                  <div className="grid min-w-0 flex-1 gap-0.5">
+                    <span className="flex items-center gap-1.5 truncate font-mono text-xs">
+                      <span className="truncate">{scene}</span>
+                      {hasFailure && !isRecording && !isWorking && (
+                        <span title={t('timeline.hasFailure')} className="inline-flex shrink-0">
+                          <AlertTriangle className="size-3 text-amber-400" aria-label={t('timeline.hasFailure')} />
+                        </span>
+                      )}
+                    </span>
+                    <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+                      {isRecording ? (
+                        <Badge variant="outline" className="border-sky-400/40 text-sky-300">
+                          {t('timeline.recording')}
+                        </Badge>
+                      ) : isWorking ? (
+                        <Badge variant="outline" className="border-sky-400/30 text-sky-300">
+                          {t('timeline.working')}
+                        </Badge>
+                      ) : take ? (
+                        <span className="truncate">{formatSeconds(take.duration)}</span>
+                      ) : (
+                        <span className="truncate">{t('timeline.unregistered')}</span>
+                      )}
+                    </span>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    disabled={busy}
+                    aria-label={t('timeline.addDraftScene', { scene })}
+                    title={t('timeline.addDraftScene', { scene })}
+                    onClick={() => onAddScene(scene)}
+                  >
+                    <Plus />
+                  </Button>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
       </ActionMenu>
 

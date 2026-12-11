@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { explorePrompt } from '@/agents/prompts'
 import type { AgentTarget, Suggestion } from '@/agents/target'
 import { useAgent } from '@/agents/useAgent'
@@ -16,6 +16,7 @@ import { TopBar } from '@/components/TopBar'
 import { Welcome } from '@/components/Welcome'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t, useLanguage } from '@/i18n'
+import { activeRecordingScene, inferAgentActivity } from '@/lib/liveTimeline'
 import { joinPath } from '@/lib/paths'
 import { prepareExample } from '@/project/example'
 import { type ProjectView, insertCover, insertScene, moveItem, removeItem, setCaptionAt, setCaptionOffset, setCaptionText, setCaptionUntil, setCoverSub, setCoverTitle, setThemeValue } from '@/project/document'
@@ -99,7 +100,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const [asked, setAsked] = useState<AgentTarget | null>(null)
   const [wholeProject, setWholeProject] = useState(false)
   const [logOpen, setLogOpen] = useState(() => localStorage.getItem(LOG_OPEN_KEY) !== 'false')
-  const [filesKey, refreshFiles] = useReducer(increment, 0)
+  const [filesKey, bumpFiles] = useReducer(increment, 0)
   const [previewKey, refreshPreview] = useReducer(increment, 0)
   const [scenePlayhead, setScenePlayhead] = useState<ScenePlayhead | null>(null)
 
@@ -112,7 +113,11 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   }, [])
 
   const project = useProject(dir)
-  const files = useProjectFiles(dir, filesKey)
+  const { files, scanFiles } = useProjectFiles(dir)
+  const refreshFiles = useCallback(() => {
+    scanFiles()
+    bumpFiles()
+  }, [scanFiles])
   const setup = useSiteSetup(dir, filesKey)
   const { view } = project
   const count = view?.timeline.length ?? 0
@@ -154,17 +159,54 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     if (job.kind === 'render' && ok) {
       refreshPreview()
     }
-  }, [])
+  }, [refreshFiles])
 
   const onAgentFinished = useCallback(() => {
     void project.reload()
     refreshFiles()
     refreshPreview()
-  }, [project.reload])
+  }, [project.reload, refreshFiles])
 
   const engine = useEngine({ engineRoot, projectDir: dir, prepare, onDone: onEngineDone })
   const agent = useAgent({ engineRoot, projectDir: dir, providerReadiness, prepare, onFinished: onAgentFinished })
   const busy = engine.running || agent.running
+
+  const recordingScene = activeRecordingScene(engine.progress)
+  const agentActivity = useMemo(
+    () => inferAgentActivity(agent.running, agent.runningTarget, agent.entries, view?.timeline ?? [], files.sceneFiles),
+    [agent.running, agent.runningTarget, agent.entries, view, files.sceneFiles],
+  )
+  const latestTool = agent.entries.findLast((entry) => entry.kind === 'tool' || entry.kind === 'prompt')
+  const toolKey = latestTool?.kind === 'tool' ? latestTool.key : null
+  const syncLiveTimeline = useCallback(() => {
+    void project.reload({ silent: true })
+    scanFiles()
+  }, [project.reload, scanFiles])
+
+  useEffect(() => {
+    if (!agent.running || !dir) {
+      return
+    }
+    const timer = window.setInterval(syncLiveTimeline, 1500)
+    return () => window.clearInterval(timer)
+  }, [agent.running, dir, syncLiveTimeline])
+
+  useEffect(() => {
+    if (!agent.running || !dir || toolKey === null) {
+      return
+    }
+    const timer = window.setTimeout(syncLiveTimeline, 250)
+    return () => window.clearTimeout(timer)
+  }, [agent.running, dir, toolKey, syncLiveTimeline])
+
+  const prevRecordingSceneRef = useRef<string | null>(null)
+  useEffect(() => {
+    const previous = prevRecordingSceneRef.current
+    prevRecordingSceneRef.current = recordingScene
+    if (previous !== null && recordingScene !== null && previous !== recordingScene) {
+      scanFiles()
+    }
+  }, [recordingScene, scanFiles])
 
   const keepEdits = () => project.dirty && !window.confirm(t('app.confirmDiscard'))
 
@@ -316,6 +358,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
               setSelection(null)
             }}
             busy={busy}
+            recordingScene={recordingScene}
+            agentActivity={agentActivity}
             onRecord={(scene) => void engine.run({ kind: 'record', scenes: [scene] })}
             onAsk={(item) => {
               if (view.timeline[item]?.kind === 'cover') {
