@@ -88,26 +88,30 @@ async function readEvents(body: ReadableStream<Uint8Array>, onLine: LineHandler,
   const decoder = new TextDecoder()
   let pending = ''
   let exited = false
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) {
-      break
-    }
-    pending += decoder.decode(value, { stream: true })
-    const frames = pending.split('\n\n')
-    pending = frames.pop() ?? ''
-    for (const frame of frames) {
-      if (!frame.startsWith('data: ')) {
-        continue
+  try {
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) {
+        break
       }
-      const event = JSON.parse(frame.slice(6)) as RunEvent
-      exited = exited || event.type === 'exit'
-      dispatch(event, onLine, onExit)
+      pending += decoder.decode(value, { stream: true })
+      const frames = pending.split('\n\n')
+      pending = frames.pop() ?? ''
+      for (const frame of frames) {
+        if (!frame.startsWith('data: ')) {
+          continue
+        }
+        const event = JSON.parse(frame.slice(6)) as RunEvent
+        exited = exited || event.type === 'exit'
+        dispatch(event, onLine, onExit)
+      }
     }
-  }
-  // 개발 서버가 도중에 내려가도 화면이 실행 중으로 남지 않게 한다
-  if (!exited) {
-    onExit(null)
+    // 개발 서버가 도중에 내려가도 화면이 실행 중으로 남지 않게 한다
+    if (!exited) {
+      onExit(null)
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
   }
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { type AgentProvider, providers } from '@/agents/providers'
 import { bridge } from '@/bridge'
 import { getLanguage, t } from '@/i18n'
@@ -34,20 +34,47 @@ interface ProviderCheckResult {
   authDetail?: string
 }
 
-/** 명령 하나를 끝까지 돌리고 출력을 모은다. 실행 파일이 없으면 예외 */
-function execute(program: string, args: string[], cwd: string, onLine?: (line: string) => void): Promise<Outcome> {
+const HEAD_LINES = 20
+const TAIL_LINES = 200
+
+/** 명령 하나를 끝까지 돌리고 앞·뒤 일부 출력만 모은다. 실행 파일이 없으면 예외 */
+function execute(
+  program: string,
+  args: string[],
+  cwd: string,
+  options?: { onLine?: (line: string) => void; track?: Set<string> },
+): Promise<Outcome> {
   return new Promise((resolve, reject) => {
-    const lines: string[] = []
+    const id = crypto.randomUUID()
+    const head: string[] = []
+    const tail: string[] = []
+    options?.track?.add(id)
+    const cleanup = () => {
+      options?.track?.delete(id)
+    }
     bridge
       .run(
-        { id: crypto.randomUUID(), program, args, cwd },
+        { id, program, args, cwd },
         (line) => {
-          lines.push(line)
-          onLine?.(line)
+          if (head.length < HEAD_LINES) {
+            head.push(line)
+          } else {
+            tail.push(line)
+            if (tail.length > TAIL_LINES) {
+              tail.shift()
+            }
+          }
+          options?.onLine?.(line)
         },
-        (code) => resolve({ code, lines }),
+        (code) => {
+          cleanup()
+          resolve({ code, lines: [...head, ...tail] })
+        },
       )
-      .catch(reject)
+      .catch((error) => {
+        cleanup()
+        reject(error)
+      })
   })
 }
 
@@ -70,13 +97,14 @@ interface EngineCheck {
   checks: Pick<Record<CheckId, CheckState>, 'browser' | 'ffmpeg'>
 }
 
-async function checkEngine(engineRoot: string): Promise<EngineCheck> {
+async function checkEngine(engineRoot: string, track: Set<string>): Promise<EngineCheck> {
   const failed = (detail: () => string): EngineCheck => ({ node: '', checks: { browser: { status: 'missing', detail }, ffmpeg: { status: 'missing', detail } } })
   try {
-    const { lines } = await execute('node', [joinPath(engineRoot, 'src', 'cli.ts'), 'doctor', '--json', '--lang', getLanguage()], engineRoot)
+    const { lines } = await execute('node', [joinPath(engineRoot, 'src', 'cli.ts'), 'doctor', '--json', '--lang', getLanguage()], engineRoot, { track })
     const report = lastJson(lines) as { node?: string; browser?: { ok?: boolean; name?: string }; ffmpeg?: { ok?: boolean } } | null
     if (!report) {
-      return failed(() => lines.at(-1) ?? t('env.detail.noResult'))
+      const last = lines.at(-1)
+      return failed(() => last ?? t('env.detail.noResult'))
     }
     return {
       node: report.node ?? '',
@@ -90,10 +118,10 @@ async function checkEngine(engineRoot: string): Promise<EngineCheck> {
   }
 }
 
-async function checkOneProvider(provider: AgentProvider, cwd: string): Promise<ProviderCheckResult> {
+async function checkOneProvider(provider: AgentProvider, cwd: string, track: Set<string>): Promise<ProviderCheckResult> {
   let versionOutcome: Outcome
   try {
-    versionOutcome = await execute(provider.env.program, provider.env.versionArgs, cwd)
+    versionOutcome = await execute(provider.env.program, provider.env.versionArgs, cwd, { track })
     if (versionOutcome.code !== 0) {
       return { provider, installed: false, version: '', loggedIn: false }
     }
@@ -102,15 +130,15 @@ async function checkOneProvider(provider: AgentProvider, cwd: string): Promise<P
   }
   const version = versionOutcome.lines.map((line) => line.trim()).find(Boolean) ?? ''
   try {
-    const auth = provider.env.parseAuth(await execute(provider.env.program, provider.env.authArgs, cwd))
+    const auth = provider.env.parseAuth(await execute(provider.env.program, provider.env.authArgs, cwd, { track }))
     return { provider, installed: true, version, loggedIn: auth.loggedIn, authDetail: auth.detail }
   } catch {
     return { provider, installed: true, version, loggedIn: false }
   }
 }
 
-async function checkAgents(cwd: string): Promise<{ checks: Pick<Record<CheckId, CheckState>, 'agent' | 'login'>; signedOut: AgentProvider[] }> {
-  const results = await Promise.all(providers.filter((provider) => provider.enabled).map((provider) => checkOneProvider(provider, cwd)))
+async function checkAgents(cwd: string, track: Set<string>): Promise<{ checks: Pick<Record<CheckId, CheckState>, 'agent' | 'login'>; signedOut: AgentProvider[] }> {
+  const results = await Promise.all(providers.filter((provider) => provider.enabled).map((provider) => checkOneProvider(provider, cwd, track)))
   const installed = results.filter((result) => result.installed)
   if (installed.length === 0) {
     return {
@@ -152,8 +180,14 @@ function actionCommand(action: ActionId, engineRoot: string, installTarget: Agen
   return installTarget?.env.windowsInstall ?? null
 }
 
-/** 촬영·합성·AI에 필요한 것이 이 PC에 있는지 확인하고, 없는 것을 대신 설치한다. 로그인은 명령만 안내한다 */
-export function useEnvironment(engineRoot: string) {
+interface EnvironmentContextValue {
+  state: EnvironmentState
+  ensureLoaded: () => void
+}
+
+const EnvironmentContext = createContext<EnvironmentContextValue | null>(null)
+
+function useEnvironmentStore(engineRoot: string | null): EnvironmentContextValue {
   const [checks, setChecks] = useState(INITIAL)
   const [node, setNode] = useState('')
   // 설치는 됐지만 로그인하지 않은 CLI. 로그인 명령을 안내할 대상이다
@@ -162,73 +196,151 @@ export function useEnvironment(engineRoot: string) {
   const [acting, setActing] = useState<{ action: ActionId; target: AgentProvider | null } | null>(null)
   const [progress, setProgress] = useState('')
   const round = useRef(0)
+  const loaded = useRef(false)
+  const mounted = useRef(true)
+  const actingRef = useRef(false)
+  const checkIds = useRef(new Set<string>())
+
+  const killChecks = useCallback(() => {
+    for (const id of checkIds.current) {
+      void bridge.kill(id).catch(() => {})
+    }
+    checkIds.current.clear()
+  }, [])
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      round.current += 1
+      killChecks()
+    }
+  }, [killChecks])
 
   const refresh = useCallback(async () => {
+    if (!engineRoot) {
+      return
+    }
+    loaded.current = true
+    killChecks()
     const mine = ++round.current
+    const track = new Set<string>()
+    checkIds.current = track
     setChecks(INITIAL)
     const apply = (part: Partial<Record<CheckId, CheckState>>) => {
-      if (mine === round.current) {
+      if (mounted.current && mine === round.current) {
         setChecks((previous) => ({ ...previous, ...part }))
       }
     }
-    const engine = checkEngine(engineRoot).then((result) => {
+    const engine = checkEngine(engineRoot, track).then((result) => {
       apply(result.checks)
-      if (mine === round.current) {
+      if (mounted.current && mine === round.current) {
         setNode(result.node)
       }
     })
-    const agents = checkAgents(engineRoot).then((result) => {
+    const agents = checkAgents(engineRoot, track).then((result) => {
       apply(result.checks)
-      if (mine === round.current) {
+      if (mounted.current && mine === round.current) {
         setSignedOut(result.signedOut)
       }
     })
     await Promise.all([engine, agents])
-  }, [engineRoot])
+  }, [engineRoot, killChecks])
 
-  useEffect(() => {
-    void refresh()
-  }, [refresh])
+  const ensureLoaded = useCallback(() => {
+    if (!loaded.current && engineRoot) {
+      void refresh()
+    }
+  }, [engineRoot, refresh])
 
   const act = useCallback(
     /** target은 action이 'agent'일 때 설치할 CLI */
     async (action: ActionId, target: AgentProvider | null = null) => {
+      if (!engineRoot || actingRef.current) {
+        return
+      }
       const command = actionCommand(action, engineRoot, target)
       if (!command) {
         return
       }
+      actingRef.current = true
       setActing({ action, target })
       setProgress(t('env.progress.starting'))
       try {
-        const { code, lines } = await execute(command.program, command.args, engineRoot, (line) => {
-          if (line.trim() !== '') {
-            setProgress(line.trim())
-          }
+        const { code, lines } = await execute(command.program, command.args, engineRoot, {
+          onLine: (line) => {
+            if (mounted.current && line.trim() !== '') {
+              setProgress(line.trim())
+            }
+          },
         })
-        setProgress(code === 0 ? '' : t('env.progress.failed', { code: code ?? t('common.none'), line: lines.at(-1) ?? '' }))
+        if (mounted.current) {
+          setProgress(code === 0 ? '' : t('env.progress.failed', { code: code ?? t('common.none'), line: lines.at(-1) ?? '' }))
+        }
       } catch (error) {
-        setProgress(t('env.progress.notRun', { error: error instanceof Error ? error.message : String(error) }))
+        if (mounted.current) {
+          setProgress(t('env.progress.notRun', { error: error instanceof Error ? error.message : String(error) }))
+        }
+      } finally {
+        actingRef.current = false
+        if (mounted.current) {
+          setActing(null)
+        }
       }
-      setActing(null)
-      await refresh()
+      if (mounted.current) {
+        await refresh()
+      }
     },
     [engineRoot, refresh],
   )
 
-  const ready = (ids: CheckId[]) => ids.every((id) => checks[id].status === 'ok')
+  const state = useMemo<EnvironmentState>(() => {
+    const ready = (ids: CheckId[]) => ids.every((id) => checks[id].status === 'ok')
+    return {
+      checks,
+      node,
+      signedOut,
+      acting: acting?.action ?? null,
+      installing: acting?.action === 'agent' ? acting.target : null,
+      progress,
+      refresh,
+      act,
+      recordReady: ready(['browser', 'ffmpeg']),
+      agentReady: ready(['agent', 'login']),
+    }
+  }, [act, acting, checks, node, progress, refresh, signedOut])
 
-  return {
-    checks,
-    node,
-    signedOut,
-    acting: acting?.action ?? null,
-    installing: acting?.action === 'agent' ? acting.target : null,
-    progress,
-    refresh,
-    act,
-    recordReady: ready(['browser', 'ffmpeg']),
-    agentReady: ready(['agent', 'login']),
-  }
+  return useMemo(() => ({ state, ensureLoaded }), [ensureLoaded, state])
 }
 
-export type EnvironmentState = ReturnType<typeof useEnvironment>
+/** App 수준에서 환경 점검·설치 상태를 한 번만 유지해 화면 전환 시 중복 점검과 중복 설치를 막는다 */
+export function EnvironmentProvider({ engineRoot, children }: { engineRoot: string | null; children: ReactNode }) {
+  const value = useEnvironmentStore(engineRoot)
+  return createElement(EnvironmentContext.Provider, { value }, children)
+}
+
+/** 촬영·합성·AI에 필요한 것이 이 PC에 있는지 확인하고, 없는 것을 대신 설치한다. 로그인은 명령만 안내한다 */
+export function useEnvironment(): EnvironmentState {
+  const context = useContext(EnvironmentContext)
+  if (!context) {
+    throw new Error('useEnvironment must be used within EnvironmentProvider')
+  }
+  const { state, ensureLoaded } = context
+  useEffect(() => {
+    ensureLoaded()
+  }, [ensureLoaded])
+  return state
+}
+
+export interface EnvironmentState {
+  checks: Record<CheckId, CheckState>
+  node: string
+  signedOut: AgentProvider[]
+  acting: ActionId | null
+  installing: AgentProvider | null
+  progress: string
+  refresh: () => Promise<void>
+  act: (action: ActionId, target?: AgentProvider | null) => Promise<void>
+  recordReady: boolean
+  agentReady: boolean
+}

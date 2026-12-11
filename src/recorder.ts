@@ -12,6 +12,9 @@ export interface Recorder {
   stop(): Promise<number>
 }
 
+const HIGH_WATER_BYTES = 8 * 1024 * 1024
+const FLUSH_INTERVAL_MS = 100
+
 /**
  * 화면 프레임을 받아 일정한 프레임 수로 장면 영상에 쓰는 녹화기
  * <p>멈춘 채로 시작하므로 resume()을 불러야 담기기 시작함
@@ -39,8 +42,8 @@ export async function startRecorder(page: Page, file: string, size: { width: num
     }
   })
   const exited = new Promise<number | null>((resolve) => {
-    child.on('exit', resolve)
-    child.on('error', () => resolve(null))
+    child.once('close', resolve)
+    child.once('error', () => resolve(null))
   })
 
   let last: Buffer | null = null
@@ -68,15 +71,50 @@ export async function startRecorder(page: Page, file: string, size: { width: num
     frames += count
   }
 
-  await page.screencast.start({
-    size,
-    quality: 92,
-    fps,
-    onFrame: ({ data }) => {
-      flush()
-      last = data
-    },
-  })
+  const stopController = new AbortController()
+  const waitForDrain = () =>
+    new Promise<void>((resolve) => {
+      if (!child.stdin.writable || child.stdin.destroyed || stopController.signal.aborted) {
+        resolve()
+        return
+      }
+      const done = () => {
+        child.stdin.off('drain', done)
+        child.stdin.off('close', done)
+        child.stdin.off('error', done)
+        stopController.signal.removeEventListener('abort', done)
+        resolve()
+      }
+      child.stdin.once('drain', done)
+      child.stdin.once('close', done)
+      child.stdin.once('error', done)
+      stopController.signal.addEventListener('abort', done, { once: true })
+      void exited.then(done)
+    })
+
+  try {
+    await page.screencast.start({
+      size,
+      quality: 92,
+      fps,
+      onFrame: async ({ data }) => {
+        flush()
+        last = data
+        if (child.stdin.writable && !child.stdin.destroyed && child.stdin.writableLength > HIGH_WATER_BYTES) {
+          await waitForDrain()
+        }
+      },
+    })
+  } catch (error) {
+    stopController.abort()
+    child.stdin.destroy()
+    child.kill()
+    await exited
+    throw error
+  }
+
+  // 정지 화면이 길어도 파이프에 한꺼번에 몰리지 않게 반복 프레임을 조금씩 흘려 보낸다
+  const flushTimer = setInterval(flush, FLUSH_INTERVAL_MS)
 
   return {
     pause() {
@@ -96,13 +134,24 @@ export async function startRecorder(page: Page, file: string, size: { width: num
       return frames / fps
     },
     async stop() {
+      clearInterval(flushTimer)
       flush()
       paused = true
-      await page.screencast.stop()
-      if (!child.stdin.destroyed) {
-        child.stdin.end()
+      stopController.abort()
+      let stopError: unknown
+      try {
+        await page.screencast.stop()
+      } catch (error) {
+        stopError = error
+      } finally {
+        if (!child.stdin.destroyed) {
+          child.stdin.end()
+        }
       }
       const code = await exited
+      if (stopError !== undefined) {
+        throw stopError
+      }
       if (code !== 0) {
         const detail = stderr.slice(-2000) || processError?.message || ''
         throw new Error(`scene encode failed (${code})\n${detail}`)

@@ -6,10 +6,13 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 #[cfg(target_os = "macos")]
 use std::sync::OnceLock;
-use std::thread::{self, JoinHandle};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::ipc::Channel;
@@ -209,27 +212,67 @@ fn tool_path(app: &tauri::AppHandle) -> Result<OsString, String> {
     std::env::join_paths(dirs).map_err(|error| error.to_string())
 }
 
-fn pump<R: Read + Send + 'static>(source: R, stream: &'static str, channel: Channel<RunEvent>) -> JoinHandle<()> {
-    thread::spawn(move || {
-        let mut reader = BufReader::new(source);
-        let mut buffer = Vec::new();
-        loop {
-            buffer.clear();
-            match reader.read_until(b'\n', &mut buffer) {
-                Ok(0) | Err(_) => {
-                    break;
-                }
-                Ok(_) => {
-                    let line = String::from_utf8_lossy(&buffer).trim_end_matches(['\r', '\n']).to_string();
-                    let _ = channel.send(RunEvent::Line { stream, line });
+const MAX_LINE_BYTES: usize = 64 * 1024;
+const READER_GRACE: Duration = Duration::from_secs(2);
+#[cfg(unix)]
+const KILL_ESCALATION_DELAY: Duration = Duration::from_secs(3);
+
+/// `\n`·`\r`·`\r\n` 모두 줄 경계로 나누고, 한 줄이 상한을 넘으면 잘라 버퍼가 커지지 않게 한다
+fn read_lines_capped<R: Read, F: FnMut(String)>(source: R, max_line_bytes: usize, mut on_line: F) {
+    let mut reader = BufReader::new(source);
+    let mut line = Vec::new();
+    let mut skip_lf = false;
+    loop {
+        let chunk = match reader.fill_buf() {
+            Ok([]) | Err(_) => break,
+            Ok(bytes) => bytes,
+        };
+        let mut consumed = 0;
+        for &byte in chunk {
+            consumed += 1;
+            if skip_lf {
+                skip_lf = false;
+                if byte == b'\n' {
+                    continue;
                 }
             }
+            if byte == b'\n' || byte == b'\r' {
+                if byte == b'\r' {
+                    skip_lf = true;
+                }
+                let text = String::from_utf8_lossy(&line).into_owned();
+                line.clear();
+                on_line(text);
+            } else if line.len() < max_line_bytes {
+                line.push(byte);
+            }
         }
-    })
+        reader.consume(consumed);
+    }
+    if !line.is_empty() {
+        on_line(String::from_utf8_lossy(&line).into_owned());
+    }
+}
+
+fn pump<R: Read + Send + 'static>(
+    source: R,
+    stream: &'static str,
+    channel: Channel<RunEvent>,
+    closed: Arc<AtomicBool>,
+    done: mpsc::Sender<()>,
+) {
+    thread::spawn(move || {
+        read_lines_capped(source, MAX_LINE_BYTES, |line| {
+            if !closed.load(Ordering::Acquire) {
+                let _ = channel.send(RunEvent::Line { stream, line });
+            }
+        });
+        let _ = done.send(());
+    });
 }
 
 #[tauri::command]
-fn run(
+async fn run(
     id: String,
     program: String,
     args: Vec<String>,
@@ -238,41 +281,64 @@ fn run(
     runs: State<'_, Runs>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
-    // 설치본은 PC에 깔린 node가 아니라 같이 넣은 node로 엔진을 돌린다
-    let node = if program == "node" { bundled_node() } else { None };
-    let mut command = match &node {
-        Some(path) => Command::new(path),
-        None => Command::new(&program),
-    };
-    command
-        .args(&args)
-        .current_dir(&cwd)
-        .env("PATH", tool_path(&app)?)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    #[cfg(windows)]
-    command.creation_flags(CREATE_NO_WINDOW);
-    // 그룹째 끝낼 수 있게 자식을 새 프로세스 그룹의 리더로 만든다
-    #[cfg(unix)]
-    command.process_group(0);
-
-    let mut child = command.spawn().map_err(|error| format!("{program}: {error}"))?;
-    let stdout = child.stdout.take().ok_or("stdout pipe")?;
-    let stderr = child.stderr.take().ok_or("stderr pipe")?;
     let registry = runs.0.clone();
-    registry.lock().unwrap().insert(id.clone(), child.id());
+    tauri::async_runtime::spawn_blocking(move || {
+        // 설치본은 PC에 깔린 node가 아니라 같이 넣은 node로 엔진을 돌린다
+        let node = if program == "node" { bundled_node() } else { None };
+        let mut command = match &node {
+            Some(path) => Command::new(path),
+            None => Command::new(&program),
+        };
+        command
+            .args(&args)
+            .current_dir(&cwd)
+            .env("PATH", tool_path(&app)?)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        command.creation_flags(CREATE_NO_WINDOW);
+        // 그룹째 끝낼 수 있게 자식을 새 프로세스 그룹의 리더로 만든다
+        #[cfg(unix)]
+        command.process_group(0);
 
-    thread::spawn(move || {
-        let readers = [pump(stdout, "stdout", on_event.clone()), pump(stderr, "stderr", on_event.clone())];
-        for reader in readers {
-            let _ = reader.join();
-        }
-        let code = child.wait().ok().and_then(|status| status.code());
-        registry.lock().unwrap().remove(&id);
-        let _ = on_event.send(RunEvent::Exit { code });
-    });
-    Ok(())
+        let mut child = command.spawn().map_err(|error| format!("{program}: {error}"))?;
+        let pid = child.id();
+        let stdout = child.stdout.take().ok_or("stdout pipe")?;
+        let stderr = child.stderr.take().ok_or("stderr pipe")?;
+        registry.lock().unwrap().insert(id.clone(), pid);
+
+        thread::spawn(move || {
+            let closed = Arc::new(AtomicBool::new(false));
+            let (done_tx, done_rx) = mpsc::channel();
+            pump(stdout, "stdout", on_event.clone(), closed.clone(), done_tx.clone());
+            pump(stderr, "stderr", on_event.clone(), closed.clone(), done_tx);
+
+            // 직계 자식이 끝나면 PID를 바로 지워 재사용된 PID를 잘못 종료하지 않게 한다
+            let code = child.wait().ok().and_then(|status| status.code());
+            {
+                let mut map = registry.lock().unwrap();
+                if map.get(&id).copied() == Some(pid) {
+                    map.remove(&id);
+                }
+            }
+            // 직계 자식이 이미 써 둔 출력을 끝까지 받도록 짧게 기다린 뒤 Exit를 보낸다
+            let deadline = Instant::now() + READER_GRACE;
+            for _ in 0..2 {
+                let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                    break;
+                };
+                if done_rx.recv_timeout(remaining).is_err() {
+                    break;
+                }
+            }
+            closed.store(true, Ordering::Release);
+            let _ = on_event.send(RunEvent::Exit { code });
+        });
+        Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[cfg(windows)]
@@ -294,12 +360,34 @@ fn kill_tree(pid: u32) {
         .status();
 }
 
+#[cfg(unix)]
+fn force_kill_tree(pid: u32) {
+    let _ = Command::new("kill")
+        .args(["-KILL", "--", &format!("-{pid}")])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
 #[tauri::command]
-fn kill(id: String, runs: State<'_, Runs>) {
-    let pid = runs.0.lock().unwrap().get(&id).copied();
+async fn kill(id: String, runs: State<'_, Runs>) -> Result<(), String> {
+    let registry = runs.0.clone();
+    let pid = registry.lock().unwrap().get(&id).copied();
     if let Some(pid) = pid {
-        kill_tree(pid);
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            kill_tree(pid);
+            #[cfg(unix)]
+            thread::spawn(move || {
+                thread::sleep(KILL_ESCALATION_DELAY);
+                let still_running = registry.lock().unwrap().get(&id).copied() == Some(pid);
+                if still_running {
+                    force_kill_tree(pid);
+                }
+            });
+        })
+        .await;
     }
+    Ok(())
 }
 
 fn main() {
@@ -332,7 +420,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{extract_delimited_path, push_unique_dir, PATH_SENTINEL};
+    use super::{extract_delimited_path, push_unique_dir, read_lines_capped, PATH_SENTINEL};
     use std::collections::HashSet;
     use std::path::PathBuf;
 
@@ -353,5 +441,13 @@ mod tests {
         push_unique_dir(&mut dirs, &mut seen, PathBuf::from("/a"));
         push_unique_dir(&mut dirs, &mut seen, PathBuf::from(""));
         assert_eq!(dirs, vec![PathBuf::from("/a"), PathBuf::from("/b")]);
+    }
+
+    #[test]
+    fn splits_crlf_lf_and_cr_and_caps_line_length() {
+        let input = b"first\r\nsecond\n10%\r50%\r100%\nabcdefghij\ntail";
+        let mut lines = Vec::new();
+        read_lines_capped(&input[..], 6, |line| lines.push(line));
+        assert_eq!(lines, vec!["first", "second", "10%", "50%", "100%", "abcdef", "tail"]);
     }
 }
