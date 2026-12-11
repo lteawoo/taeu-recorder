@@ -341,6 +341,51 @@ describe('caption style, position, and dedicated bar layout', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('resolves and validates theme.effects options with defaults', () => {
+    const defaults = resolveTheme({})
+    assert.deepEqual(defaults.effects, {
+      pointerSize: 34,
+      pointerFill: '#111111',
+      pointerStroke: '#ffffff',
+      rippleColor: '#2563eb',
+      spotColor: '#60a5fa',
+      dimOpacity: 0.5,
+    })
+
+    const dir = mkdtempSync(path.join(tmpdir(), 'tvr-effects-opt-'))
+    try {
+      writeFileSync(
+        path.join(dir, 'project.yml'),
+        [
+          'name: fx',
+          'theme:',
+          '  effects:',
+          '    pointerSize: 42',
+          "    pointerFill: '#0f172a'",
+          "    pointerStroke: '#f8fafc'",
+          "    rippleColor: '#10b981'",
+          "    spotColor: '#f59e0b'",
+          '    dimOpacity: 0.35',
+          'timeline:',
+          '  - scene: main',
+        ].join('\n'),
+      )
+      const project = loadProject(dir)
+      assert.equal(project.theme.effects.pointerSize, 42)
+      assert.equal(project.theme.effects.rippleColor, '#10b981')
+      assert.equal(project.theme.effects.spotColor, '#f59e0b')
+      assert.equal(project.theme.effects.dimOpacity, 0.35)
+
+      writeFileSync(
+        path.join(dir, 'project.yml'),
+        'name: fx\ntheme:\n  effects:\n    pointerSize: 10\ntimeline:\n  - scene: main\n',
+      )
+      assert.throws(() => loadProject(dir), /project\.yml/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('startRecorder cleanup on screencast failure', () => {

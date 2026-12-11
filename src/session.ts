@@ -42,7 +42,7 @@ export async function openSession(project: Project, options: { headed: boolean }
   try {
     const context = await browser.newContext({ viewport: project.size, locale: project.locale, ignoreHTTPSErrors: true, storageState: storageStateOf(project) })
     const page = await context.newPage()
-    await page.addInitScript(inject, { css: project.capture.css })
+    await page.addInitScript(inject, { css: project.capture.css, effects: project.theme.effects })
     const fileUrl = (relative: string) => pathToFileURL(path.resolve(project.dir, relative)).href
     const sceneContext: SceneContext = { page, context, store, projectDir: project.dir, fileUrl }
 

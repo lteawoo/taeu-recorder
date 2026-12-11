@@ -70,6 +70,15 @@ export interface Theme {
     caption: number
     section: number
   }
+  /** 촬영 때 화면에 그리는 포인터·클릭 물결·강조 테두리 모양. 다음 촬영(record)부터 반영된다 */
+  effects: {
+    pointerSize: number
+    pointerFill: string
+    pointerStroke: string
+    rippleColor: string
+    spotColor: string
+    dimOpacity: number
+  }
 }
 
 export const DEFAULT_THEME: Theme = {
@@ -92,6 +101,14 @@ export const DEFAULT_THEME: Theme = {
   section: { corner: 'top-left', marginX: 32, marginY: 28, size: 24, opacity: 0.94, radius: 16 },
   cover: { background: '#0a0e16', glowA: '#38bdf8', glowB: '#34d399', align: 'center', titleSize: 76, subSize: 32, subColor: '#a3aec2' },
   transition: { cover: 0.45, caption: 0.3, section: 0.25 },
+  effects: {
+    pointerSize: 34,
+    pointerFill: '#111111',
+    pointerStroke: '#ffffff',
+    rippleColor: '#2563eb',
+    spotColor: '#60a5fa',
+    dimOpacity: 0.5,
+  },
 }
 
 export const SYSTEM_PALETTE = ['#7dd3fc', '#6ee7b7', '#fcd34d', '#f9a8d4', '#c4b5fd']
@@ -126,6 +143,7 @@ export function resolveTheme(input: unknown): Theme {
     section: pick(DEFAULT_THEME.section, raw.section),
     cover,
     transition: pick(DEFAULT_THEME.transition, raw.transition),
+    effects: pick(DEFAULT_THEME.effects, raw.effects),
   }
 }
 

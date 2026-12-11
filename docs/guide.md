@@ -143,9 +143,10 @@ theme:
   section: { corner: top-left, size: 24 }      # the section label; corner moves it
   cover: { align: center, glowA: '#38bdf8', glowB: '#34d399', titleSize: 76 }
   transition: { cover: 0.45, caption: 0.3, section: 0.25 }   # fade times in seconds
+  effects: { pointerSize: 34, pointerFill: '#111111', pointerStroke: '#ffffff', rippleColor: '#2563eb', spotColor: '#60a5fa', dimOpacity: 0.5 }
 ```
 
-The pointer, click ripple and highlight ring are drawn into the page while recording, so `theme` cannot change them yet.
+`effects` controls the pointer, click ripple, and spotlight ring burned into the page during `record`, so changing it requires re-recording scenes.
 
 ## Good to know
 
