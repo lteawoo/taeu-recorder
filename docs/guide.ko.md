@@ -148,6 +148,25 @@ theme:
 
 `effects`는 촬영(`record`) 중 화면에 그려지는 포인터·클릭 물결·강조 테두리 모양이므로 바꾼 뒤 장면을 다시 찍어야 반영된다.
 
+장면 사이에 전환을 넣으려면 `transition.scene`에 겹칠 시간(최대 3초)을 적습니다. 기본값은 0초입니다. `sceneStyle`은 `fade`, `dissolve`, `fadeblack`, `slideleft`, `smoothleft`, `wipeleft` 중 하나입니다.
+
+`frame.style`을 `window` 또는 `browser`로 설정하면 기존 촬영본을 배경과 둥근 창 안에 합성합니다. `browser`에서는 `chromeTitle`에 제목이나 주소를 적을 수 있습니다. Studio의 디자인 탭에서 프레임과 자막 배치를 확인하고 `tvr render <프로젝트>`로 반영합니다.
+
+```yaml
+theme:
+  transition:
+    scene: 0.5
+    sceneStyle: dissolve
+  frame:
+    style: browser
+    padding: 64
+    radius: 20
+    background: '#0a0e16'
+    glowA: '#38bdf8'
+    glowB: '#a78bfa'
+    chromeTitle: demo.example
+```
+
 ## 알아둘 점
 
 - 확대는 body에 transform을 거는 방식이라 창 자체가 스크롤되는 사이트에서는 어긋난다. `project.yml`의 `capture.css`로 스크롤을 안쪽 영역으로 옮긴다. body가 화면 가운데 좁게 놓인 사이트도 어긋날 수 있으니 `probe --zoom`으로 확인한다.

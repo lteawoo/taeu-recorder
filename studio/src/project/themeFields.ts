@@ -1,4 +1,4 @@
-import type { Theme } from '@engine/theme'
+import { CHROME_TITLE_MAX, FRAME_STYLES, SCENE_TRANSITIONS, type Theme } from '@engine/theme'
 import { type MessageKey, t } from '@/i18n'
 
 interface FieldBase {
@@ -15,7 +15,8 @@ export type Unit = 'px' | '%' | 's'
 
 export type ThemeField =
   | (FieldBase & { kind: 'color' })
-  | (FieldBase & { kind: 'text' })
+  | (FieldBase & { kind: 'font' })
+  | (FieldBase & { kind: 'text'; maxLength: number })
   | (FieldBase & { kind: 'select'; options: { value: string; label: MessageKey }[] })
   /** min·max는 저장되는 값 기준. scale이 있으면 화면에는 그만큼 곱해 보인다(0~1을 %로) */
   | (FieldBase & { kind: 'number'; unit: Unit; min: number; max: number; scale?: number })
@@ -43,6 +44,7 @@ const px = (path: string, label: MessageKey, extra?: { min?: number; max?: numbe
 const fontSize = (path: string, label: MessageKey): ThemeField => ({ path, label, kind: 'number', unit: 'px', min: 8, max: 300 })
 const opacity = (path: string, label: MessageKey): ThemeField => ({ path, label, kind: 'number', unit: '%', min: 0, max: 1, scale: 100 })
 const seconds = (path: string, label: MessageKey): ThemeField => ({ path, label, kind: 'number', unit: 's', min: 0, max: 3 })
+const isFramed = (theme: Theme) => theme.frame.style !== 'none'
 const color = (path: string, label: MessageKey, when?: (theme: Theme) => boolean): ThemeField => ({ path, label, kind: 'color', when })
 
 export const themeGroups: ThemeGroup[] = [
@@ -50,7 +52,7 @@ export const themeGroups: ThemeGroup[] = [
     id: 'common',
     title: 'theme.group.common',
     preview: null,
-    fields: [{ path: 'font', label: 'theme.font', kind: 'text' }, color('text', 'theme.textColor'), color('surface', 'theme.surface')],
+    fields: [{ path: 'font', label: 'theme.font', kind: 'font' }, color('text', 'theme.textColor'), color('surface', 'theme.surface')],
   },
   {
     id: 'caption',
@@ -142,11 +144,48 @@ export const themeGroups: ThemeGroup[] = [
     ],
   },
   {
+    id: 'frame',
+    title: 'theme.group.frame',
+    preview: 'scene',
+    fields: [
+      {
+        path: 'frame.style',
+        label: 'theme.frameStyle',
+        kind: 'select',
+        options: FRAME_STYLES.map((value) => ({ value, label: `theme.frame.${value}` as const })),
+      },
+      px('frame.padding', 'theme.framePadding', { when: isFramed }),
+      px('frame.radius', 'theme.radius', { when: isFramed }),
+      color('frame.background', 'theme.background', isFramed),
+      color('frame.glowA', 'theme.glowA', isFramed),
+      color('frame.glowB', 'theme.glowB', isFramed),
+      {
+        path: 'frame.chromeTitle',
+        label: 'theme.chromeTitle',
+        kind: 'text',
+        maxLength: CHROME_TITLE_MAX,
+        when: (theme) => theme.frame.style === 'browser',
+      },
+    ],
+  },
+  {
     id: 'transition',
     title: 'theme.group.transition',
     note: 'theme.group.transition.note',
     preview: null,
-    fields: [seconds('transition.cover', 'timeline.cover'), seconds('transition.caption', 'theme.group.caption'), seconds('transition.section', 'theme.group.section')],
+    fields: [
+      seconds('transition.cover', 'timeline.cover'),
+      seconds('transition.scene', 'theme.sceneTransition'),
+      {
+        path: 'transition.sceneStyle',
+        label: 'theme.sceneTransitionStyle',
+        kind: 'select',
+        options: SCENE_TRANSITIONS.map((value) => ({ value, label: `theme.transition.${value}` as const })),
+        when: (theme) => theme.transition.scene > 0,
+      },
+      seconds('transition.caption', 'theme.group.caption'),
+      seconds('transition.section', 'theme.group.section'),
+    ],
   },
   {
     id: 'effects',
@@ -186,6 +225,9 @@ export function fieldProblem(field: ThemeField, value: string | number): string 
   }
   if (field.kind === 'select') {
     return field.options.some((option) => option.value === value) ? null : t('theme.problem.select')
+  }
+  if (field.kind === 'text') {
+    return typeof value === 'string' && value.length <= field.maxLength ? null : t('theme.problem.textLength', { max: field.maxLength })
   }
   return String(value).trim() !== '' && FONT.test(String(value)) ? null : t('theme.problem.font')
 }

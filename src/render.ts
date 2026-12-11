@@ -4,7 +4,8 @@ import { ffmpeg } from './ffmpeg.ts'
 import { type Overlay, captionOverlay, coverOverlay, drawOverlays, sectionOverlay } from './overlays.ts'
 import { type Project, type SceneItem, type Take, isScene, takeDir } from './project.ts'
 import { type ProgressReporter, parseFfmpegProgressLine } from './progress.ts'
-import { DEFAULT_THEME, type FrameSize, type Theme, stageRect } from './theme.ts'
+import { DEFAULT_THEME, type FrameGeometry, type FrameSize, type Theme, frameBackdropHtml, frameGeometry, frameMaskHtml, stageRect } from './theme.ts'
+import { planTimeline } from './timeline.ts'
 
 /** 장면 위에 얹는 그림 한 장의 구간(장면 시작부터의 초) */
 interface Layer {
@@ -73,6 +74,16 @@ export function sceneBaseFilter(size: FrameSize, theme: Theme, fps: number): str
   return `fps=${fps},scale=${stage.width}:${stage.height}:flags=lanczos,pad=${size.width}:${size.height}:${stage.x}:${stage.y}:color=${padColor},setsar=1`
 }
 
+export function framedSceneFilters(video: number, backdrop: number, mask: number, frame: FrameGeometry, fps: number, output: string): string[] {
+  const { x, y, width, height } = frame.video
+  return [
+    `[${video}:v]fps=${fps},scale=${width}:${height}:flags=lanczos,setsar=1,format=rgba[${output}_video]`,
+    `[${mask}:v]crop=${width}:${height}:${x}:${y},format=gray[${output}_mask]`,
+    `[${output}_video][${output}_mask]alphamerge[${output}_masked]`,
+    `[${backdrop}:v][${output}_masked]overlay=${x}:${y}:shortest=1:format=yuv444,setsar=1[${output}]`,
+  ]
+}
+
 export interface RenderOptions {
   gif?: boolean
   gifWidth?: number
@@ -114,12 +125,19 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
   })
 
   const overlays = segments.flatMap((segment) => (segment.kind === 'cover' ? [segment.overlay] : segment.layers.map((layer) => layer.overlay)))
+  const frame = frameGeometry(project.size, project.theme)
+  const backdrop: Overlay | null = frame ? { html: frameBackdropHtml(project.theme), opaque: true } : null
+  const mask: Overlay | null = frame ? { html: frameMaskHtml, opaque: true } : null
+  if (backdrop && mask && segments.some((segment) => segment.kind === 'scene')) {
+    overlays.push(backdrop, mask)
+  }
   const pngs = await drawOverlays(project, overlays, (current, total) => {
     options?.onProgress?.({ stage: 'overlay', current, total })
   })
   const pngOf = new Map(overlays.map((overlay, i) => [overlay, pngs[i]]))
 
   const fps = project.fps
+  const timing = planTimeline(segments, transition, fps)
   const inputs: string[] = []
   const graph: string[] = []
   let inputCount = 0
@@ -128,39 +146,45 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
     return inputCount++
   }
 
+  const time = (seconds: number) => seconds.toFixed(timing.frameAligned ? 6 : 3)
+  const exactFrames = (duration: number) => timing.frameAligned
+    ? `,tpad=stop_mode=clone:stop=1,trim=end_frame=${Math.round(duration * fps)},setpts=PTS-STARTPTS`
+    : ''
+
   segments.forEach((segment, i) => {
+    const { duration } = timing.segments[i]
     if (segment.kind === 'cover') {
-      graph.push(`[${still(segment.overlay, segment.duration)}:v]fps=${fps},format=yuv420p,setsar=1[s${i}]`)
+      graph.push(`[${still(segment.overlay, duration)}:v]fps=${fps},format=yuv420p,setsar=1${exactFrames(duration)}[s${i}]`)
       return
     }
     inputs.push('-i', segment.file)
-    graph.push(`[${inputCount++}:v]${sceneBaseFilter(project.size, project.theme, fps)}[c${i}_0]`)
+    const video = inputCount++
+    if (frame && backdrop && mask) {
+      graph.push(...framedSceneFilters(video, still(backdrop, duration), still(mask, duration), frame, fps, `c${i}_0`))
+    } else {
+      graph.push(`[${video}:v]${sceneBaseFilter(project.size, project.theme, fps)}[c${i}_0]`)
+    }
     segment.layers.forEach((layer, k) => {
       const fades =
         (layer.fadeIn ? `,fade=t=in:st=${layer.from.toFixed(3)}:d=${layer.fadeIn.toFixed(3)}:alpha=1` : '') +
         (layer.fadeOut ? `,fade=t=out:st=${(layer.to - layer.fadeOut).toFixed(3)}:d=${layer.fadeOut.toFixed(3)}:alpha=1` : '')
-      graph.push(`[${still(layer.overlay, segment.duration)}:v]format=rgba${fades}[o${i}_${k}]`)
+      graph.push(`[${still(layer.overlay, duration)}:v]format=rgba${fades}[o${i}_${k}]`)
       graph.push(`[c${i}_${k}][o${i}_${k}]overlay=0:0:enable='between(t,${layer.from.toFixed(3)},${layer.to.toFixed(3)})'[c${i}_${k + 1}]`)
     })
-    graph.push(`[c${i}_${segment.layers.length}]format=yuv420p[s${i}]`)
+    graph.push(`[c${i}_${segment.layers.length}]format=yuv420p${exactFrames(duration)}[s${i}]`)
   })
 
-  // 표지가 낀 경계는 겹쳐 넘기고, 장면끼리는 바로 잇는다. 겹친 만큼 전체 길이가 줄어든다
-  const starts: number[] = [0]
-  let total = segments[0].duration
   let joined = 's0'
-  for (let i = 1; i < segments.length; i++) {
-    const beside = segments[i - 1].kind === 'cover' || segments[i].kind === 'cover'
-    const overlap = beside ? Math.min(transition.cover, segments[i - 1].duration / 2, segments[i].duration / 2) : 0
-    graph.push(
-      overlap > 0
-        ? `[${joined}][s${i}]xfade=transition=fade:duration=${overlap.toFixed(3)}:offset=${(total - overlap).toFixed(3)},fps=${fps}[j${i}]`
-        : `[${joined}][s${i}]concat=n=2:v=1:a=0,fps=${fps}[j${i}]`,
-    )
-    starts.push(total - overlap)
-    total += segments[i].duration - overlap
+  for (let i = 1; i < timing.segments.length; i++) {
+    const segment = timing.segments[i]
+    const join = segment.transition
+      ? `xfade=transition=${segment.transition}:duration=${time(segment.overlap)}:offset=${time(segment.start)}`
+      : 'concat=n=2:v=1:a=0'
+    const outputDuration = segment.start + segment.duration
+    graph.push(`[${joined}][s${i}]${join},fps=${fps}${exactFrames(outputDuration)}[j${i}]`)
     joined = `j${i}`
   }
+  const total = timing.duration
 
   const outDir = path.join(project.dir, 'out')
   mkdirSync(outDir, { recursive: true })
@@ -189,9 +213,19 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
       : undefined,
   )
 
-  const cues = segments.flatMap((segment, i) =>
-    segment.kind === 'scene' ? segment.layers.filter((layer) => layer.text).map((layer) => ({ from: starts[i] + layer.from, to: starts[i] + layer.to, text: layer.text as string })) : [],
-  )
+  const cues = segments.flatMap((segment, i) => {
+    if (segment.kind !== 'scene') {
+      return []
+    }
+    const { start, duration } = timing.segments[i]
+    return segment.layers.flatMap((layer) => {
+      const end = Math.min(layer.to, duration)
+      return layer.text && layer.from < end ? [{ from: start + layer.from, to: start + end, text: layer.text }] : []
+    })
+  })
+  if (timing.frameAligned) {
+    cues.sort((a, b) => a.from - b.from)
+  }
   writeFileSync(path.join(outDir, project.name + '.srt'), cues.map((cue, i) => `${i + 1}\n${srtTime(cue.from)} --> ${srtTime(cue.to)}\n${cue.text}\n`).join('\n'))
 
   let gif: string | undefined

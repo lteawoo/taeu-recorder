@@ -1,4 +1,4 @@
-import { CAPTION_POSITIONS, type CaptionPosition, captionHtml, coverHtml, overlayCss, sectionHtml, stageRect, systemColor } from '@engine/theme'
+import { CAPTION_POSITIONS, type CaptionPosition, captionHtml, coverHtml, frameBackdropHtml, frameGeometry, overlayCss, sectionHtml, stageRect, systemColor } from '@engine/theme'
 import { Palette } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { bridge } from '@/bridge'
@@ -20,7 +20,11 @@ interface Props {
   onMode: (mode: PreviewMode) => void
 }
 
-const SKELETON = '<!doctype html><meta charset="utf-8"><style></style><body></body>'
+const SKELETON = `<!doctype html><meta charset="utf-8"><style></style><body>
+  <div data-backdrop></div>
+  <div data-stage><video muted preload="auto" style="display:block;width:100%;height:100%;object-fit:fill"></video></div>
+  <div data-overlays></div>
+</body>`
 
 /** 고른 항목이 그 종류면 그것을, 아니면 타임라인의 첫 항목을 보기로 쓴다 */
 function sample<K extends 'scene' | 'cover'>(view: ProjectView, selection: number | null, kind: K) {
@@ -79,7 +83,9 @@ export function DesignPreview({ projectDir, view, files, systems, selection, mod
   const css = overlayCss(view.theme, safeSize)
   const html = overlayHtml(view, systems, selection, mode)
   const stage = stageRect(safeSize, view.theme)
-  const framed = mode === 'scene' && view.theme.caption.layout === 'bar'
+  const framed = mode === 'scene' && frameGeometry(safeSize, view.theme) !== null
+  const background = mode === 'scene' && view.theme.caption.layout === 'bar' ? view.theme.caption.barBackground : '#d4d4d4'
+  const frameHtml = framed ? frameBackdropHtml(view.theme) : ''
 
   const scene = sample(view, selection, 'scene')
   const take = scene ? files.takes[scene.scene] : undefined
@@ -97,10 +103,30 @@ export function DesignPreview({ projectDir, view, files, systems, selection, mod
       doc.close()
     }
     const style = doc.querySelector('style')
-    if (style) {
-      style.textContent = css
-      doc.body.innerHTML = html
+    const backdropLayer = doc.querySelector<HTMLElement>('[data-backdrop]')
+    const stageLayer = doc.querySelector<HTMLElement>('[data-stage]')
+    const overlayLayer = doc.querySelector<HTMLElement>('[data-overlays]')
+    const video = doc.querySelector('video')
+    if (!style || !backdropLayer || !stageLayer || !overlayLayer || !video) {
+      return
     }
+    style.textContent = css
+    doc.body.style.backgroundColor = background
+    backdropLayer.innerHTML = frameHtml
+    stageLayer.hidden = mode === 'cover'
+    stageLayer.className = framed ? 'frame-video' : ''
+    stageLayer.style.cssText = framed
+      ? 'background:#d4d4d4'
+      : `position:fixed;left:${stage.x}px;top:${stage.y}px;width:${stage.width}px;height:${stage.height}px;background:#d4d4d4`
+    if (video.getAttribute('src') !== backdrop) {
+      if (backdrop) {
+        video.setAttribute('src', backdrop)
+      } else {
+        video.removeAttribute('src')
+        video.load()
+      }
+    }
+    overlayLayer.innerHTML = html
   })
 
   return (
@@ -123,17 +149,8 @@ export function DesignPreview({ projectDir, view, files, systems, selection, mod
           <div
             data-testid="design-stage"
             className="relative shrink-0 overflow-hidden rounded-lg bg-neutral-300 shadow-lg"
-            style={{ width: width * scale, height: height * scale, backgroundColor: framed ? view.theme.caption.barBackground : undefined }}
+            style={{ width: width * scale, height: height * scale }}
           >
-            {mode === 'scene' && (
-              <div
-                className="absolute overflow-hidden bg-neutral-300"
-                style={{ left: stage.x * scale, top: stage.y * scale, width: stage.width * scale, height: stage.height * scale }}
-              >
-                {backdrop && <video key={backdrop} src={backdrop} muted preload="auto" className="size-full object-fill" />}
-              </div>
-            )}
-            {/* 바깥 화면이 dark라서 안쪽 문서와 색 구성이 다르면 브라우저가 iframe 바탕을 불투명하게 칠한다 */}
             <iframe
               ref={frame}
               title={t('design.previewTitle')}

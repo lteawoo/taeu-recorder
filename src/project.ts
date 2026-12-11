@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
-import { CAPTION_POSITIONS, type Theme, resolveTheme } from './theme.ts'
+import { CAPTION_POSITIONS, CHROME_TITLE_MAX, FRAME_STYLES, SCENE_TRANSITIONS, type Theme, resolveTheme } from './theme.ts'
 
 const caption = z.strictObject({
   /** 시작 시점. 장면이 남긴 mark 이름, 'start', 또는 장면 시작부터의 초 */
@@ -65,7 +65,16 @@ const theme = z
     cover: z
       .strictObject({ background: color, glowA: color, glowB: color, align: z.enum(['center', 'left']), titleSize: fontSize, subSize: fontSize, subColor: color })
       .partial(),
-    transition: z.strictObject({ cover: seconds, caption: seconds, section: seconds }).partial(),
+    transition: z.strictObject({ cover: seconds, caption: seconds, section: seconds, scene: seconds, sceneStyle: z.enum(SCENE_TRANSITIONS) }).partial(),
+    frame: z.strictObject({
+      style: z.enum(FRAME_STYLES),
+      padding: px,
+      radius: px,
+      background: color,
+      glowA: color,
+      glowB: color,
+      chromeTitle: z.string().max(CHROME_TITLE_MAX),
+    }).partial(),
     effects: z
       .strictObject({
         pointerSize: z.number().min(16).max(64),

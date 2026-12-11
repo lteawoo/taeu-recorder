@@ -7,6 +7,13 @@ export type CaptionAlign = 'center' | 'left' | 'right'
 export const CAPTION_POSITIONS = ['bottom', 'bottom-left', 'bottom-right', 'top', 'top-left', 'top-right'] as const
 export type CaptionPosition = (typeof CAPTION_POSITIONS)[number]
 
+export const FRAME_STYLES = ['none', 'window', 'browser'] as const
+export const SCENE_TRANSITIONS = ['fade', 'dissolve', 'fadeblack', 'slideleft', 'smoothleft', 'wipeleft'] as const
+export const CHROME_TITLE_MAX = 160
+
+export type FrameStyle = (typeof FRAME_STYLES)[number]
+export type SceneTransition = (typeof SCENE_TRANSITIONS)[number]
+
 export interface FrameSize {
   width: number
   height: number
@@ -69,6 +76,17 @@ export interface Theme {
     cover: number
     caption: number
     section: number
+    scene: number
+    sceneStyle: SceneTransition
+  }
+  frame: {
+    style: FrameStyle
+    padding: number
+    radius: number
+    background: string
+    glowA: string
+    glowB: string
+    chromeTitle: string
   }
   /** 촬영 때 화면에 그리는 포인터·클릭 물결·강조 테두리 모양. 다음 촬영(record)부터 반영된다 */
   effects: {
@@ -100,7 +118,8 @@ export const DEFAULT_THEME: Theme = {
   },
   section: { corner: 'top-left', marginX: 32, marginY: 28, size: 24, opacity: 0.94, radius: 16 },
   cover: { background: '#0a0e16', glowA: '#38bdf8', glowB: '#34d399', align: 'center', titleSize: 76, subSize: 32, subColor: '#a3aec2' },
-  transition: { cover: 0.45, caption: 0.3, section: 0.25 },
+  transition: { cover: 0.45, caption: 0.3, section: 0.25, scene: 0, sceneStyle: 'fade' },
+  frame: { style: 'none', padding: 64, radius: 20, background: '#0a0e16', glowA: '#38bdf8', glowB: '#a78bfa', chromeTitle: '' },
   effects: {
     pointerSize: 34,
     pointerFill: '#111111',
@@ -143,6 +162,7 @@ export function resolveTheme(input: unknown): Theme {
     section: pick(DEFAULT_THEME.section, raw.section),
     cover,
     transition: pick(DEFAULT_THEME.transition, raw.transition),
+    frame: pick(DEFAULT_THEME.frame, raw.frame),
     effects: pick(DEFAULT_THEME.effects, raw.effects),
   }
 }
@@ -150,7 +170,7 @@ export function resolveTheme(input: unknown): Theme {
 const even = (n: number) => Math.max(0, Math.floor(n / 2) * 2)
 
 /** 전체 캔버스 안에서 촬영 영상이 놓일 위치와 크기. bar 모드에서는 비율을 유지해 프레임 안에 배치한다 */
-export function stageRect(size: FrameSize, theme: Theme): StageRect {
+function unframedStageRect(size: FrameSize, theme: Theme): StageRect {
   if (theme.caption.layout !== 'bar') {
     return { x: 0, y: 0, width: size.width, height: size.height }
   }
@@ -166,6 +186,51 @@ export function stageRect(size: FrameSize, theme: Theme): StageRect {
   return { x, y, width, height }
 }
 
+export interface FrameGeometry {
+  window: StageRect
+  video: StageRect
+  radius: number
+  chromeHeight: number
+  captionBar: StageRect | null
+}
+
+export function frameGeometry(size: FrameSize, theme: Theme): FrameGeometry | null {
+  if (theme.frame.style !== 'window' && theme.frame.style !== 'browser') {
+    return null
+  }
+  const { width, height } = size
+  const legacyStage = unframedStageRect(size, theme)
+  const barAtTop = theme.caption.position === 'top'
+  const barHeight = theme.caption.layout === 'bar'
+    ? (barAtTop ? legacyStage.y : height - legacyStage.y - legacyStage.height)
+    : 0
+  const availableHeight = height - barHeight
+  const availableY = barAtTop ? barHeight : 0
+  const requestedPadding = Number.isFinite(theme.frame.padding) ? theme.frame.padding : DEFAULT_THEME.frame.padding
+  const padding = Math.min(Math.max(0, requestedPadding), Math.max(0, (Math.min(width, availableHeight) - 4) / 4))
+  const requestChrome = theme.frame.style === 'browser' ? Math.min(48, height * 0.055) : 0
+  const chromeHeight = even(Math.min(requestChrome, Math.max(0, (availableHeight - padding * 2) / 3)))
+  const fittedWidth = Math.min(width - padding * 2, (availableHeight - padding * 2 - chromeHeight) * width / height)
+  const videoWidth = Math.max(2, even(fittedWidth))
+  const videoHeight = Math.max(2, even(videoWidth * height / width))
+  const windowHeight = videoHeight + chromeHeight
+  const x = even((width - videoWidth) / 2)
+  const y = even(availableY + (availableHeight - windowHeight) / 2)
+  const requestedRadius = Number.isFinite(theme.frame.radius) ? theme.frame.radius : DEFAULT_THEME.frame.radius
+  const radius = Math.max(0, Math.min(requestedRadius, videoWidth / 2, videoHeight / 2, chromeHeight || Infinity))
+  return {
+    window: { x, y, width: videoWidth, height: windowHeight },
+    video: { x, y: y + chromeHeight, width: videoWidth, height: videoHeight },
+    radius,
+    chromeHeight,
+    captionBar: barHeight ? { x: 0, y: barAtTop ? 0 : height - barHeight, width, height: barHeight } : null,
+  }
+}
+
+export function stageRect(size: FrameSize, theme: Theme): StageRect {
+  return frameGeometry(size, theme)?.video ?? unframedStageRect(size, theme)
+}
+
 const fade = (color: string, opacity: number) => `color-mix(in srgb,${color} ${Math.round(opacity * 100)}%,transparent)`
 
 export function parseCaptionPosition(position: CaptionPosition): [CaptionVertical, CaptionAlign] {
@@ -177,16 +242,17 @@ export function parseCaptionPosition(position: CaptionPosition): [CaptionVertica
 export function overlayCss(theme: Theme, size: FrameSize = { width: 1920, height: 1080 }): string {
   const { caption, section, cover } = theme
   const [sectionY, sectionX] = section.corner.split('-')
-  const stage = stageRect(size, theme)
+  const frame = frameGeometry(size, theme)
+  const stage = frame?.video ?? unframedStageRect(size, theme)
   const isBar = caption.layout === 'bar'
-  const insetX = isBar ? Math.max(stage.x, 32) : caption.margin
+  const insetX = isBar ? Math.max(stage.x, 32) : stage.x + caption.margin
 
   const stageBottomSpace = size.height - (stage.y + stage.height)
   const bottomCss = isBar && caption.position !== 'top'
-    ? `top:auto;bottom:${stageBottomSpace / 2}px;--ty:50%`
+    ? `top:auto;bottom:${(frame?.captionBar?.height ?? stageBottomSpace) / 2}px;--ty:50%`
     : `top:auto;bottom:${stageBottomSpace + caption.margin}px;--ty:0`
   const topCss = isBar && caption.position === 'top'
-    ? `bottom:auto;top:${stage.y / 2}px;--ty:-50%`
+    ? `bottom:auto;top:${(frame?.captionBar?.height ?? stage.y) / 2}px;--ty:-50%`
     : `bottom:auto;top:${stage.y + caption.margin}px;--ty:0`
 
   const centerCss = 'left:50%;right:auto;--tx:-50%;text-align:center'
@@ -227,10 +293,48 @@ export function overlayCss(theme: Theme, size: FrameSize = { width: 1920, height
       radial-gradient(1100px 600px at 100% 100%,${fade(cover.glowB, 0.14)},transparent 60%),${cover.background}}
   .cover b{font-size:${cover.titleSize}px;font-weight:700;letter-spacing:-.02em}
   .cover span{font-size:${cover.subSize}px;color:${cover.subColor}}
-`
+` + (frame ? frameCss(theme, frame) : '')
 }
 
 const escape = (text: string) => text.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch] as string)
+
+const boxCss = ({ x, y, width, height }: StageRect) => `left:${x}px;top:${y}px;width:${width}px;height:${height}px`
+
+function frameCss(theme: Theme, frame: FrameGeometry): string {
+  const { background, glowA, glowB } = theme.frame
+  const header = frame.chromeHeight
+  const radius = frame.radius
+  const videoRadius = header ? `0 0 ${radius}px ${radius}px` : `${radius}px`
+  return `
+  .frame-backdrop{position:fixed;inset:0;background:
+    radial-gradient(ellipse at 12% 10%,${fade(glowA, 0.36)},transparent 59%),
+    radial-gradient(ellipse at 88% 92%,${fade(glowB, 0.28)},transparent 62%),${background}}
+  .frame-window{position:fixed;${boxCss(frame.window)};overflow:hidden;border-radius:${radius}px;
+    background:#151b27;box-shadow:0 ${Math.round(frame.video.height * 0.022)}px ${Math.round(frame.video.height * 0.078)}px rgba(0,0,0,.55)}
+  .frame-chrome{position:absolute;inset:0 0 auto;display:flex;align-items:center;justify-content:center;
+    height:${header}px;background:#202938;border-bottom:1px solid rgba(255,255,255,.09);font-size:${header * 0.31}px;color:#cbd5e1}
+  .frame-dots{position:absolute;left:${header * 0.32}px;display:flex;gap:${header * 0.14}px}
+  .frame-dots i{width:${header * 0.22}px;height:${header * 0.22}px;border-radius:50%;background:#ff5f57}
+  .frame-dots i:nth-child(2){background:#febc2e}.frame-dots i:nth-child(3){background:#28c840}
+  .frame-title{max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    padding:.28em .9em;border-radius:999px;background:#151b27}
+  .frame-video{position:fixed;${boxCss(frame.video)};overflow:hidden;border-radius:${videoRadius}}
+  .frame-mask{position:fixed;inset:0;background:black}
+  .frame-mask .frame-video{background:white}
+  ${frame.captionBar ? `.frame-caption-bar{position:fixed;${boxCss(frame.captionBar)};background:${theme.caption.barBackground}}` : ''}
+`
+}
+
+export function frameBackdropHtml(theme: Theme): string {
+  const title = theme.frame.chromeTitle.trim()
+  const chrome = theme.frame.style === 'browser'
+    ? `<div class="frame-chrome"><span class="frame-dots"><i></i><i></i><i></i></span>${title ? `<span class="frame-title">${escape(title)}</span>` : ''}</div>`
+    : ''
+  const bar = theme.caption.layout === 'bar' ? '<div class="frame-caption-bar"></div>' : ''
+  return `<div class="frame-backdrop"></div><div class="frame-window">${chrome}</div>${bar}`
+}
+
+export const frameMaskHtml = '<div class="frame-mask"><div class="frame-video"></div></div>'
 
 export function captionHtml(text: string, position?: CaptionPosition): string {
   if (!position) {

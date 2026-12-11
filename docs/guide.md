@@ -148,6 +148,25 @@ theme:
 
 `effects` controls the pointer, click ripple, and spotlight ring burned into the page during `record`, so changing it requires re-recording scenes.
 
+Set `transition.scene` to the overlap in seconds, up to 3. It defaults to 0. Choose `fade`, `dissolve`, `fadeblack`, `slideleft`, `smoothleft`, or `wipeleft` for `sceneStyle`.
+
+Set `frame.style` to `window` or `browser` to place existing takes inside a rounded window. In browser mode, `chromeTitle` can show a title or URL. Check the framing and caption placement in Studio’s Design tab, then run `tvr render <project>`.
+
+```yaml
+theme:
+  transition:
+    scene: 0.5
+    sceneStyle: dissolve
+  frame:
+    style: browser
+    padding: 64
+    radius: 20
+    background: '#0a0e16'
+    glowA: '#38bdf8'
+    glowB: '#a78bfa'
+    chromeTitle: demo.example
+```
+
 ## Good to know
 
 - Zoom works by transforming `body`, so it is misaligned on sites where the window itself scrolls. Move scrolling into an inner container with `capture.css` in `project.yml`. Sites that center a narrow `body` can also be off; check with `probe --zoom`.

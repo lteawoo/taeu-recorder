@@ -62,7 +62,7 @@ function FieldInput({ field, value, onChange }: { field: ThemeField; value: stri
       />
     )
   }
-  return <Input aria-label={t(field.label)} className="font-mono md:text-xs" spellCheck={false} aria-invalid={invalid} value={String(value)} onChange={(event) => onChange(event.target.value)} />
+  return <Input aria-label={t(field.label)} className="font-mono md:text-xs" spellCheck={false} aria-invalid={invalid} maxLength={field.kind === 'text' ? field.maxLength : undefined} value={String(value)} onChange={(event) => onChange(event.target.value)} />
 }
 
 function Group({ group, view, edit, onPreview, onAsk, children }: Pick<Props, 'view' | 'edit' | 'onPreview' | 'onAsk'> & { group: ThemeGroup; children?: ReactNode }) {
@@ -105,7 +105,7 @@ function Group({ group, view, edit, onPreview, onAsk, children }: Pick<Props, 'v
         {group.fields
           .filter((field) => !field.when || field.when(view.theme))
           .map((field) => (
-            <Field key={field.path} label={t(field.label)} className={field.kind === 'text' ? 'col-span-2' : undefined}>
+            <Field key={field.path} label={t(field.label)} className={field.kind === 'text' || field.kind === 'font' ? 'col-span-2' : undefined}>
               <FieldInput field={field} value={themeValue(view.theme, field.path)} onChange={(value) => edit((doc) => setThemeValue(doc, field.path, value))} />
             </Field>
           ))}

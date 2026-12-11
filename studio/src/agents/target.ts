@@ -67,6 +67,9 @@ const describeField = (field: ThemeField) => {
   if (field.kind === 'select') {
     return `one of: ${field.options.map((option) => `${option.value} (${en(option.label)})`).join(', ')}`
   }
+  if (field.kind === 'text') {
+    return `text up to ${field.maxLength} characters`
+  }
   return field.kind === 'color' ? 'a #rrggbb color' : 'a font-family list'
 }
 

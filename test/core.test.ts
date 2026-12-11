@@ -12,9 +12,10 @@ import { parseAction } from '../src/probe.ts'
 import { isScene, loadProject, type SceneItem, type Take } from '../src/project.ts'
 import { formatProgressLine, parseFfmpegProgressLine } from '../src/progress.ts'
 import type { Recorder } from '../src/recorder.ts'
-import { captionLayers, gifFilter, sceneBaseFilter, srtTime } from '../src/render.ts'
+import { captionLayers, framedSceneFilters, gifFilter, sceneBaseFilter, srtTime } from '../src/render.ts'
 import { createStage } from '../src/stage.ts'
-import { captionHtml, overlayCss, resolveTheme, stageRect } from '../src/theme.ts'
+import { captionHtml, frameBackdropHtml, frameGeometry, overlayCss, resolveTheme, stageRect } from '../src/theme.ts'
+import { planTimeline } from '../src/timeline.ts'
 
 describe('loadProject', () => {
   it('loads examples/hello with defaults', () => {
@@ -382,6 +383,82 @@ describe('caption style, position, and dedicated bar layout', () => {
         'name: fx\ntheme:\n  effects:\n    pointerSize: 10\ntimeline:\n  - scene: main\n',
       )
       assert.throws(() => loadProject(dir), /project\.yml/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('scene transitions and framing', () => {
+  it('keeps legacy cuts and cover fades when scene transitions are disabled', () => {
+    const result = planTimeline([
+      { kind: 'scene', duration: 1.25 },
+      { kind: 'scene', duration: 2 },
+      { kind: 'cover', duration: 1 },
+    ], resolveTheme({}).transition, 30)
+    assert.deepEqual(result.segments, [
+      { start: 0, duration: 1.25, overlap: 0, transition: null },
+      { start: 1.25, duration: 2, overlap: 0, transition: null },
+      { start: 2.8, duration: 1, overlap: 0.45, transition: 'fade' },
+    ])
+    assert.equal(result.frameAligned, false)
+    assert.equal(result.duration, 3.8)
+  })
+
+  it('uses one frame-aligned timeline and clamps overlaps at short segments', () => {
+    const theme = resolveTheme({ transition: { cover: 0.5, scene: 1, sceneStyle: 'wipeleft' } })
+    const result = planTimeline([
+      { kind: 'cover', duration: 1 },
+      { kind: 'scene', duration: 2 },
+      { kind: 'scene', duration: 0.25 },
+      { kind: 'scene', duration: 1.5 },
+      { kind: 'scene', duration: 1 / 24 },
+    ], theme.transition, 24)
+    assert.deepEqual(result.segments.map(({ start, overlap, transition }) => ({ start, overlap, transition })), [
+      { start: 0, overlap: 0, transition: null },
+      { start: 0.5, overlap: 0.5, transition: 'fade' },
+      { start: 2.375, overlap: 0.125, transition: 'wipeleft' },
+      { start: 2.5, overlap: 0.125, transition: 'wipeleft' },
+      { start: 4, overlap: 0, transition: null },
+    ])
+    assert.equal(result.duration, 97 / 24)
+  })
+
+  it('shares the even video rectangle between its rounded mask, compositing, and preview', () => {
+    const size = { width: 640, height: 360 }
+    const theme = resolveTheme({
+      caption: { layout: 'bar', position: 'top' },
+      frame: { style: 'browser', padding: 24, radius: 16, chromeTitle: '<Example> & docs' },
+    })
+    const layout = frameGeometry(size, theme)
+    assert.ok(layout)
+    assert.equal(layout.captionBar?.y, 0)
+    assert.ok(layout.window.y >= (layout.captionBar?.height ?? 0) + 22)
+    assert.ok(layout.chromeHeight > 0)
+    assert.equal(layout.video.y, layout.window.y + layout.chromeHeight)
+    assert.equal(layout.video.width / 2 % 1, 0)
+    assert.equal(layout.video.height / 2 % 1, 0)
+    assert.ok(Math.abs(layout.video.width / layout.video.height - size.width / size.height) < 0.02)
+    assert.deepEqual(stageRect(size, theme), layout.video)
+    assert.match(frameBackdropHtml(theme), /&lt;Example&gt; &amp; docs/)
+    assert.match(overlayCss(theme, size), new RegExp(`\.frame-video\{position:fixed;left:${layout.video.x}px;top:${layout.video.y}px`))
+    const graph = framedSceneFilters(0, 1, 2, layout, 24, 'out').join(';')
+    assert.ok(graph.includes(`crop=${layout.video.width}:${layout.video.height}:${layout.video.x}:${layout.video.y},format=gray`))
+    assert.ok(graph.includes(`overlay=${layout.video.x}:${layout.video.y}:shortest=1`))
+  })
+
+  it('loads frame and transition settings and rejects unsupported presets', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'tvr-presentation-test-'))
+    try {
+      const save = (theme: unknown) => writeFileSync(path.join(dir, 'project.yml'), JSON.stringify({ name: 'presentation', timeline: [{ scene: 'intro' }], theme }))
+      save({ transition: { scene: 0.4, sceneStyle: 'slideleft' }, frame: { style: 'window', padding: 40, chromeTitle: '' } })
+      const project = loadProject(dir)
+      assert.equal(project.theme.transition.sceneStyle, 'slideleft')
+      assert.equal(project.theme.frame.style, 'window')
+      assert.equal(project.theme.frame.padding, 40)
+      save({ transition: { sceneStyle: 'unknown' }, frame: { style: 'custom' } })
+      assert.throws(() => loadProject(dir), /sceneStyle/)
+      assert.throws(() => loadProject(dir), /frame/)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
