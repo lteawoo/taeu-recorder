@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { MIN_CAPTION_SECONDS, captionIntervals } from './captionTiming.ts'
 import { ffmpeg } from './ffmpeg.ts'
@@ -182,6 +182,7 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
   const file = path.join(outDir, project.name + '.mp4')
   const report = options?.onProgress
   const output = mkdtempSync(path.join(outDir, '.render-'))
+  let keepRecoveryFiles = false
   try {
     const graphFile = path.join(output, 'graph.txt')
     const stagedVideo = path.join(output, 'video.mp4')
@@ -236,11 +237,46 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
     }
     const metadata = path.join(output, 'timeline.json')
     writeFileSync(metadata, JSON.stringify(timeline) + '\n')
-    renameSync(stagedVideo, file)
-    renameSync(subtitles, path.join(outDir, project.name + '.srt'))
-    renameSync(metadata, path.join(outDir, renderedTimelineName(project.name)))
+    const companions = [
+      { staged: subtitles, destination: path.join(outDir, project.name + '.srt') },
+      { staged: metadata, destination: path.join(outDir, renderedTimelineName(project.name)) },
+    ].map((entry, index) => {
+      const previous = existsSync(entry.destination) ? path.join(output, `previous-${index}`) : null
+      if (previous) {
+        copyFileSync(entry.destination, previous)
+      }
+      return { ...entry, previous }
+    })
+    const published: typeof companions = []
+    try {
+      for (const entry of companions) {
+        renameSync(entry.staged, entry.destination)
+        published.push(entry)
+      }
+      renameSync(stagedVideo, file)
+    } catch (error) {
+      const restoreErrors: unknown[] = []
+      for (const entry of published.reverse()) {
+        try {
+          if (entry.previous) {
+            renameSync(entry.previous, entry.destination)
+          } else {
+            rmSync(entry.destination, { force: true })
+          }
+        } catch (restoreError) {
+          restoreErrors.push(restoreError)
+        }
+      }
+      if (restoreErrors.length > 0) {
+        keepRecoveryFiles = true
+        throw new AggregateError([error, ...restoreErrors], `Could not restore render output. Recovery files: ${output}`)
+      }
+      throw error
+    }
   } finally {
-    rmSync(output, { recursive: true, force: true })
+    if (!keepRecoveryFiles) {
+      rmSync(output, { recursive: true, force: true })
+    }
   }
 
   let gif: string | undefined
