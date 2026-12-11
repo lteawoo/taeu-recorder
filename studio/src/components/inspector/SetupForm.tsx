@@ -1,11 +1,15 @@
-import { Check, KeyRound, Save, Sparkles } from 'lucide-react'
+import { AlertTriangle, Check, KeyRound, LoaderCircle, Save, Sparkles } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
+import { providers } from '@/agents/providers'
+import type { ProviderReadiness, ProviderStatus } from '@/agents/readiness'
 import { bridge } from '@/bridge'
+import { ProviderMark } from '@/components/ProviderMark'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { t } from '@/i18n'
+import { type MessageKey, t } from '@/i18n'
 import { joinPath } from '@/lib/paths'
 import { isWebUrl } from '@/project/scaffold'
 import type { SiteSetupState } from '@/project/useSiteSetup'
@@ -14,14 +18,27 @@ interface Props {
   projectDir: string
   site: string
   setup: SiteSetupState
+  providerId: string
+  providerReadiness: Record<string, ProviderReadiness>
   /** 촬영·합성·AI가 도는 동안은 새로 시작하지 못한다 */
   busy: boolean
   /** 캡처 파일을 다시 읽게 하는 값 */
   version: number
   onSite: (site: string) => void
+  onProvider: (providerId: string) => void
+  onOpenEnvironment: () => void
   onLogin: () => void
   onExplore: () => void
 }
+
+const STATUS_LABEL: Record<ProviderStatus, MessageKey> = {
+  checking: 'agent.readiness.checking',
+  ready: 'agent.readiness.ready',
+  'signed-out': 'agent.readiness.signedOut',
+  missing: 'agent.readiness.missing',
+}
+
+const enabledProviders = providers.filter((provider) => provider.enabled)
 
 function Step({ index, title, state, children }: { index: number; title: string; state?: ReactNode; children: ReactNode }) {
   return (
@@ -69,8 +86,11 @@ function Notes({ setup }: { setup: SiteSetupState }) {
   )
 }
 
-export function SetupForm({ projectDir, site, setup, busy, version, onSite, onLogin, onExplore }: Props) {
+export function SetupForm({ projectDir, site, setup, providerId, providerReadiness, busy, version, onSite, onProvider, onOpenEnvironment, onLogin, onExplore }: Props) {
   const siteOk = isWebUrl(site.trim()) || site.startsWith('file://')
+  const currentProvider = enabledProviders.find((provider) => provider.id === providerId) ?? enabledProviders[0]
+  const currentStatus: ProviderStatus = providerReadiness[currentProvider.id]?.status ?? 'checking'
+  const canExplore = !busy && siteOk && currentStatus === 'ready'
 
   return (
     <div className="grid gap-3">
@@ -101,10 +121,50 @@ export function SetupForm({ projectDir, site, setup, busy, version, onSite, onLo
         }
       >
         <Hint>{t('setup.exploreHint')}</Hint>
-        <Button size="sm" className="justify-self-start" disabled={busy || !siteOk} onClick={onExplore}>
-          <Sparkles />
-          {t('setup.exploreButton')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={currentProvider.id} disabled={busy} onValueChange={onProvider}>
+            <SelectTrigger size="sm" data-testid="setup-provider-select" aria-label={t('setup.exploreProvider')} className="min-w-44">
+              <ProviderMark providerId={currentProvider.id} className="size-3.5 shrink-0" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {enabledProviders.map((provider) => {
+                const status: ProviderStatus = providerReadiness[provider.id]?.status ?? 'checking'
+                return (
+                  <SelectItem key={provider.id} value={provider.id}>
+                    {provider.label}{' '}
+                    <span
+                      className={
+                        status === 'ready'
+                          ? 'text-xs text-emerald-300'
+                          : status === 'signed-out'
+                            ? 'text-xs text-amber-300'
+                            : 'text-xs text-muted-foreground'
+                      }
+                    >
+                      · {t(STATUS_LABEL[status])}
+                    </span>
+                  </SelectItem>
+                )
+              })}
+            </SelectContent>
+          </Select>
+          <Button size="sm" data-testid="setup-explore-button" disabled={!canExplore} onClick={onExplore}>
+            {currentStatus === 'checking' ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
+            {currentStatus === 'checking' ? t('setup.checkingAi') : t('setup.exploreButton')}
+          </Button>
+        </div>
+        {(currentStatus === 'signed-out' || currentStatus === 'missing') && (
+          <div data-testid="setup-provider-warning" className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-200">
+            <AlertTriangle className="size-3.5 shrink-0 text-amber-300" />
+            <span className="min-w-0 flex-1">
+              {t(currentStatus === 'signed-out' ? 'setup.providerSignedOut' : 'setup.providerMissing', { provider: currentProvider.label })}
+            </span>
+            <Button variant="ghost" size="xs" className="h-6 shrink-0 text-amber-100 hover:bg-amber-500/20" onClick={onOpenEnvironment}>
+              {t('setup.openEnvironment')}
+            </Button>
+          </div>
+        )}
       </Step>
 
       <Step index={4} title={t('setup.notes')}>

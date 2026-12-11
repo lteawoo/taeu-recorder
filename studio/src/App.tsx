@@ -24,7 +24,7 @@ import { useProject } from '@/project/useProject'
 import { useProjectFiles } from '@/project/useProjectFiles'
 import { useSiteSetup } from '@/project/useSiteSetup'
 import { type EngineJob, useEngine } from '@/run/useEngine'
-import { EnvironmentProvider } from '@/setup/useEnvironment'
+import { EnvironmentProvider, useAgentReadiness } from '@/setup/useEnvironment'
 
 const DIR_KEY = 'studio.projectDir'
 const LOG_OPEN_KEY = 'studio.logOpen'
@@ -71,9 +71,22 @@ function Loading() {
 }
 
 export default function App() {
-  // 언어가 바뀌면 여기서부터 다시 그려져 아래의 t()가 새 문구를 낸다
   useLanguage()
   const engineRoot = useEngineRoot()
+
+  if (engineRoot.failed && !isTauri) {
+    return <BridgeDown />
+  }
+
+  return (
+    <EnvironmentProvider engineRoot={engineRoot.root}>
+      <StudioApp engineRoot={engineRoot.root} />
+    </EnvironmentProvider>
+  )
+}
+
+function StudioApp({ engineRoot }: { engineRoot: string | null }) {
+  const providerReadiness = useAgentReadiness()
   const [dir, setDir] = useState<string | null>(() => localStorage.getItem(DIR_KEY))
   const [selection, setSelection] = useState<number | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -125,10 +138,10 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!dir && import.meta.env.DEV && engineRoot.root) {
-      setDir(joinPath(engineRoot.root, 'examples', 'hello'))
+    if (!dir && import.meta.env.DEV && engineRoot) {
+      setDir(joinPath(engineRoot, 'examples', 'hello'))
     }
-  }, [dir, engineRoot.root])
+  }, [dir, engineRoot])
 
   const prepare = useCallback(async () => !project.dirty || (await project.save()), [project.dirty, project.save])
 
@@ -149,8 +162,8 @@ export default function App() {
     refreshPreview()
   }, [project.reload])
 
-  const engine = useEngine({ engineRoot: engineRoot.root, projectDir: dir, prepare, onDone: onEngineDone })
-  const agent = useAgent({ engineRoot: engineRoot.root, projectDir: dir, prepare, onFinished: onAgentFinished })
+  const engine = useEngine({ engineRoot, projectDir: dir, prepare, onDone: onEngineDone })
+  const agent = useAgent({ engineRoot, projectDir: dir, providerReadiness, prepare, onFinished: onAgentFinished })
   const busy = engine.running || agent.running
 
   const keepEdits = () => project.dirty && !window.confirm(t('app.confirmDiscard'))
@@ -196,11 +209,11 @@ export default function App() {
   }
 
   const openExample = async () => {
-    if (!engineRoot.root || keepEdits()) {
+    if (!engineRoot || keepEdits()) {
       return
     }
     try {
-      show(await prepareExample(engineRoot.root))
+      show(await prepareExample(engineRoot))
     } catch (error) {
       setNotice(t('app.exampleFailed', { error: error instanceof Error ? error.message : String(error) }))
     }
@@ -241,14 +254,9 @@ export default function App() {
 
   const insertAt = selected === null ? count : selected + 1
 
-  if (engineRoot.failed && !isTauri) {
-    return <BridgeDown />
-  }
-
   const selectedSceneName = selectedItem?.kind === 'scene' ? selectedItem.scene : null
 
   return (
-    <EnvironmentProvider engineRoot={engineRoot.root}>
       <div className="flex h-screen flex-col overflow-hidden">
       <TopBar
         projectDir={dir}
@@ -277,10 +285,10 @@ export default function App() {
         onStop={engine.stop}
       />
       <Notices project={project} extra={notice} onSelect={select} />
-      {settings !== null && engineRoot.root && (
+      {settings !== null && engineRoot && (
         <SettingsPage tab={settingsTab} onTab={setSettingsTab} onBack={() => setSettings(null)} onOpenLink={openLink} />
       )}
-      {settings === null && !dir && engineRoot.root && (
+      {settings === null && !dir && engineRoot && (
         <Welcome
           onExample={() => void openExample()}
           onNew={startNew}
@@ -368,18 +376,23 @@ export default function App() {
             agentBlocked={engine.running}
             projectDir={dir}
             setup={setup}
+            providerReadiness={providerReadiness}
             busy={busy}
             filesVersion={filesKey}
             onSavedScript={refreshFiles}
+            onOpenEnvironment={() => {
+              setSettingsTab('environment')
+              setSettings('environment')
+            }}
             onLogin={() => void engine.run({ kind: 'login' })}
             onExplore={explore}
           />
         </div>
       )}
-      {engineRoot.root && (
+      {engineRoot && (
         <NewProjectDialog
           open={creating}
-          engineRoot={engineRoot.root}
+          engineRoot={engineRoot}
           defaultParent={projectsDir}
           onOpenChange={setCreating}
           onCreated={(created) => {
@@ -407,6 +420,5 @@ export default function App() {
         }}
       />
       </div>
-    </EnvironmentProvider>
   )
 }

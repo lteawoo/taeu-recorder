@@ -1,5 +1,6 @@
 import { type ReactNode, createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { type AgentProvider, providers } from '@/agents/providers'
+import { CHECKING_READINESS, type ProviderReadiness } from '@/agents/readiness'
 import { bridge } from '@/bridge'
 import { getLanguage, t } from '@/i18n'
 import { joinPath } from '@/lib/paths'
@@ -15,6 +16,9 @@ export type ActionId = 'browser' | 'agent'
 
 const CHECKING: CheckState = { status: 'checking', detail: () => '' }
 const INITIAL: Record<CheckId, CheckState> = { browser: CHECKING, ffmpeg: CHECKING, agent: CHECKING, login: CHECKING }
+const INITIAL_PROVIDERS: Record<string, ProviderReadiness> = Object.fromEntries(
+  providers.filter((provider) => provider.enabled).map((provider) => [provider.id, CHECKING_READINESS]),
+)
 
 export const isWindows = navigator.userAgent.includes('Windows')
 
@@ -137,8 +141,25 @@ async function checkOneProvider(provider: AgentProvider, cwd: string, track: Set
   }
 }
 
-async function checkAgents(cwd: string, track: Set<string>): Promise<{ checks: Pick<Record<CheckId, CheckState>, 'agent' | 'login'>; signedOut: AgentProvider[] }> {
+async function checkAgents(
+  cwd: string,
+  track: Set<string>,
+): Promise<{
+  checks: Pick<Record<CheckId, CheckState>, 'agent' | 'login'>
+  signedOut: AgentProvider[]
+  providerReadiness: Record<string, ProviderReadiness>
+}> {
   const results = await Promise.all(providers.filter((provider) => provider.enabled).map((provider) => checkOneProvider(provider, cwd, track)))
+  const providerReadiness: Record<string, ProviderReadiness> = Object.fromEntries(
+    results.map((result) => [
+      result.provider.id,
+      {
+        status: !result.installed ? 'missing' : result.loggedIn ? 'ready' : 'signed-out',
+        version: result.version,
+        authDetail: result.authDetail,
+      },
+    ]),
+  )
   const installed = results.filter((result) => result.installed)
   if (installed.length === 0) {
     return {
@@ -147,6 +168,7 @@ async function checkAgents(cwd: string, track: Set<string>): Promise<{ checks: P
         login: { status: 'missing', detail: () => t('env.detail.loginNeedsAgent') },
       },
       signedOut: [],
+      providerReadiness,
     }
   }
   const agent: CheckState = {
@@ -165,11 +187,12 @@ async function checkAgents(cwd: string, track: Set<string>): Promise<{ checks: P
           })
           .join(' · '),
     }
-    return { checks: { agent, login }, signedOut: [] }
+    return { checks: { agent, login }, signedOut: [], providerReadiness }
   }
   return {
     checks: { agent, login: { status: 'missing', detail: () => t('env.detail.loginNeeded') } },
     signedOut: installed.map((result) => result.provider),
+    providerReadiness,
   }
 }
 
@@ -183,75 +206,107 @@ function actionCommand(action: ActionId, engineRoot: string, installTarget: Agen
 interface EnvironmentContextValue {
   state: EnvironmentState
   ensureLoaded: () => void
+  ensureAgentsLoaded: () => void
 }
 
 const EnvironmentContext = createContext<EnvironmentContextValue | null>(null)
 
 function useEnvironmentStore(engineRoot: string | null): EnvironmentContextValue {
   const [checks, setChecks] = useState(INITIAL)
+  const [providerReadiness, setProviderReadiness] = useState<Record<string, ProviderReadiness>>(INITIAL_PROVIDERS)
   const [node, setNode] = useState('')
   // 설치는 됐지만 로그인하지 않은 CLI. 로그인 명령을 안내할 대상이다
   const [signedOut, setSignedOut] = useState<AgentProvider[]>([])
   // 설치 중일 때는 무엇을 설치하는지도 함께 둔다
   const [acting, setActing] = useState<{ action: ActionId; target: AgentProvider | null } | null>(null)
   const [progress, setProgress] = useState('')
-  const round = useRef(0)
-  const loaded = useRef(false)
+  const engineRound = useRef(0)
+  const agentRound = useRef(0)
+  const loadedEngine = useRef(false)
+  const loadedAgents = useRef(false)
   const mounted = useRef(true)
   const actingRef = useRef(false)
-  const checkIds = useRef(new Set<string>())
+  const engineCheckIds = useRef(new Set<string>())
+  const agentCheckIds = useRef(new Set<string>())
 
-  const killChecks = useCallback(() => {
-    for (const id of checkIds.current) {
+  const killSet = (ids: Set<string>) => {
+    for (const id of ids) {
       void bridge.kill(id).catch(() => {})
     }
-    checkIds.current.clear()
-  }, [])
+    ids.clear()
+  }
 
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
-      round.current += 1
-      killChecks()
+      engineRound.current += 1
+      agentRound.current += 1
+      killSet(engineCheckIds.current)
+      killSet(agentCheckIds.current)
     }
-  }, [killChecks])
+  }, [])
+
+  const runEngineChecks = useCallback(async () => {
+    if (!engineRoot) {
+      return
+    }
+    loadedEngine.current = true
+    killSet(engineCheckIds.current)
+    const mine = ++engineRound.current
+    const track = new Set<string>()
+    engineCheckIds.current = track
+    setChecks((previous) => ({ ...previous, browser: CHECKING, ffmpeg: CHECKING }))
+    const result = await checkEngine(engineRoot, track)
+    if (mounted.current && mine === engineRound.current) {
+      setChecks((previous) => ({ ...previous, ...result.checks }))
+      setNode(result.node)
+    }
+  }, [engineRoot])
+
+  const runAgentChecks = useCallback(async () => {
+    if (!engineRoot) {
+      return
+    }
+    loadedAgents.current = true
+    killSet(agentCheckIds.current)
+    const mine = ++agentRound.current
+    const track = new Set<string>()
+    agentCheckIds.current = track
+    setChecks((previous) => ({ ...previous, agent: CHECKING, login: CHECKING }))
+    setProviderReadiness(INITIAL_PROVIDERS)
+    const result = await checkAgents(engineRoot, track)
+    if (mounted.current && mine === agentRound.current) {
+      setChecks((previous) => ({ ...previous, ...result.checks }))
+      setSignedOut(result.signedOut)
+      setProviderReadiness(result.providerReadiness)
+    }
+  }, [engineRoot])
 
   const refresh = useCallback(async () => {
     if (!engineRoot) {
       return
     }
-    loaded.current = true
-    killChecks()
-    const mine = ++round.current
-    const track = new Set<string>()
-    checkIds.current = track
-    setChecks(INITIAL)
-    const apply = (part: Partial<Record<CheckId, CheckState>>) => {
-      if (mounted.current && mine === round.current) {
-        setChecks((previous) => ({ ...previous, ...part }))
-      }
+    await Promise.all([runEngineChecks(), runAgentChecks()])
+  }, [engineRoot, runEngineChecks, runAgentChecks])
+
+  const ensureAgentsLoaded = useCallback(() => {
+    if (!loadedAgents.current && engineRoot) {
+      void runAgentChecks()
     }
-    const engine = checkEngine(engineRoot, track).then((result) => {
-      apply(result.checks)
-      if (mounted.current && mine === round.current) {
-        setNode(result.node)
-      }
-    })
-    const agents = checkAgents(engineRoot, track).then((result) => {
-      apply(result.checks)
-      if (mounted.current && mine === round.current) {
-        setSignedOut(result.signedOut)
-      }
-    })
-    await Promise.all([engine, agents])
-  }, [engineRoot, killChecks])
+  }, [engineRoot, runAgentChecks])
 
   const ensureLoaded = useCallback(() => {
-    if (!loaded.current && engineRoot) {
-      void refresh()
+    if (!engineRoot) {
+      return
     }
-  }, [engineRoot, refresh])
+    if (!loadedEngine.current) {
+      void runEngineChecks()
+    }
+    if (!loadedAgents.current) {
+      void runAgentChecks()
+    }
+  }, [engineRoot, runEngineChecks, runAgentChecks])
 
   const act = useCallback(
     /** target은 action이 'agent'일 때 설치할 CLI */
@@ -298,6 +353,7 @@ function useEnvironmentStore(engineRoot: string | null): EnvironmentContextValue
     const ready = (ids: CheckId[]) => ids.every((id) => checks[id].status === 'ok')
     return {
       checks,
+      providers: providerReadiness,
       node,
       signedOut,
       acting: acting?.action ?? null,
@@ -308,9 +364,9 @@ function useEnvironmentStore(engineRoot: string | null): EnvironmentContextValue
       recordReady: ready(['browser', 'ffmpeg']),
       agentReady: ready(['agent', 'login']),
     }
-  }, [act, acting, checks, node, progress, refresh, signedOut])
+  }, [act, acting, checks, node, progress, providerReadiness, refresh, signedOut])
 
-  return useMemo(() => ({ state, ensureLoaded }), [ensureLoaded, state])
+  return useMemo(() => ({ state, ensureLoaded, ensureAgentsLoaded }), [ensureAgentsLoaded, ensureLoaded, state])
 }
 
 /** App 수준에서 환경 점검·설치 상태를 한 번만 유지해 화면 전환 시 중복 점검과 중복 설치를 막는다 */
@@ -332,6 +388,19 @@ export function useEnvironment(): EnvironmentState {
   return state
 }
 
+/** AI CLI 설치·로그인 상태만 확인한다(브라우저/ffmpeg 점검은 띄우지 않는다) */
+export function useAgentReadiness(): Record<string, ProviderReadiness> {
+  const context = useContext(EnvironmentContext)
+  if (!context) {
+    throw new Error('useAgentReadiness must be used within EnvironmentProvider')
+  }
+  const { state, ensureAgentsLoaded } = context
+  useEffect(() => {
+    ensureAgentsLoaded()
+  }, [ensureAgentsLoaded])
+  return state.providers
+}
+
 /** 자동 점검을 시작하지 않고 현재 환경 상태만 읽는다(StatusBar 등 상시 마운트 UI용) */
 export function useEnvironmentSnapshot(): EnvironmentState {
   const context = useContext(EnvironmentContext)
@@ -343,6 +412,7 @@ export function useEnvironmentSnapshot(): EnvironmentState {
 
 export interface EnvironmentState {
   checks: Record<CheckId, CheckState>
+  providers: Record<string, ProviderReadiness>
   node: string
   signedOut: AgentProvider[]
   acting: ActionId | null

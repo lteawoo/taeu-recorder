@@ -1,5 +1,6 @@
 import { Compass, Palette, SlidersHorizontal, Sparkles } from 'lucide-react'
 import type { AgentTarget, Suggestion } from '@/agents/target'
+import type { ProviderReadiness } from '@/agents/readiness'
 import type { AgentState } from '@/agents/useAgent'
 import { AgentPanel } from '@/components/agent/AgentPanel'
 import { CoverForm } from '@/components/inspector/CoverForm'
@@ -36,11 +37,13 @@ interface Props {
   agentBlocked: boolean
   projectDir: string
   setup: SiteSetupState
+  providerReadiness: Record<string, ProviderReadiness>
   /** 촬영·합성·AI 중 하나라도 돌고 있는지 */
   busy: boolean
   /** 실행이 끝날 때마다 바뀌는 값 */
   filesVersion: number
   onSavedScript: () => void
+  onOpenEnvironment: () => void
   onLogin: () => void
   onExplore: () => void
 }
@@ -87,7 +90,7 @@ function Properties({
 
 export function InspectorPanel(props: Props) {
   const { view, files, project, selection, systems, tab, onTab, onPreview, scenePlayhead, target, onAsk, onClearTarget, onApply, agent, agentBlocked } = props
-  const { projectDir, setup, busy, filesVersion, onSavedScript, onLogin, onExplore } = props
+  const { projectDir, setup, providerReadiness, busy, filesVersion, onSavedScript, onOpenEnvironment, onLogin, onExplore } = props
   const themeProblems = project.problems.filter((problem) => problem.themePath).map((problem) => problem.message)
 
   return (
@@ -117,9 +120,13 @@ export function InspectorPanel(props: Props) {
           projectDir={projectDir}
           site={view.site}
           setup={setup}
+          providerId={agent.settings.providerId}
+          providerReadiness={providerReadiness}
           busy={busy}
           version={filesVersion}
           onSite={(site) => project.edit((doc) => setSite(doc, site))}
+          onProvider={(providerId) => agent.update({ providerId })}
+          onOpenEnvironment={onOpenEnvironment}
           onLogin={onLogin}
           onExplore={onExplore}
         />

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type AgentMode, type Conversation, type ConversationSummary, listConversations, loadConversation, newConversation, saveConversation, summarize } from '@/agents/conversations'
 import { type AgentEvent, type AgentOption, type AgentProvider, DEFAULT_EFFORT, DEFAULT_MODEL, providers } from '@/agents/providers'
+import { type ProviderReadiness, pickDefaultProvider } from '@/agents/readiness'
 import type { AgentAccess } from '@/agents/prompts'
 import { type AgentTarget, type Suggestion, isSuggest, parseSuggestions } from '@/agents/target'
 import { bridge } from '@/bridge'
@@ -35,6 +36,8 @@ export interface AgentRequest {
 interface Options {
   engineRoot: string | null
   projectDir: string | null
+  /** 환경 점검에서 읽은 프로바이더별 설치·로그인 상태 */
+  providerReadiness: Record<string, ProviderReadiness>
   /** 파일을 고치게 하기 전에 저장하지 않은 편집을 디스크에 맞춘다. false면 실행하지 않는다 */
   prepare: () => Promise<boolean>
   /** 파일을 고치는 실행이 끝났을 때 */
@@ -72,22 +75,6 @@ const hasStoredSettings = () => {
   }
 }
 
-/** 프로그램이 이 PC에서 실행되는지. 실행 파일이 없으면 bridge.run이 거부된다 */
-function runs(program: string, args: string[], cwd: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    bridge
-      .run({ id: crypto.randomUUID(), program, args, cwd }, () => {}, (code) => resolve(code === 0))
-      .catch(() => resolve(false))
-  })
-}
-
-/** 목록 순서대로 보아 처음으로 설치돼 있는 CLI. 하나도 없으면 null */
-async function firstInstalled(cwd: string): Promise<AgentProvider | null> {
-  const enabled = providers.filter((provider) => provider.enabled)
-  const installed = await Promise.all(enabled.map((provider) => runs(provider.env.program, provider.env.versionArgs, cwd)))
-  return enabled.find((_, index) => installed[index]) ?? null
-}
-
 function discoverProviderModels(provider: AgentProvider, cwd: string): Promise<AgentOption[] | null> {
   const spec = provider.listModels
   if (!spec) {
@@ -114,7 +101,7 @@ function discoverProviderModels(provider: AgentProvider, cwd: string): Promise<A
   })
 }
 
-export function useAgent({ engineRoot, projectDir, prepare, onFinished }: Options) {
+export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, onFinished }: Options) {
   const runner = useRunner()
   const [settings, setSettings] = useState(loadSettings)
   const [entries, setEntries] = useState<AgentEntry[]>([])
@@ -134,22 +121,23 @@ export function useAgent({ engineRoot, projectDir, prepare, onFinished }: Option
       : knownModels
   const model = settings.model === CUSTOM_MODEL ? settings.customModel.trim() : settings.model
 
-  // 고른 적이 없으면 목록 첫 CLI가 아니라 이 PC에 설치된 CLI로 시작한다. 그사이 사용자가 고르면 그 선택을 둔다
+  // 고른 적이 없으면 로그인되어 바로 쓸 수 있는 CLI(없으면 설치된 CLI)로 시작한다. 사용자가 이미 골랐거나 대화를 시작했다면 바꾸지 않는다
   useEffect(() => {
-    if (!engineRoot || hasStoredSettings()) {
+    if (hasStoredSettings() || active.current) {
       return
     }
-    let stale = false
-    void firstInstalled(engineRoot).then((found) => {
-      // 그사이 대화를 시작했다면 그 대화의 CLI를 바꾸지 않는다
-      if (!stale && found && !hasStoredSettings() && !active.current) {
-        setSettings(defaults(found))
-      }
-    })
-    return () => {
-      stale = true
+    const picked = pickDefaultProvider(
+      providers.filter((candidate) => candidate.enabled).map((candidate) => candidate.id),
+      providerReadiness,
+    )
+    if (!picked) {
+      return
     }
-  }, [engineRoot])
+    const found = providers.find((candidate) => candidate.id === picked)
+    if (found) {
+      setSettings((previous) => (previous.providerId === found.id ? previous : defaults(found)))
+    }
+  }, [providerReadiness])
 
   useEffect(() => {
     if (!engineRoot || !provider.listModels || discoveredModels.has(provider.id)) {
