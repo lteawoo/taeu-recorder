@@ -1,0 +1,105 @@
+import { type CaptionTiming, MIN_CAPTION_SECONDS, captionIntervals, resolveTimeReference } from '../../../src/captionTiming.ts'
+import type { RenderedSegment, TimelineIdentity } from '../../../src/renderedTimeline.ts'
+import type { Take } from '../project/useProjectFiles.ts'
+
+export type CaptionEdge = 'start' | 'end'
+export type CaptionEdgeChange = { at: CaptionTiming['at']; offset?: number } | { until: number }
+
+export const clampTime = (time: number, duration: number) => Math.max(0, Math.min(duration, time))
+export const timePercent = (time: number, duration: number) => (clampTime(time, duration) / duration) * 100
+
+export function rulerTicks(duration: number): number[] {
+  if (!(duration > 0) || !Number.isFinite(duration)) {
+    return [0]
+  }
+  const target = duration / 5
+  const scale = 10 ** Math.floor(Math.log10(target))
+  const step = ([1, 2, 5, 10].find((value) => value * scale >= target) ?? 10) * scale
+  const ticks = [0]
+  for (let i = 1; i * step < duration - step / 3; i++) {
+    ticks.push(i * step)
+  }
+  return [...ticks, duration]
+}
+
+export interface CaptionBar {
+  index: number
+  from: number
+  to: number
+}
+
+export function captionBars(captions: readonly CaptionTiming[], take: Take) {
+  const bars: CaptionBar[] = []
+  const missing: number[] = []
+  captionIntervals(captions, take).forEach((interval, index) => {
+    if (interval.kind === 'missing') {
+      missing.push(index)
+    } else {
+      bars.push({ index, from: interval.from, to: interval.to })
+    }
+  })
+  return { bars, missing }
+}
+
+export function captionTracks(bars: readonly CaptionBar[]): CaptionBar[][] {
+  const tracks: CaptionBar[][] = []
+  for (const bar of [...bars].sort((a, b) => a.from - b.from)) {
+    const track = tracks.find((row) => row[row.length - 1].to <= bar.from)
+    if (track) {
+      track.push(bar)
+    } else {
+      tracks.push([bar])
+    }
+  }
+  return tracks
+}
+
+export function captionEdgeTime(edge: CaptionEdge, bar: CaptionBar, time: number, duration: number): number {
+  const minSpan = Math.min(MIN_CAPTION_SECONDS, duration)
+  const snapped = Math.round(time * 10 + 1e-9) / 10
+  const upperStart = Math.floor((bar.to - minSpan + 1e-9) * 10) / 10
+  const lowerEnd = Math.ceil((bar.from + minSpan - 1e-9) * 10) / 10
+  return edge === 'start'
+    ? clampTime(Math.min(snapped, upperStart), duration)
+    : clampTime(Math.max(snapped, lowerEnd), duration)
+}
+
+export function captionEdgeChange(caption: CaptionTiming, edge: CaptionEdge, time: number, take: Take): CaptionEdgeChange {
+  if (edge === 'end') {
+    return { until: time }
+  }
+  if (typeof caption.at === 'string') {
+    const anchor = resolveTimeReference(caption.at, take)
+    if (anchor !== null) {
+      return { at: caption.at, offset: Number((time - anchor).toFixed(8)) }
+    }
+  }
+  return { at: time }
+}
+
+function groupItems(items: readonly TimelineIdentity[]): Map<string, number[]> {
+  const groups = new Map<string, number[]>()
+  items.forEach((item, index) => {
+    const key = item.kind === 'scene' ? JSON.stringify(['scene', item.scene]) : JSON.stringify(['cover', item.title, item.sub])
+    const positions = groups.get(key)
+    if (positions) {
+      positions.push(index)
+    } else {
+      groups.set(key, [index])
+    }
+  })
+  return groups
+}
+
+export function renderedItemIndices(segments: readonly RenderedSegment[], current: readonly TimelineIdentity[]): (number | null)[] {
+  const rendered = groupItems(segments)
+  const live = groupItems(current)
+  const mapped = segments.map((): number | null => null)
+  for (const [key, positions] of rendered) {
+    const now = live.get(key)
+    if (now?.length === positions.length) {
+      positions.forEach((index, occurrence) => { mapped[index] = now[occurrence] })
+    }
+  }
+  return mapped
+}

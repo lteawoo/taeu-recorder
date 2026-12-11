@@ -1,14 +1,18 @@
+import { type FileStamp, type RenderedTimeline, readRenderedTimeline, renderedTimelineName } from '@engine/renderedTimeline'
 import { AlertTriangle, Clapperboard, Copy, FileText, Film, FolderOpen } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { bridge } from '@/bridge'
 import { ActionMenu, copyText } from '@/components/ActionMenu'
+import { ProjectTimeStrip } from '@/components/preview/ProjectTimeStrip'
+import { SceneTimeStrip } from '@/components/preview/SceneTimeStrip'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { t } from '@/i18n'
-import { formatSeconds } from '@/lib/format'
 import { joinPath } from '@/lib/paths'
-import { type PreviewSource, resolvePreviewMode, roundTenths, sortedTakeMarks } from '@/lib/preview'
+import { type PreviewSource, resolvePreviewMode, roundTenths } from '@/lib/preview'
+import type { CaptionEdgeChange } from '@/lib/timeStrip'
+import type { TimelineItem } from '@/project/document'
 import type { SceneFailure, Take } from '@/project/useProjectFiles'
 
 export interface ScenePlayhead {
@@ -23,7 +27,10 @@ interface Props {
   version: number
   /** 촬영·파일 갱신마다 바뀌어 장면 촬영본과 실패 캡처를 다시 읽게 한다 */
   filesVersion: number
-  selectedScene: string | null
+  timeline: readonly TimelineItem[]
+  selection: number | null
+  onSelect: (index: number) => void
+  onCaptionEdit: (index: number, change: CaptionEdgeChange) => void
   selectedTake: Take | undefined
   selectedFailure: SceneFailure | undefined
   onSceneTime: (playhead: ScenePlayhead | null) => void
@@ -34,9 +41,19 @@ const cacheBusted = (file: string, version: number) => {
   return `${url}${url.includes('?') ? '&' : '?'}v=${version}`
 }
 
-export function PreviewPanel({ projectDir, name, version, filesVersion, selectedScene, selectedTake, selectedFailure, onSceneTime }: Props) {
+export function PreviewPanel({
+  projectDir, name, version, filesVersion, timeline, selection, onSelect, onCaptionEdit, selectedTake, selectedFailure, onSceneTime,
+}: Props) {
   const finalFile = joinPath(projectDir, 'out', `${name}.mp4`)
-  const [exists, setExists] = useState<boolean | null>(null)
+  const timelineFile = joinPath(projectDir, 'out', renderedTimelineName(name))
+  const finalKey = `${finalFile}:${version}`
+  const [result, setResult] = useState<{ key: string; stamp: FileStamp | null; overview: RenderedTimeline | null }>()
+  const finalAsset = result?.key === finalKey ? result : undefined
+  const finalVideoRef = useRef<HTMLVideoElement>(null)
+  const [finalPosition, setFinalPosition] = useState<{ key: string; seconds: number }>()
+  const finalSeconds = finalPosition?.key === finalKey ? finalPosition.seconds : 0
+  const selectedItem = selection === null ? undefined : timeline[selection]
+  const selectedScene = selectedItem?.kind === 'scene' ? selectedItem.scene : null
   const [requestedMode, setRequestedMode] = useState<PreviewSource>('final')
   const [playheadState, setPlayheadState] = useState<{ key: string; seconds: number }>({ key: '', seconds: 0 })
   const [snapshotState, setSnapshotState] = useState<{ key: string; open: boolean; text: string | null }>({ key: '', open: false, text: null })
@@ -52,23 +69,16 @@ export function PreviewPanel({ projectDir, name, version, filesVersion, selected
 
   useEffect(() => {
     let stale = false
-    setExists(null)
-    bridge.exists(finalFile).then(
-      (found) => {
-        if (!stale) {
-          setExists(found)
-        }
-      },
-      () => {
-        if (!stale) {
-          setExists(false)
-        }
-      },
-    )
-    return () => {
-      stale = true
+    const read = async () => {
+      const stamp = await bridge.fileStamp(finalFile).catch(() => null)
+      const metadata = stamp ? await bridge.readText(timelineFile).catch(() => null) : null
+      if (!stale) {
+        setResult({ key: finalKey, stamp, overview: metadata && stamp ? readRenderedTimeline(metadata, stamp) : null })
+      }
     }
-  }, [finalFile, version])
+    void read()
+    return () => { stale = true }
+  }, [finalFile, finalKey, timelineFile])
 
   useEffect(() => {
     if (mode !== 'take' || !selectedScene) {
@@ -111,7 +121,7 @@ export function PreviewPanel({ projectDir, name, version, filesVersion, selected
   }, [showSnapshot, failureSnapshotFile, selectedFailure?.hasSnapshot, sceneKey])
 
   const updateTakeSeconds = (seconds: number) => {
-    setPlayheadState({ key: sceneKey, seconds: roundTenths(seconds) })
+    setPlayheadState({ key: sceneKey, seconds })
   }
 
   const switchMode = (next: PreviewSource) => {
@@ -126,8 +136,21 @@ export function PreviewPanel({ projectDir, name, version, filesVersion, selected
     if (!video) {
       return
     }
-    video.currentTime = seconds
-    updateTakeSeconds(seconds)
+    video.currentTime = Number.isFinite(video.duration) ? Math.min(seconds, video.duration) : seconds
+    updateTakeSeconds(video.currentTime)
+  }
+
+  const updateFinalSeconds = (seconds: number) => setFinalPosition({ key: finalKey, seconds })
+
+  const seekFinal = (seconds: number, index: number | null) => {
+    const video = finalVideoRef.current
+    if (video) {
+      video.currentTime = Number.isFinite(video.duration) ? Math.min(seconds, video.duration) : seconds
+      updateFinalSeconds(video.currentTime)
+    }
+    if (index !== null) {
+      onSelect(index)
+    }
   }
 
   const headerFile =
@@ -136,8 +159,6 @@ export function PreviewPanel({ projectDir, name, version, filesVersion, selected
       : mode === 'failure' && selectedScene
         ? `.takes/${selectedScene}/${selectedFailure?.hasImage ? 'failed.png' : 'failed.yml'}`
         : `out/${name}.mp4`
-
-  const marks = mode === 'take' && selectedTake ? sortedTakeMarks(selectedTake.duration, selectedTake.marks) : []
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
@@ -171,25 +192,40 @@ export function PreviewPanel({ projectDir, name, version, filesVersion, selected
       </div>
 
       {mode === 'final' && (
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-black/40 p-4">
-          {exists === null && <Skeleton className="aspect-video h-full max-h-full max-w-full" />}
-          {exists === false && (
-            <div className="grid justify-items-center gap-1 text-sm text-muted-foreground">
-              <Film className="size-8" />
-              <span>{t('preview.empty')}</span>
-              <span className="text-xs">{t('preview.emptyHint')}</span>
-            </div>
-          )}
-          {exists === true && (
-            <ActionMenu
-              entries={[
-                { label: t('common.showInFolder'), icon: <FolderOpen />, onSelect: () => void bridge.reveal(finalFile).catch(() => {}) },
-                { label: t('common.copyPath'), icon: <Copy />, onSelect: () => void copyText(finalFile) },
-              ]}
-            >
-              <video key={cacheBusted(finalFile, version)} data-testid="preview-video" controls src={cacheBusted(finalFile, version)} className="max-h-full max-w-full rounded-lg bg-black shadow-lg" />
-            </ActionMenu>
-          )}
+        <div className="flex min-h-0 flex-1 flex-col bg-black/40">
+          <div className="flex min-h-0 flex-1 items-center justify-center p-4">
+            {!finalAsset && <Skeleton className="aspect-video h-full max-h-full max-w-full" />}
+            {finalAsset && !finalAsset.stamp && (
+              <div className="grid justify-items-center gap-1 text-sm text-muted-foreground">
+                <Film className="size-8" />
+                <span>{t('preview.empty')}</span>
+                <span className="text-xs">{t('preview.emptyHint')}</span>
+              </div>
+            )}
+            {finalAsset?.stamp && (
+              <ActionMenu
+                entries={[
+                  { label: t('common.showInFolder'), icon: <FolderOpen />, onSelect: () => void bridge.reveal(finalFile).catch(() => {}) },
+                  { label: t('common.copyPath'), icon: <Copy />, onSelect: () => void copyText(finalFile) },
+                ]}
+              >
+                <video
+                  ref={finalVideoRef}
+                  key={finalKey}
+                  data-testid="preview-video"
+                  controls
+                  src={cacheBusted(finalFile, version)}
+                  onLoadedMetadata={(event) => updateFinalSeconds(event.currentTarget.currentTime)}
+                  onSeeked={(event) => updateFinalSeconds(event.currentTarget.currentTime)}
+                  onTimeUpdate={(event) => updateFinalSeconds(event.currentTarget.currentTime)}
+                  className="max-h-full max-w-full rounded-lg bg-black shadow-lg"
+                />
+              </ActionMenu>
+            )}
+          </div>
+          {finalAsset?.overview
+            ? <ProjectTimeStrip overview={finalAsset.overview} timeline={timeline} selection={selection} seconds={finalSeconds} onSeek={seekFinal} />
+            : finalAsset?.stamp && <p className="border-t bg-background px-4 py-2 text-xs text-muted-foreground">{t('timeStrip.rerender')}</p>}
         </div>
       )}
 
@@ -215,23 +251,16 @@ export function PreviewPanel({ projectDir, name, version, filesVersion, selected
               />
             </ActionMenu>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-t bg-background/80 px-3 py-2 text-xs">
-            <span className="font-mono text-sky-300 tabular-nums" data-testid="take-playhead">
-              {t('preview.playhead', { time: formatSeconds(takeSeconds) })}
-            </span>
-            <span className="text-muted-foreground">· {t('preview.marks')}:</span>
-            {marks.map((point) => (
-              <Button
-                key={`${point.kind}-${point.name}`}
-                variant="outline"
-                size="xs"
-                className="h-6 font-mono text-xs tabular-nums"
-                onClick={() => seekTake(point.time)}
-              >
-                {point.kind === 'start' ? t('time.sceneStart') : point.kind === 'end' ? t('time.sceneEnd') : point.name} {formatSeconds(point.time)}
-              </Button>
-            ))}
-          </div>
+          {selectedItem?.kind === 'scene' && Number.isFinite(selectedTake.duration) && selectedTake.duration > 0 && (
+            <SceneTimeStrip
+              key={`${selection}:${sceneKey}`}
+              take={selectedTake}
+              captions={selectedItem.captions}
+              playhead={takeSeconds}
+              onSeek={seekTake}
+              onEdit={onCaptionEdit}
+            />
+          )}
         </div>
       )}
 

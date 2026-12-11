@@ -18,7 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { t, useLanguage } from '@/i18n'
 import { joinPath } from '@/lib/paths'
 import { prepareExample } from '@/project/example'
-import { type ProjectView, insertCover, insertScene, moveItem, removeItem, setCaptionText, setCoverSub, setCoverTitle, setThemeValue } from '@/project/document'
+import { type ProjectView, insertCover, insertScene, moveItem, removeItem, setCaptionAt, setCaptionOffset, setCaptionText, setCaptionUntil, setCoverSub, setCoverTitle, setThemeValue } from '@/project/document'
 import { type PreviewMode, themeGroups } from '@/project/themeFields'
 import { useProject } from '@/project/useProject'
 import { useProjectFiles } from '@/project/useProjectFiles'
@@ -344,7 +344,22 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
                 name={view.name}
                 version={previewKey}
                 filesVersion={filesKey}
-                selectedScene={selectedSceneName}
+                timeline={view.timeline}
+                selection={selected}
+                onSelect={select}
+                onCaptionEdit={(index, change) => {
+                  if (selected === null || selectedItem?.kind !== 'scene') {
+                    return
+                  }
+                  project.edit((doc) => {
+                    if ('until' in change) {
+                      setCaptionUntil(doc, selected, index, change.until)
+                    } else {
+                      setCaptionAt(doc, selected, index, change.at)
+                      setCaptionOffset(doc, selected, index, change.offset)
+                    }
+                  })
+                }}
                 selectedTake={selectedSceneName ? files.takes[selectedSceneName] : undefined}
                 selectedFailure={selectedSceneName ? files.failures[selectedSceneName] : undefined}
                 onSceneTime={setScenePlayhead}

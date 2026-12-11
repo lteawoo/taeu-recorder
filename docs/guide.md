@@ -167,6 +167,12 @@ theme:
     chromeTitle: demo.example
 ```
 
+## Preview timelines in Studio
+
+Select a recorded scene and open **Scene take** to scrub the seconds ruler, jump to a mark, or drag a caption edge. Edges snap to 0.1 seconds. Moving a caption that starts at a mark changes its offset and keeps the mark reference. Save the project to write the changes to `project.yml`.
+
+**Final video** shows the timeline from the last render, including any overlapping transitions. Click a block to jump to the recorded start time and select the matching item on the left. The matching `out/<name>.timeline.json` file is created alongside the MP4. Render older videos again to add the timeline.
+
 ## Good to know
 
 - Zoom works by transforming `body`, so it is misaligned on sites where the window itself scrolls. Move scrolling into an inner container with `capture.css` in `project.yml`. Sites that center a narrow `body` can also be off; check with `probe --zoom`.

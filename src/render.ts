@@ -1,9 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { MIN_CAPTION_SECONDS, captionIntervals } from './captionTiming.ts'
 import { ffmpeg } from './ffmpeg.ts'
 import { type Overlay, captionOverlay, coverOverlay, drawOverlays, sectionOverlay } from './overlays.ts'
 import { type Project, type SceneItem, type Take, isScene, takeDir } from './project.ts'
 import { type ProgressReporter, parseFfmpegProgressLine } from './progress.ts'
+import { type RenderedTimeline, renderedTimelineName } from './renderedTimeline.ts'
 import { DEFAULT_THEME, type FrameGeometry, type FrameSize, type Theme, frameBackdropHtml, frameGeometry, frameMaskHtml, stageRect } from './theme.ts'
 import { planTimeline } from './timeline.ts'
 
@@ -31,29 +33,15 @@ function readTake(project: Project, name: string): Take & { file: string } {
 }
 
 export function captionLayers(item: SceneItem, take: Take, fadeSeconds = DEFAULT_THEME.transition.caption): Layer[] {
-  const resolve = (ref: string | number) => {
-    if (typeof ref === 'number') {
-      return ref
+  return captionIntervals(item.captions, take).flatMap((interval, index) => {
+    if (interval.kind === 'missing') {
+      throw new Error(`scene "${item.scene}": caption refers to mark "${interval.reference}" but the take has ${Object.keys(take.marks).join(', ') || 'no marks'}`)
     }
-    if (ref === 'start') {
-      return 0
-    }
-    if (ref === 'end') {
-      return take.duration
-    }
-    if (!(ref in take.marks)) {
-      throw new Error(`scene "${item.scene}": caption refers to mark "${ref}" but the take has ${Object.keys(take.marks).join(', ') || 'no marks'}`)
-    }
-    return take.marks[ref]
-  }
-  const clamp = (seconds: number) => Math.min(take.duration, Math.max(0, seconds))
-  const starts = item.captions.map((caption) => clamp(resolve(caption.at) + caption.offset))
-  return item.captions.flatMap((caption, i) => {
-    const from = starts[i]
-    const to = clamp(caption.until !== undefined ? resolve(caption.until) : (starts[i + 1] ?? take.duration))
-    if (to - from < 0.2) {
+    const { from, to } = interval
+    if (to - from < MIN_CAPTION_SECONDS - 1e-9) {
       return []
     }
+    const caption = item.captions[index]
     const fade = Math.min(fadeSeconds, (to - from) / 2)
     return [{ overlay: captionOverlay(caption.text, caption.position), from, to, fadeIn: fade, fadeOut: fade, text: caption.text }]
   })
@@ -189,44 +177,71 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
   const outDir = path.join(project.dir, 'out')
   mkdirSync(outDir, { recursive: true })
   mkdirSync(path.join(project.dir, '.cache'), { recursive: true })
-  const graphFile = path.join(project.dir, '.cache', 'render-graph.txt')
-  writeFileSync(graphFile, graph.join(';\n'))
+  const graphText = graph.join(';\n')
+  writeFileSync(path.join(project.dir, '.cache', 'render-graph.txt'), graphText)
   const file = path.join(outDir, project.name + '.mp4')
   const report = options?.onProgress
-  let lastPercent = -1
-  if (report) {
-    report({ stage: 'encode', percent: 0 })
-    lastPercent = 0
-  }
-  await ffmpeg(
-    [...inputs, '-filter_complex_script', graphFile, '-map', `[${joined}]`, '-an'].concat(['-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-y', file]),
-    report
-      ? {
-          onStdoutLine: (line) => {
-            const percent = parseFfmpegProgressLine(line, total)
-            if (percent !== null && percent > lastPercent) {
-              lastPercent = percent
-              report({ stage: 'encode', percent })
-            }
-          },
-        }
-      : undefined,
-  )
-
-  const cues = segments.flatMap((segment, i) => {
-    if (segment.kind !== 'scene') {
-      return []
+  const output = mkdtempSync(path.join(outDir, '.render-'))
+  try {
+    const graphFile = path.join(output, 'graph.txt')
+    const stagedVideo = path.join(output, 'video.mp4')
+    writeFileSync(graphFile, graphText)
+    let lastPercent = -1
+    if (report) {
+      report({ stage: 'encode', percent: 0 })
+      lastPercent = 0
     }
-    const { start, duration } = timing.segments[i]
-    return segment.layers.flatMap((layer) => {
-      const end = Math.min(layer.to, duration)
-      return layer.text && layer.from < end ? [{ from: start + layer.from, to: start + end, text: layer.text }] : []
+    await ffmpeg(
+      [...inputs, '-filter_complex_script', graphFile, '-map', `[${joined}]`, '-an'].concat(['-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-y', stagedVideo]),
+      report
+        ? {
+            onStdoutLine: (line) => {
+              const percent = parseFfmpegProgressLine(line, total)
+              if (percent !== null && percent > lastPercent) {
+                lastPercent = percent
+                report({ stage: 'encode', percent })
+              }
+            },
+          }
+        : undefined,
+    )
+
+    const cues = segments.flatMap((segment, i) => {
+      if (segment.kind !== 'scene') {
+        return []
+      }
+      const { start, duration } = timing.segments[i]
+      return segment.layers.flatMap((layer) => {
+        const end = Math.min(layer.to, duration)
+        return layer.text && layer.from < end ? [{ from: start + layer.from, to: start + end, text: layer.text }] : []
+      })
     })
-  })
-  if (timing.frameAligned) {
-    cues.sort((a, b) => a.from - b.from)
+    if (timing.frameAligned) {
+      cues.sort((a, b) => a.from - b.from)
+    }
+    const subtitles = path.join(output, 'video.srt')
+    writeFileSync(subtitles, cues.map((cue, i) => `${i + 1}\n${srtTime(cue.from)} --> ${srtTime(cue.to)}\n${cue.text}\n`).join('\n'))
+
+    const { size, mtimeMs } = statSync(stagedVideo)
+    const timeline: RenderedTimeline = {
+      version: 1,
+      video: { size, modifiedMs: Math.trunc(mtimeMs) },
+      duration: total,
+      segments: project.timeline.map((item, index) => {
+        const { start, duration, overlap } = timing.segments[index]
+        return isScene(item)
+          ? { kind: 'scene', scene: item.scene, start, duration, overlap }
+          : { kind: 'cover', title: item.cover.title, sub: item.cover.sub ?? '', start, duration, overlap }
+      }),
+    }
+    const metadata = path.join(output, 'timeline.json')
+    writeFileSync(metadata, JSON.stringify(timeline) + '\n')
+    renameSync(stagedVideo, file)
+    renameSync(subtitles, path.join(outDir, project.name + '.srt'))
+    renameSync(metadata, path.join(outDir, renderedTimelineName(project.name)))
+  } finally {
+    rmSync(output, { recursive: true, force: true })
   }
-  writeFileSync(path.join(outDir, project.name + '.srt'), cues.map((cue, i) => `${i + 1}\n${srtTime(cue.from)} --> ${srtTime(cue.to)}\n${cue.text}\n`).join('\n'))
 
   let gif: string | undefined
   if (options.gif) {

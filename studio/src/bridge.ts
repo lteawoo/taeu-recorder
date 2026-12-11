@@ -1,3 +1,4 @@
+import type { FileStamp } from '@engine/renderedTimeline'
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
 import { t } from '@/i18n'
@@ -26,6 +27,7 @@ export interface Bridge {
   /** 상위 폴더가 없으면 만든다 */
   writeText(path: string, content: string): Promise<void>
   exists(path: string): Promise<boolean>
+  fileStamp(path: string): Promise<FileStamp | null>
   listDir(path: string): Promise<DirEntry[]>
   fileUrl(path: string): string
   /** 프로세스가 뜨면 끝난다. 출력과 종료는 onLine·onExit로 온다 */
@@ -53,6 +55,7 @@ const tauriBridge: Bridge = {
   readText: (path) => invoke<string>('read_text', { path }),
   writeText: (path, content) => invoke<void>('write_text', { path, content }),
   exists: (path) => invoke<boolean>('exists', { path }),
+  fileStamp: (path) => invoke<FileStamp | null>('file_stamp', { path }),
   listDir: (path) => invoke<DirEntry[]>('list_dir', { path }),
   fileUrl: (path) => convertFileSrc(path),
   async run(spec, onLine, onExit) {
@@ -128,6 +131,7 @@ const httpBridge: Bridge = {
     await post('write-text', { path, content })
   },
   exists: async (path) => (await post<{ exists: boolean }>('exists', { path })).exists,
+  fileStamp: (path) => post<FileStamp | null>('file-stamp', { path }),
   listDir: async (path) => (await post<{ entries: DirEntry[] }>('list-dir', { path })).entries,
   fileUrl: (path) => `${BASE}/file?path=${encodeURIComponent(path)}`,
   async run(spec, onLine, onExit) {

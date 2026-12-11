@@ -64,6 +64,10 @@ const handlers: Record<string, (body: any) => Promise<unknown>> = {
     return {}
   },
   exists: async ({ path: file }) => ({ exists: existsSync(file) }),
+  'file-stamp': async ({ path: file }) => {
+    const info = await stat(file).catch(() => null)
+    return info?.isFile() ? { size: info.size, modifiedMs: Math.trunc(info.mtimeMs) } : null
+  },
   'list-dir': async ({ path: dir }) => {
     const entries = await readdir(dir, { withFileTypes: true })
     return { entries: entries.map((entry) => ({ name: entry.name, isDir: entry.isDirectory() })).sort((a, b) => a.name.localeCompare(b.name)) }

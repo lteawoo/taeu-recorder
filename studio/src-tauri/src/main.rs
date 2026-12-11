@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 #[cfg(target_os = "macos")]
 use std::sync::OnceLock;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::ipc::Channel;
@@ -74,6 +74,33 @@ fn write_text(path: String, content: String) -> Result<(), String> {
 #[tauri::command]
 fn exists(path: String) -> bool {
     Path::new(&path).exists()
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileStamp {
+    size: u64,
+    modified_ms: u64,
+}
+
+#[tauri::command]
+fn file_stamp(path: String) -> Option<FileStamp> {
+    let file = fs::metadata(path).ok()?;
+    if !file.is_file() {
+        return None;
+    }
+    let modified_ms = file
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_millis()
+        .try_into()
+        .ok()?;
+    Some(FileStamp {
+        size: file.len(),
+        modified_ms,
+    })
 }
 
 #[tauri::command]
@@ -400,6 +427,7 @@ fn main() {
             read_text,
             write_text,
             exists,
+            file_stamp,
             list_dir,
             engine_root,
             projects_dir,
