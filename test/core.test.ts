@@ -47,15 +47,24 @@ describe('parseSpeed', () => {
     }
   })
 
-  it('recognizes symlinked CLI entry paths', () => {
+  it('recognizes symlinked CLI entry paths', (t) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'tvr-cli-entry-'))
     try {
       const real = path.join(dir, 'cli.ts')
       const link = path.join(dir, 'cli-link.ts')
       writeFileSync(real, '')
-      symlinkSync(real, link)
-      assert.equal(isCliEntry(link, pathToFileURL(real).href), true)
       assert.equal(isCliEntry(undefined, pathToFileURL(real).href), false)
+      try {
+        symlinkSync(real, link)
+      } catch (error) {
+        // Windows needs Developer Mode or admin rights to create a symlink
+        if (process.platform === 'win32' && (error as NodeJS.ErrnoException).code === 'EPERM') {
+          t.skip('creating a symlink needs Developer Mode or admin rights on Windows')
+          return
+        }
+        throw error
+      }
+      assert.equal(isCliEntry(link, pathToFileURL(real).href), true)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
