@@ -36,6 +36,15 @@ describe('extractSceneFromTool', () => {
     assert.equal(extractSceneFromTool('C:\\demo\\scenes\\login.ts'), 'login')
   })
 
+  it('does not read later commands or quoted text as a scene argument', () => {
+    assert.equal(extractSceneFromTool('tvr record /tmp/demo; echo done'), null)
+    assert.equal(extractSceneFromTool('tvr frames /tmp/demo; ls -la'), null)
+    assert.equal(extractSceneFromTool("echo 'tvr record /tmp/demo nonexistent'"), null)
+    assert.equal(extractSceneFromTool('Read scenes/checkout.ts.bak'), null)
+    assert.equal(extractSceneFromTool('git status && tvr record /tmp/demo checkout'), 'checkout')
+    assert.equal(extractSceneFromTool("/bin/zsh -lc 'tvr record /tmp/demo checkout'"), 'checkout')
+  })
+
   it('detects .takes directories and targeted record/frames commands without false positives', () => {
     assert.equal(extractSceneFromTool('Read .takes/checkout/failed.yml'), 'checkout')
     assert.equal(extractSceneFromTool('Read .takes/..'), null)
