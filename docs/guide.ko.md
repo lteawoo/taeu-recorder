@@ -19,6 +19,7 @@
 tvr make <project>             # 전부 찍고 한 편으로 만든다 → <project>/out/<이름>.mp4
 tvr record <project> <장면>    # 그 장면만 다시 찍는다
 tvr render <project>           # 자막·표지를 고친 뒤 다시 합성만 한다
+tvr render <project> --gif     # 2-pass 팔레트 GIF도 함께 만든다 → <project>/out/<이름>.gif
 ```
 
 `record`에 `--headed`를 주면 브라우저 창을 띄우고, `--speed 1.2`를 주면 이동·확대·대기·타이핑이 그만큼 빨라진다.

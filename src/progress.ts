@@ -2,6 +2,7 @@ export type ProgressEvent =
   | { stage: 'record'; current: number; total: number; scene: string }
   | { stage: 'overlay'; current: number; total: number }
   | { stage: 'encode'; percent: number }
+  | { stage: 'gif'; percent: number }
 
 export type ProgressReporter = (event: ProgressEvent) => void
 

@@ -14,8 +14,9 @@ const MESSAGES = {
   usage: {
     en: `usage:
   tvr record <project> [scene...] [--headed] [--speed n]   record scenes (only the named ones, if given)
-  tvr render <project>                                     compose the recorded scenes with covers, labels and captions
-  tvr make <project>                                       record everything, then render
+  tvr render <project> [--gif] [--gif-width px] [--gif-fps n]
+                                                           compose the recorded scenes with covers, labels and captions (optionally also export GIF)
+  tvr make <project> [--gif]                               record everything, then render
   tvr login <project> [url]                                open a window to sign in yourself and keep that session in the project
   tvr probe <project> [url] [--do action]... [--zoom sel] [--save name]
                                                            open a page and report its address, scrolling, elements and a capture
@@ -26,8 +27,9 @@ const MESSAGES = {
   options: --lang <en|ko>                                  language of these messages (default en)`,
     ko: `usage:
   tvr record <project> [scene...] [--headed] [--speed n]   장면을 찍는다(장면 이름을 주면 그 장면만)
-  tvr render <project>                                     찍어 둔 장면에 표지·표기·자막을 얹어 한 편으로 만든다
-  tvr make <project>                                       전부 찍고 바로 만든다
+  tvr render <project> [--gif] [--gif-width px] [--gif-fps n]
+                                                           찍어 둔 장면에 표지·표기·자막을 얹어 한 편으로 만든다(--gif로 GIF 함께 생성)
+  tvr make <project> [--gif]                               전부 찍고 바로 만든다
   tvr login <project> [url]                                창을 띄워 직접 로그인하고 그 상태를 프로젝트에 남긴다
   tvr probe <project> [url] [--do action]... [--zoom sel] [--save name]
                                                            화면을 열어 주소·스크롤 구조·요소 목록·캡처를 남긴다
