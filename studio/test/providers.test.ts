@@ -10,6 +10,7 @@ import {
   createAgyParser,
   createClaudeParser,
   createCodexParser,
+  parseAgyAuth,
   parseAgyModels,
   parseClaudeAuth,
   parseCodexAuth,
@@ -79,6 +80,20 @@ describe('claude-code protocol', () => {
     assert.deepEqual(result, [{ kind: 'result', ok: true, text: 'Done', seconds: 2.5, costUsd: 0.012, turns: 2 }])
 
     assert.deepEqual(parser.push('plain stderr line'), [{ kind: 'raw', text: 'plain stderr line' }])
+  })
+
+  it('parses agy login --status output', () => {
+    assert.deepEqual(
+      parseAgyAuth({ code: 0, lines: ['Signed in as someone@example.com (Google Cloud / Enterprise, project: demo, tier: standard).'] }),
+      { loggedIn: true, detail: 'Google Cloud / Enterprise' },
+    )
+    assert.deepEqual(parseAgyAuth({ code: 0, lines: ['Signed in as someone@example.com.'] }), { loggedIn: true, detail: undefined })
+    assert.deepEqual(
+      parseAgyAuth({ code: 0, lines: ['A new version is available.', 'Signed in as someone@example.com (Google OAuth).'] }),
+      { loggedIn: true, detail: 'Google OAuth' },
+    )
+    assert.deepEqual(parseAgyAuth({ code: 0, lines: ['Something else'] }), { loggedIn: false })
+    assert.deepEqual(parseAgyAuth({ code: 1, lines: ["Error: not signed in; run 'agy.exe login' to sign in"] }), { loggedIn: false })
   })
 
   it('parses claude auth status output', () => {

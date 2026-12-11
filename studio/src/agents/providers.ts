@@ -13,6 +13,7 @@ import {
   createAgyParser,
   createClaudeParser,
   createCodexParser,
+  parseAgyAuth,
   parseAgyModels,
   parseClaudeAuth,
   parseCodexAuth,
@@ -98,7 +99,7 @@ const claudeCode: AgentProvider = {
       program: 'winget',
       args: ['install', '--id', 'Anthropic.ClaudeCode', '-e', '--accept-source-agreements', '--accept-package-agreements'],
     },
-    loginCommand: { program: 'claude', args: ['auth', 'login'] },
+    loginCommand: 'claude auth login',
   },
   buildCommand: (input) => buildClaudeCommand(withEngine(input)),
   createParser: () => createClaudeParser(sessionStart),
@@ -140,7 +141,7 @@ const codex: AgentProvider = {
       program: 'winget',
       args: ['install', '--id', 'OpenAI.Codex', '-e', '--accept-source-agreements', '--accept-package-agreements'],
     },
-    loginCommand: { program: 'codex', args: ['login'] },
+    loginCommand: 'codex login',
   },
   listModels: {
     program: 'codex',
@@ -177,11 +178,13 @@ const antigravity: AgentProvider = {
   env: {
     program: 'agy',
     versionArgs: ['--version'],
-    authArgs: null,
+    authArgs: ['login', '--status'],
+    parseAuth: parseAgyAuth,
     windowsInstall: {
       program: 'winget',
       args: ['install', '--id', 'Google.AntigravityCLI', '-e', '--accept-source-agreements', '--accept-package-agreements'],
     },
+    loginCommand: 'agy',
   },
   listModels: {
     program: 'agy',

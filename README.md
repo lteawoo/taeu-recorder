@@ -67,7 +67,7 @@ The installer carries its own Node runtime and FFmpeg, so the PC needs nothing e
 
    > Zoom into the to-do input, add "Buy groceries", then mark the first item as done. Add captions.
 
-![The start screen: four environment checks with install and sign-in buttons, and three ways to start](docs/images/welcome.png)
+![The start screen: four environment checks with install buttons and sign-in commands, and three ways to start](docs/images/welcome.png)
 
 ## How it works
 

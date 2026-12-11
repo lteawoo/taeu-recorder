@@ -29,10 +29,11 @@ export interface ProviderAuthResult {
 export interface ProviderEnvCheck {
   program: string
   versionArgs: string[]
-  authArgs: string[] | null
-  parseAuth?(outcome: { code: number | null; lines: string[] }): ProviderAuthResult
+  authArgs: string[]
+  parseAuth(outcome: { code: number | null; lines: string[] }): ProviderAuthResult
   windowsInstall?: { program: string; args: string[] }
-  loginCommand?: { program: string; args: string[] }
+  /** 사용자가 터미널에서 직접 칠 로그인 명령. 로그인 방식을 고르는 단계가 CLI마다 있어 앱이 대신 실행하지 않는다 */
+  loginCommand: string
 }
 
 export interface ProviderModelDiscovery {
@@ -445,6 +446,17 @@ export function parseCodexAuth(outcome: { code: number | null; lines: string[] }
   const first = outcome.lines.map((line) => line.trim()).find(Boolean) ?? ''
   if (outcome.code === 0 && /logged in/i.test(first)) {
     return { loggedIn: true, detail: first.replace(/^logged in(?:\s+using)?\s*/i, '').trim() || undefined }
+  }
+  return { loggedIn: false }
+}
+
+/** `agy login --status`: exit 0 and "Signed in as <account> (<plan>, project: …)." when signed in, exit 1 otherwise */
+export function parseAgyAuth(outcome: { code: number | null; lines: string[] }): ProviderAuthResult {
+  // 업데이트 알림 같은 줄이 앞에 올 수 있어 상태 줄을 찾아 본다
+  const status = outcome.lines.map((line) => line.trim()).find((line) => /^signed in as /i.test(line))
+  if (outcome.code === 0 && status) {
+    // 계정 주소는 화면에 내지 않고 요금제 이름만 보인다
+    return { loggedIn: true, detail: /\(([^,)]+)/.exec(status)?.[1].trim() || undefined }
   }
   return { loggedIn: false }
 }
