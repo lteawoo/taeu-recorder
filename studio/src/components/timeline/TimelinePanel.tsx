@@ -65,6 +65,7 @@ export function TimelinePanel({ view, files, problems, selection, onSelect, onMo
             index={index}
             count={view.timeline.length}
             take={item.kind === 'scene' ? files.takes[item.scene] : undefined}
+            hasFailure={item.kind === 'scene' && Boolean(files.failures[item.scene])}
             fileMissing={item.kind === 'scene' && !files.sceneFiles.includes(item.scene)}
             selected={selection === index}
             invalid={invalidItems.has(index)}

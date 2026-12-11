@@ -1,5 +1,5 @@
 import { CAPTION_POSITIONS, type CaptionPosition } from '@engine/theme'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Sparkles, Trash2 } from 'lucide-react'
 import { ActionMenu } from '@/components/ActionMenu'
 import { Field } from '@/components/form/Field'
 import { NumberField } from '@/components/form/NumberField'
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { type MessageKey, t } from '@/i18n'
+import { formatSeconds } from '@/lib/format'
 import type { Caption, TimeRef } from '@/project/document'
 
 const POSITION_DEFAULT = '__default__'
@@ -26,6 +27,8 @@ interface Props {
   index: number
   count: number
   marks: Record<string, number>
+  /** 장면 촬영본 프리뷰가 열려 있을 때 현재 재생 시각(초) */
+  takeTime: number | null
   onAt: (at: TimeRef) => void
   onUntil: (until: TimeRef | undefined) => void
   onOffset: (offset: number | undefined) => void
@@ -36,7 +39,7 @@ interface Props {
   onAsk: () => void
 }
 
-export function CaptionCard({ caption, index, count, marks, onAt, onUntil, onOffset, onPosition, onText, onMove, onRemove, onAsk }: Props) {
+export function CaptionCard({ caption, index, count, marks, takeTime, onAt, onUntil, onOffset, onPosition, onText, onMove, onRemove, onAsk }: Props) {
   const invalidPosition = caption.position !== undefined && !(CAPTION_POSITIONS as readonly string[]).includes(caption.position)
   return (
     <ActionMenu
@@ -76,10 +79,42 @@ export function CaptionCard({ caption, index, count, marks, onAt, onUntil, onOff
       />
       <div className="grid grid-cols-[1fr_1fr] gap-2">
         <Field label={t('caption.at')}>
-          <TimeSelect label={t('caption.atShort')} value={caption.at} marks={marks} onChange={(at) => onAt(at ?? 'start')} />
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <TimeSelect label={t('caption.atShort')} value={caption.at} marks={marks} onChange={(at) => onAt(at ?? 'start')} />
+            </div>
+            {takeTime !== null && (
+              <Button
+                variant="outline"
+                size="icon-xs"
+                className="size-7 shrink-0"
+                aria-label={t('caption.usePreviewTime', { time: formatSeconds(takeTime) })}
+                title={t('caption.usePreviewTime', { time: formatSeconds(takeTime) })}
+                onClick={() => onAt(takeTime)}
+              >
+                <Clock className="size-3.5 text-sky-300" />
+              </Button>
+            )}
+          </div>
         </Field>
         <Field label={t('caption.until')}>
-          <TimeSelect label={t('caption.untilShort')} value={caption.until} marks={marks} emptyLabel={t('caption.untilNext')} onChange={onUntil} />
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <TimeSelect label={t('caption.untilShort')} value={caption.until} marks={marks} emptyLabel={t('caption.untilNext')} onChange={onUntil} />
+            </div>
+            {takeTime !== null && (
+              <Button
+                variant="outline"
+                size="icon-xs"
+                className="size-7 shrink-0"
+                aria-label={t('caption.usePreviewTime', { time: formatSeconds(takeTime) })}
+                title={t('caption.usePreviewTime', { time: formatSeconds(takeTime) })}
+                onClick={() => onUntil(takeTime)}
+              >
+                <Clock className="size-3.5 text-sky-300" />
+              </Button>
+            )}
+          </div>
         </Field>
       </div>
       <div className="grid grid-cols-[1fr_1fr] gap-2">

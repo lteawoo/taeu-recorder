@@ -153,7 +153,7 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
               <SelectItem value={NEW_CONVERSATION}>{t('agent.newConversation')}</SelectItem>
               {agent.conversations.map((conversation) => (
                 <SelectItem key={conversation.id} value={conversation.id}>
-                  <span className="truncate">{conversation.title}</span>
+                  <span className="truncate">{conversation.title}</span>{' '}
                   <span className="shrink-0 text-xs text-muted-foreground">
                     {formatDateTime(conversation.updatedAt)} · ${conversation.costUsd.toFixed(4)}
                   </span>

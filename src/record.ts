@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Page } from 'playwright-core'
 import type { Scene } from './index.ts'
@@ -81,6 +81,8 @@ export async function record(project: Project, options: RecordOptions): Promise<
       }
       const take: Take = { duration, marks, recordedAt: new Date().toISOString() }
       writeFileSync(path.join(dir, 'take.json'), JSON.stringify(take, null, 2))
+      rmSync(path.join(dir, 'failed.png'), { force: true })
+      rmSync(path.join(dir, 'failed.yml'), { force: true })
       saveStore()
       await scene.cleanup?.(sceneContext)
       saveStore()

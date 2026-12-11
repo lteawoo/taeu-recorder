@@ -25,6 +25,7 @@ interface Props {
   item: SceneItem
   index: number
   take: Take | undefined
+  takeTime: number | null
   systems: string[]
   problems: string[]
   edit: ProjectState['edit']
@@ -47,7 +48,7 @@ function TakeSummary({ take }: { take: Take | undefined }) {
   )
 }
 
-export function SceneForm({ item, index, take, systems, problems, edit, onAskCaption }: Props) {
+export function SceneForm({ item, index, take, takeTime, systems, problems, edit, onAskCaption }: Props) {
   const [system, feature] = item.section ?? ['', '']
   const marks = take?.marks ?? {}
   const listId = `systems-${index}`
@@ -89,6 +90,7 @@ export function SceneForm({ item, index, take, systems, problems, edit, onAskCap
             index={captionIndex}
             count={item.captions.length}
             marks={marks}
+            takeTime={takeTime}
             onAt={(at) => edit((doc) => setCaptionAt(doc, index, captionIndex, at))}
             onUntil={(until) => edit((doc) => setCaptionUntil(doc, index, captionIndex, until))}
             onOffset={(offset) => edit((doc) => setCaptionOffset(doc, index, captionIndex, offset))}

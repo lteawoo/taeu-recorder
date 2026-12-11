@@ -7,6 +7,7 @@ import { ProjectForm } from '@/components/inspector/ProjectForm'
 import { SceneForm } from '@/components/inspector/SceneForm'
 import { SetupForm } from '@/components/inspector/SetupForm'
 import { ThemeForm } from '@/components/inspector/ThemeForm'
+import type { ScenePlayhead } from '@/components/preview/PreviewPanel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { t } from '@/i18n'
 import { type ProjectView, setSite } from '@/project/document'
@@ -25,6 +26,7 @@ interface Props {
   tab: InspectorTab
   onTab: (tab: InspectorTab) => void
   onPreview: (mode: PreviewMode) => void
+  scenePlayhead: ScenePlayhead | null
   target: AgentTarget | null
   /** 속성이나 디자인 옆 AI 버튼. 그 값을 대상으로 잡고 AI 탭으로 넘어간다 */
   onAsk: (target: AgentTarget) => void
@@ -44,7 +46,15 @@ interface Props {
 
 export type InspectorTab = 'setup' | 'properties' | 'design' | 'agent'
 
-function Properties({ view, files, project, selection, systems, onAsk }: Pick<Props, 'view' | 'files' | 'project' | 'selection' | 'systems' | 'onAsk'>) {
+function Properties({
+  view,
+  files,
+  project,
+  selection,
+  systems,
+  scenePlayhead,
+  onAsk,
+}: Pick<Props, 'view' | 'files' | 'project' | 'selection' | 'systems' | 'scenePlayhead' | 'onAsk'>) {
   const problems = project.problems.filter((problem) => problem.item === selection && !problem.themePath).map((problem) => problem.message)
   const item = selection === null ? undefined : view.timeline[selection]
   if (selection === null || !item) {
@@ -58,6 +68,7 @@ function Properties({ view, files, project, selection, systems, onAsk }: Pick<Pr
       item={item}
       index={selection}
       take={files.takes[item.scene]}
+      takeTime={scenePlayhead?.scene === item.scene ? scenePlayhead.time : null}
       systems={[...new Set([...Object.keys(view.systems), ...systems])]}
       problems={problems}
       edit={project.edit}
@@ -67,7 +78,7 @@ function Properties({ view, files, project, selection, systems, onAsk }: Pick<Pr
 }
 
 export function InspectorPanel(props: Props) {
-  const { view, files, project, selection, systems, tab, onTab, onPreview, target, onAsk, onClearTarget, onApply, agent, agentBlocked } = props
+  const { view, files, project, selection, systems, tab, onTab, onPreview, scenePlayhead, target, onAsk, onClearTarget, onApply, agent, agentBlocked } = props
   const { projectDir, setup, busy, filesVersion, onLogin, onExplore } = props
   const themeProblems = project.problems.filter((problem) => problem.themePath).map((problem) => problem.message)
 
@@ -106,7 +117,7 @@ export function InspectorPanel(props: Props) {
         />
       </TabsContent>
       <TabsContent value="properties" className="min-h-0 flex-1 overflow-y-auto p-3">
-        <Properties view={view} files={files} project={project} selection={selection} systems={systems} onAsk={onAsk} />
+        <Properties view={view} files={files} project={project} selection={selection} systems={systems} scenePlayhead={scenePlayhead} onAsk={onAsk} />
       </TabsContent>
       <TabsContent value="design" className="min-h-0 flex-1 overflow-y-auto p-3">
         <ThemeForm view={view} systems={systems} problems={themeProblems} edit={project.edit} onPreview={onPreview} onAsk={(group) => onAsk({ kind: 'theme', group })} />
