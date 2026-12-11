@@ -106,3 +106,25 @@ export function renderedItemIndices(segments: readonly RenderedSegment[], curren
   }
   return mapped
 }
+
+export interface CaptionRange extends CaptionBar {
+  text: string
+}
+
+const SRT_TIME = String.raw`\d{2,}:\d{2}:\d{2},\d{3}`
+
+export function renderedCaptionRanges(text: string): CaptionRange[] {
+  const cue = new RegExp(`^\\d+\\n(${SRT_TIME})[ \\t]+-->[ \\t]+(${SRT_TIME})[^\\n]*\\n`, 'gm')
+  const normalized = text.replace(/\r\n?/g, '\n')
+  const headers = [...normalized.matchAll(cue)]
+  const seconds = (stamp: string) => {
+    const [hour, minute, second] = stamp.replace(',', '.').split(':').map(Number)
+    return hour * 3600 + minute * 60 + second
+  }
+  return headers.flatMap((header, index) => {
+    const from = seconds(header[1])
+    const to = seconds(header[2])
+    const content = normalized.slice(header.index + header[0].length, headers[index + 1]?.index).trim()
+    return content && Number.isFinite(from) && Number.isFinite(to) && to > from ? [{ index, from, to, text: content }] : []
+  })
+}

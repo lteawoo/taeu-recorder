@@ -101,6 +101,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const [logOpen, setLogOpen] = useState(() => localStorage.getItem(LOG_OPEN_KEY) !== 'false')
   const [filesKey, refreshFiles] = useReducer(increment, 0)
   const [previewKey, refreshPreview] = useReducer(increment, 0)
+  const [pendingSeek, setPendingSeek] = useState<number | null>(null)
+  const clearPendingSeek = useCallback(() => setPendingSeek(null), [])
   const [scenePlayhead, setScenePlayhead] = useState<ScenePlayhead | null>(null)
 
   const toggleLog = useCallback(() => {
@@ -124,6 +126,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const target: AgentTarget | null = asked ?? (selected !== null && !wholeProject ? { kind: 'item', item: selected } : null)
 
   const select = (item: number | null) => {
+    clearPendingSeek()
     setSelection(item)
     setAsked(null)
     setWholeProject(false)
@@ -303,7 +306,12 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             files={files}
             problems={project.problems}
             selection={selected}
-            onSelect={select}
+            onSelect={(item) => {
+              select(item)
+              if (!designing) {
+                setPendingSeek(item)
+              }
+            }}
             onMove={(item, delta) => {
               const to = item + delta
               if (to >= 0 && to < count) {
@@ -347,6 +355,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
                 timeline={view.timeline}
                 selection={selected}
                 onSelect={select}
+                pendingSeek={pendingSeek}
+                onSeekHandled={clearPendingSeek}
                 onCaptionEdit={(index, change) => {
                   if (selected === null || selectedItem?.kind !== 'scene') {
                     return
@@ -374,7 +384,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             selection={selected}
             systems={systems}
             tab={tab}
-            onTab={setTab}
+            onTab={(next) => { clearPendingSeek(); setTab(next) }}
             onPreview={setDesignMode}
             scenePlayhead={scenePlayhead}
             target={target}

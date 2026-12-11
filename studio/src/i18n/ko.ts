@@ -129,7 +129,7 @@ export const ko: Record<keyof typeof en, string> = {
 
   'timeline.unnamed': '이름 없음',
   'timeline.projectSettings': '프로젝트 설정',
-  'timeline.count': '타임라인 {count}개',
+  'timeline.count': '구성 목록 {count}개',
   'timeline.about': '약 {duration}',
   'timeline.addCover': '표지 추가',
   'timeline.addScene': '장면 추가',
@@ -153,11 +153,12 @@ export const ko: Record<keyof typeof en, string> = {
   'menu.refine': 'AI로 다듬기…',
 
   'timeStrip.scene': '장면 타임라인',
-  'timeStrip.project': '완성 영상 타임라인',
+  'timeStrip.project': '영상 타임라인',
   'timeStrip.sceneItem': '장면',
   'timeStrip.seek': '장면 촬영본 탐색',
   'timeStrip.captionStart': '자막 {index} 시작',
   'timeStrip.captionEnd': '자막 {index} 끝',
+  'timeStrip.captionRanges': '자막 구간',
   'timeStrip.caption': '자막 {index}',
   'timeStrip.mark': '{name} · {time}',
   'timeStrip.overlap': '{time} 전환',
