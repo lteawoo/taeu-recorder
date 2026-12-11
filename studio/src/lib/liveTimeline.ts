@@ -49,6 +49,7 @@ const SCENE_FILE_RE = /(?:^|[\s"'\x60(,/\\])scenes[/\\]([A-Za-z0-9_-]+)\.ts(?=$|
 const TAKE_DIR_RE = /(?:^|[\s"'\x60(,/\\])\.takes[/\\]([A-Za-z0-9_-]+)(?:[/\\]|$|\s|["'\x60),])/
 const SHELL_WRAPPER_RE = /^(?:\S*[/\\])?(?:bash|zsh|sh)\s+-[A-Za-z]*c\s+(["'])([\s\S]*)\1$/
 const SHELL_SEGMENT_RE = /(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^"'\\;&|\n])+/g
+const PRINT_COMMAND_RE = /^\s*(?:\S*[/\\])?(?:echo|printf)(?=\s|$)/
 const ENGINE_SCENE_CMD_RE = /^\s*(?:tvr(?:\.cmd)?|node\s+\S*cli\.[cm]?[jt]s)\s+(?:record|frames)\s+(?:"[^"]+"|'[^']+'|(?!-)[^\s"'<>]+)\s+(?:"([\w-]+)"|'([\w-]+)'|([\w-]+))(?=$|\s)/
 
 /** project.yml 타임라인에 아직 등록되지 않은 scenes/*.ts 파일 이름 목록 */
@@ -69,20 +70,19 @@ export function activeRecordingScene(progress: EngineProgress | null): string | 
 
 /** AI 툴 요약 문자열에서 작업 대상 장면 이름을 추출한다 */
 export function extractSceneFromTool(summary: string): string | null {
-  const fileMatch = SCENE_FILE_RE.exec(summary)
-  if (fileMatch) {
-    return fileMatch[1]
-  }
-  const takeMatch = TAKE_DIR_RE.exec(summary)
-  if (takeMatch) {
-    return takeMatch[1]
-  }
   const command = SHELL_WRAPPER_RE.exec(summary.trim())?.[2] ?? summary
   for (const [segment] of command.matchAll(SHELL_SEGMENT_RE)) {
+    if (PRINT_COMMAND_RE.test(segment)) {
+      continue
+    }
     const match = ENGINE_SCENE_CMD_RE.exec(segment)
     const scene = match?.[1] ?? match?.[2] ?? match?.[3]
     if (scene && !scene.startsWith('-')) {
       return scene
+    }
+    const file = SCENE_FILE_RE.exec(segment) ?? TAKE_DIR_RE.exec(segment)
+    if (file) {
+      return file[1]
     }
   }
   return null
