@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { type Document, isSeq } from 'yaml'
+import { type Document, isMap, isSeq } from 'yaml'
 import { bridge } from '@/bridge'
 import { useLanguage } from '@/i18n'
 import { joinPath } from '@/lib/paths'
@@ -17,6 +17,26 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 async function readProject(dir: string): Promise<Loaded> {
   const doc = parseProject(await bridge.readText(joinPath(dir, 'project.yml')))
   return { dir, doc, savedText: stringifyProject(doc) }
+}
+
+function hasTimelineItems(doc: Document): boolean {
+  const name = doc.get('name')
+  const timeline = doc.get('timeline', true)
+  if (typeof name !== 'string' || name.trim() === '' || !isSeq(timeline) || timeline.items.length === 0) {
+    return false
+  }
+  return timeline.items.every((item) => {
+    if (!isMap(item)) {
+      return false
+    }
+    if (item.has('cover')) {
+      const cover = item.get('cover', true)
+      const title = isMap(cover) ? cover.get('title') : null
+      return typeof title === 'string' && title.trim() !== ''
+    }
+    const scene = item.get('scene')
+    return typeof scene === 'string' && /^[\w-]+$/.test(scene)
+  })
 }
 
 export function useProject(dir: string | null) {
@@ -129,12 +149,8 @@ export function useProject(dir: string | null) {
       if (seq !== requestSeq.current || currentDir.current !== targetDir || latestLoaded?.dir !== targetDir) {
         return
       }
-      if (silent) {
-        const name = next.doc.get('name')
-        const timeline = next.doc.get('timeline', true)
-        if (typeof name !== 'string' || name.trim() === '' || !isSeq(timeline) || timeline.items.length === 0) {
-          return
-        }
+      if (silent && !hasTimelineItems(next.doc)) {
+        return
       }
       if (!force && next.savedText === latestLoaded.savedText) {
         dismissedDiskChange.current = null
