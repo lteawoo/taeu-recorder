@@ -15,20 +15,29 @@ export function inject(opts) {
   } catch (e) {}
   const st = { s: 1, tx: 0, ty: 0, x: saved ? saved.x : 0, y: saved ? saved.y : 0, placed: !!saved }
   const EASE = 'cubic-bezier(.65,0,.35,1)'
+  const fx = (opts && opts.effects) || {}
+  const pointerSize = typeof fx.pointerSize === 'number' && fx.pointerSize >= 16 && fx.pointerSize <= 64 ? fx.pointerSize : 34
+  const pointerFill = typeof fx.pointerFill === 'string' && /^#[0-9a-fA-F]{6}$/.test(fx.pointerFill) ? fx.pointerFill : '#111111'
+  const pointerStroke = typeof fx.pointerStroke === 'string' && /^#[0-9a-fA-F]{6}$/.test(fx.pointerStroke) ? fx.pointerStroke : '#ffffff'
+  const rippleColor = typeof fx.rippleColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(fx.rippleColor) ? fx.rippleColor : '#2563eb'
+  const spotColor = typeof fx.spotColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(fx.spotColor) ? fx.spotColor : '#60a5fa'
+  const dimOpacity = typeof fx.dimOpacity === 'number' && fx.dimOpacity >= 0 && fx.dimOpacity <= 1 ? fx.dimOpacity : 0.5
+  const tipX = Math.round((pointerSize * 5) / 34)
+  const tipY = Math.round((pointerSize * 3) / 34)
 
   const css = document.createElement('style')
   css.textContent = `
-    .tvr-cursor{position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;width:34px;height:34px;opacity:0;
+    .tvr-cursor{position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;width:${pointerSize}px;height:${pointerSize}px;opacity:0;
       filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));will-change:transform}
     .tvr-cursor.on{opacity:1}
     .tvr-ring{position:fixed;left:0;top:0;z-index:2147483646;pointer-events:none;width:72px;height:72px;margin:-36px 0 0 -36px;
-      border-radius:50%;background:rgba(37,99,235,.28);border:2px solid rgba(37,99,235,.75);animation:tvr-ring .55s ease-out forwards}
+      border-radius:50%;background:color-mix(in srgb,${rippleColor} 28%,transparent);border:2px solid color-mix(in srgb,${rippleColor} 75%,transparent);animation:tvr-ring .55s ease-out forwards}
     @keyframes tvr-ring{from{scale:.15;opacity:1}to{scale:1;opacity:0}}
     .tvr-spot{position:fixed;left:0;top:0;z-index:2147483640;pointer-events:none;opacity:0;
-      box-shadow:0 0 0 3px #60a5fa,0 0 0 8px rgba(96,165,250,.28),0 0 0 9999px rgba(15,23,42,.5);transition:opacity .35s ease}
+      box-shadow:0 0 0 3px ${spotColor},0 0 0 8px color-mix(in srgb,${spotColor} 28%,transparent),0 0 0 9999px rgba(15,23,42,${dimOpacity});transition:opacity .35s ease}
     .tvr-spot.on{opacity:1}
     .tvr-spot.move{transition:opacity .35s ease,left .5s ${EASE},top .5s ${EASE},width .5s ${EASE},height .5s ${EASE}}
-    .tvr-spot.tagged{box-shadow:0 0 0 3px #a78bfa,0 0 0 9px rgba(167,139,250,.35),0 0 26px 10px rgba(139,92,246,.45),0 0 0 9999px rgba(15,23,42,.5)}
+    .tvr-spot.tagged{box-shadow:0 0 0 3px #a78bfa,0 0 0 9px rgba(167,139,250,.35),0 0 26px 10px rgba(139,92,246,.45),0 0 0 9999px rgba(15,23,42,${dimOpacity})}
     .tvr-tag{position:absolute;left:-3px;bottom:100%;margin-bottom:12px;display:none;white-space:nowrap;
       background:linear-gradient(100deg,#7c3aed,#2563eb);color:#fff;font:700 17px/1 'Pretendard Variable',Pretendard,'Malgun Gothic',sans-serif;
       padding:9px 15px;border-radius:999px;box-shadow:0 6px 18px rgba(76,29,149,.45);letter-spacing:-.01em}
@@ -48,13 +57,13 @@ export function inject(opts) {
   }
   const cursor = el(
     'tvr-cursor',
-    '<svg viewBox="0 0 24 24" width="34" height="34"><path d="M4 2.5v17.2l4.6-4.3 3 6.9 2.9-1.3-3-6.8h6.3z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+    `<svg viewBox="0 0 24 24" width="${pointerSize}" height="${pointerSize}"><path d="M4 2.5v17.2l4.6-4.3 3 6.9 2.9-1.3-3-6.8h6.3z" fill="${pointerFill}" stroke="${pointerStroke}" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
   )
   const spot = el('tvr-spot', '<span class="tvr-tag"></span>')
 
   const place = (ms) => {
     cursor.style.transition = ms ? `transform ${ms}ms cubic-bezier(.45,.05,.2,1)` : 'none'
-    cursor.style.transform = `translate(${st.x - 5}px,${st.y - 3}px)`
+    cursor.style.transform = `translate(${st.x - tipX}px,${st.y - tipY}px)`
     cursor.classList.toggle('on', st.placed)
   }
   const apply = (ms) => {

@@ -148,6 +148,20 @@ export const themeGroups: ThemeGroup[] = [
     preview: null,
     fields: [seconds('transition.cover', 'timeline.cover'), seconds('transition.caption', 'theme.group.caption'), seconds('transition.section', 'theme.group.section')],
   },
+  {
+    id: 'effects',
+    title: 'theme.group.effects',
+    note: 'theme.group.effects.note',
+    preview: null,
+    fields: [
+      px('effects.pointerSize', 'theme.pointerSize', { min: 16, max: 64 }),
+      opacity('effects.dimOpacity', 'theme.dimOpacity'),
+      color('effects.pointerFill', 'theme.pointerFill'),
+      color('effects.pointerStroke', 'theme.pointerStroke'),
+      color('effects.rippleColor', 'theme.rippleColor'),
+      color('effects.spotColor', 'theme.spotColor'),
+    ],
+  },
 ]
 
 export const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
