@@ -5,6 +5,7 @@ import { type IncomingMessage, type ServerResponse, createServer } from 'node:ht
 import os from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
+import { pipeline } from 'node:stream/promises'
 
 const PORT = Number(process.env.STUDIO_BRIDGE_PORT ?? 1421)
 const ENGINE_ROOT = path.resolve(import.meta.dirname, '..')
@@ -40,7 +41,7 @@ function pickFolder(): Promise<{ path: string | null; native: boolean }> {
 }
 
 function killTree(child: ChildProcess) {
-  if (child.pid === undefined || child.exitCode !== null) {
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) {
     return
   }
   if (WINDOWS) {
@@ -95,6 +96,8 @@ async function readBody(request: IncomingMessage): Promise<any> {
 // 에이전트가 `tvr`로 엔진 명령을 부를 수 있게 PATH 앞에 둔다(설치본에서는 앱이 같은 일을 한다)
 const TOOL_PATH = [path.join(import.meta.dirname, 'shims'), process.env.PATH ?? ''].join(path.delimiter)
 
+const EXIT_GRACE_MS = 2000
+
 function run(body: RunBody, response: ServerResponse) {
   const child = spawn(body.program, body.args, {
     cwd: body.cwd,
@@ -104,15 +107,41 @@ function run(body: RunBody, response: ServerResponse) {
     detached: !WINDOWS,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
+  let ended = false
+  let graceTimer: NodeJS.Timeout | undefined
   const send = (event: unknown) => {
-    response.write(`data: ${JSON.stringify(event)}\n\n`)
+    if (!ended && !response.writableEnded && !response.destroyed) {
+      response.write(`data: ${JSON.stringify(event)}\n\n`)
+    }
+  }
+  const forget = () => {
+    if (children.get(body.id) === child) {
+      children.delete(body.id)
+    }
+  }
+  const finish = (code: number | null) => {
+    if (ended) {
+      return
+    }
+    clearTimeout(graceTimer)
+    forget()
+    send({ type: 'exit', code })
+    ended = true
+    if (!response.writableEnded && !response.destroyed) {
+      response.end()
+    }
   }
   child.once('error', (error) => {
+    forget()
     if (!response.headersSent) {
       response.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' }).end(`${body.program}: ${error.message}`)
     }
   })
   child.once('spawn', () => {
+    if (response.destroyed) {
+      killTree(child)
+      return
+    }
     children.set(body.id, child)
     response.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' })
     response.flushHeaders()
@@ -121,10 +150,16 @@ function run(body: RunBody, response: ServerResponse) {
         send({ type: 'line', stream, line })
       })
     }
+    child.once('exit', (code) => {
+      forget()
+      graceTimer = setTimeout(() => {
+        child.stdout?.destroy()
+        child.stderr?.destroy()
+        finish(code)
+      }, EXIT_GRACE_MS)
+    })
     child.once('close', (code) => {
-      children.delete(body.id)
-      send({ type: 'exit', code })
-      response.end()
+      finish(code)
     })
     // 화면이 새로고침되거나 닫히면 받을 곳이 없으므로 프로세스도 끝낸다
     response.once('close', () => {
@@ -140,7 +175,7 @@ async function sendFile(request: IncomingMessage, response: ServerResponse, file
   const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? '')
   if (!range) {
     response.writeHead(200, { ...headers, 'content-length': info.size })
-    createReadStream(file).pipe(response)
+    await pipeline(createReadStream(file), response).catch(() => {})
     return
   }
   const start = range[1] ? Number(range[1]) : Math.max(0, info.size - Number(range[2]))
@@ -150,7 +185,7 @@ async function sendFile(request: IncomingMessage, response: ServerResponse, file
     return
   }
   response.writeHead(206, { ...headers, 'content-length': end - start + 1, 'content-range': `bytes ${start}-${end}/${info.size}` })
-  createReadStream(file, { start, end }).pipe(response)
+  await pipeline(createReadStream(file, { start, end }), response).catch(() => {})
 }
 
 // 파일을 쓰고 프로그램을 띄우는 서버라, 다른 사이트의 페이지가 브라우저를 거쳐 부르지 못하게 막는다
