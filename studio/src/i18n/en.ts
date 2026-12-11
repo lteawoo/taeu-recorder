@@ -178,6 +178,7 @@ export const en = {
   'agent.saveFailedNotRun': 'Not run because the project could not be saved. Fix the problems listed above first',
   'agent.suggestParseFailed': 'Could not read the suggestions: {text}',
   'agent.finishedCode': 'Finished (exit code {code})',
+  'agent.notStarted': 'Could not start {name}. If it is not installed, install it in Settings → Environment or pick another CLI',
   'agent.resumeFailed': 'Could not continue the previous session. The next request starts a new one',
   'agent.saveConversationFailed': 'Could not save the conversation: {error}',
   'agent.applied': 'Applied',

@@ -179,6 +179,7 @@ export const ko: Record<keyof typeof en, string> = {
   'agent.saveFailedNotRun': '저장하지 못해 실행하지 않았습니다. 위쪽 안내의 고칠 곳을 먼저 고쳐 주세요',
   'agent.suggestParseFailed': '후보를 읽지 못했습니다: {text}',
   'agent.finishedCode': '끝났습니다 (종료 코드 {code})',
+  'agent.notStarted': '{name}을(를) 실행하지 못했습니다. 설치돼 있지 않다면 설정 → 환경에서 설치하거나 다른 CLI를 고르세요',
   'agent.resumeFailed': '이전 세션을 이어 가지 못했습니다. 다음 요청은 새 세션으로 시작합니다',
   'agent.saveConversationFailed': '대화를 저장하지 못했습니다: {error}',
   'agent.applied': '적용됨',
