@@ -73,6 +73,7 @@ const claudeCode: AgentProvider = {
   label: 'Claude Code',
   enabled: true,
   models: [
+    { id: DEFAULT_MODEL, label: DEFAULT_MODEL },
     { id: 'fable', label: 'fable' },
     { id: 'opus', label: 'opus' },
     { id: 'sonnet', label: 'sonnet' },
