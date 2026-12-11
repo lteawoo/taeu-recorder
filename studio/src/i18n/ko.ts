@@ -80,6 +80,7 @@ export const ko: Record<keyof typeof en, string> = {
   'env.detail.ffmpegBundled': '앱에 들어 있습니다',
   'env.detail.ffmpegMissing': '영상 처리 도구(ffmpeg)를 찾지 못했습니다',
   'env.detail.agentMissing': '설치돼 있지 않습니다',
+  'env.detail.agentInstalling': '{name} 설치하는 중',
   'env.detail.loginNeedsAgent': 'AI CLI를 먼저 설치해야 합니다',
   'env.detail.loggedIn': '로그인됨',
   'env.detail.authOnRun': '실행 시 확인',

@@ -79,6 +79,7 @@ export const en = {
   'env.detail.ffmpegBundled': 'Bundled with the app',
   'env.detail.ffmpegMissing': 'Video tool (ffmpeg) not found',
   'env.detail.agentMissing': 'Not installed',
+  'env.detail.agentInstalling': 'Installing {name}',
   'env.detail.loginNeedsAgent': 'Install an AI CLI first',
   'env.detail.loggedIn': 'Signed in',
   'env.detail.authOnRun': 'checked on run',
