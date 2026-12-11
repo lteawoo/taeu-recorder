@@ -1,4 +1,5 @@
-import { Check, ChevronDown, CircleAlert, LoaderCircle, RefreshCw } from 'lucide-react'
+import { Check, ChevronDown, CircleAlert, Copy, LoaderCircle, RefreshCw } from 'lucide-react'
+import { copyText } from '@/components/ActionMenu'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { type MessageKey, t } from '@/i18n'
@@ -23,7 +24,7 @@ const ITEMS: Item[] = [
     action: isWindows ? { id: 'agent', label: 'env.agent.action', working: 'env.agent.working' } : undefined,
     manual: 'env.agent.manual',
   },
-  { id: 'login', title: 'env.login.title', note: 'env.login.note', action: { id: 'login', label: 'env.login.action', working: 'env.login.working' } },
+  { id: 'login', title: 'env.login.title', note: 'env.login.note' },
 ]
 
 function StatusIcon({ status }: { status: EnvironmentState['checks'][CheckId]['status'] }) {
@@ -34,7 +35,7 @@ function StatusIcon({ status }: { status: EnvironmentState['checks'][CheckId]['s
 }
 
 /** 없는 것을 채우는 버튼. AI CLI는 어느 것을 설치할지 메뉴에서 고르는 순간 설치를 시작하고, 고른 이름은 줄의 설명에 보인다 */
-function ActionButton({ action, env, blocked }: { action: NonNullable<Item['action']>; env: EnvironmentState; blocked: boolean }) {
+function ActionButton({ action, env }: { action: NonNullable<Item['action']>; env: EnvironmentState }) {
   if (env.acting === action.id) {
     return (
       <Button size="sm" variant="outline" disabled>
@@ -63,7 +64,7 @@ function ActionButton({ action, env, blocked }: { action: NonNullable<Item['acti
     )
   }
   return (
-    <Button size="sm" variant="outline" disabled={env.acting !== null || blocked} onClick={() => void env.act(action.id)}>
+    <Button size="sm" variant="outline" disabled={env.acting !== null} onClick={() => void env.act(action.id)}>
       {t(action.label)}
     </Button>
   )
@@ -76,11 +77,30 @@ function detail(item: Item, check: EnvironmentState['checks'][CheckId], env: Env
   return check.status === 'checking' ? t(item.note) : check.detail() || t(item.note)
 }
 
+/** 로그인은 CLI마다 방식을 고르는 단계가 있어 앱이 대신하지 않고, 터미널에서 칠 명령을 보여 준다 */
+function SignInCommands({ providers }: { providers: EnvironmentState['signedOut'] }) {
+  return (
+    <div className="grid gap-1 pl-7">
+      <p className="text-xs text-muted-foreground">{t('env.login.manual')}</p>
+      <ul className="grid gap-1">
+        {providers.map((provider) => (
+          <li key={provider.id} className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs">
+            <span className="w-24 text-muted-foreground">{provider.label}</span>
+            <code className="min-w-0 rounded bg-muted px-1.5 py-0.5 font-mono wrap-anywhere">{provider.env.loginCommand}</code>
+            <Button size="icon-xs" variant="ghost" aria-label={`${t('common.copy')}: ${provider.env.loginCommand}`} onClick={() => void copyText(provider.env.loginCommand)}>
+              <Copy />
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function Row({ item, env }: { item: Item; env: EnvironmentState }) {
   const check = env.checks[item.id]
-  const action = item.id === 'login' && !env.canLoginAction ? undefined : item.action
+  const action = item.action
   const working = action !== undefined && env.acting === action.id
-  const blocked = item.id === 'login' && env.checks.agent.status !== 'ok'
 
   return (
     <li data-testid={`check-${item.id}`} data-status={check.status} className="grid gap-1 border-b px-4 py-3 last:border-b-0">
@@ -90,10 +110,11 @@ function Row({ item, env }: { item: Item; env: EnvironmentState }) {
           <span className="text-sm font-medium">{t(item.title)}</span>
           <span className="truncate text-xs text-muted-foreground">{detail(item, check, env)}</span>
         </div>
-        {check.status === 'missing' && action && <ActionButton action={action} env={env} blocked={blocked} />}
+        {check.status === 'missing' && action && <ActionButton action={action} env={env} />}
       </div>
       {check.status === 'missing' && !action && item.manual && <p className="pl-7 text-xs text-muted-foreground">{t(item.manual)}</p>}
-      {check.status === 'missing' && item.id === 'login' && <p className="pl-7 text-xs text-muted-foreground">{t(item.note)}</p>}
+      {/* 명령 목록이 있으면 그 안내가 같은 말을 하므로 일반 설명은 뺀다 */}
+      {check.status === 'missing' && item.id === 'login' && (env.signedOut.length > 0 ? <SignInCommands providers={env.signedOut} /> : <p className="pl-7 text-xs text-muted-foreground">{t(item.note)}</p>)}
       {working && env.progress && <p className="truncate pl-7 font-mono text-xs text-muted-foreground">{env.progress}</p>}
     </li>
   )

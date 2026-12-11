@@ -32,7 +32,8 @@ export interface ProviderEnvCheck {
   authArgs: string[]
   parseAuth(outcome: { code: number | null; lines: string[] }): ProviderAuthResult
   windowsInstall?: { program: string; args: string[] }
-  loginCommand?: { program: string; args: string[] }
+  /** 사용자가 터미널에서 직접 칠 로그인 명령. 로그인 방식을 고르는 단계가 CLI마다 있어 앱이 대신 실행하지 않는다 */
+  loginCommand: string
 }
 
 export interface ProviderModelDiscovery {

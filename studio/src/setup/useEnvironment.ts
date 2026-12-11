@@ -11,7 +11,7 @@ export interface CheckState {
 }
 
 export type CheckId = 'browser' | 'ffmpeg' | 'agent' | 'login'
-export type ActionId = 'browser' | 'agent' | 'login'
+export type ActionId = 'browser' | 'agent'
 
 const CHECKING: CheckState = { status: 'checking', detail: () => '' }
 const INITIAL: Record<CheckId, CheckState> = { browser: CHECKING, ffmpeg: CHECKING, agent: CHECKING, login: CHECKING }
@@ -109,7 +109,7 @@ async function checkOneProvider(provider: AgentProvider, cwd: string): Promise<P
   }
 }
 
-async function checkAgents(cwd: string): Promise<{ checks: Pick<Record<CheckId, CheckState>, 'agent' | 'login'>; loginTarget: AgentProvider | null }> {
+async function checkAgents(cwd: string): Promise<{ checks: Pick<Record<CheckId, CheckState>, 'agent' | 'login'>; signedOut: AgentProvider[] }> {
   const results = await Promise.all(providers.filter((provider) => provider.enabled).map((provider) => checkOneProvider(provider, cwd)))
   const installed = results.filter((result) => result.installed)
   if (installed.length === 0) {
@@ -118,7 +118,7 @@ async function checkAgents(cwd: string): Promise<{ checks: Pick<Record<CheckId, 
         agent: { status: 'missing', detail: () => t('env.detail.agentMissing') },
         login: { status: 'missing', detail: () => t('env.detail.loginNeedsAgent') },
       },
-      loginTarget: null,
+      signedOut: [],
     }
   }
   const agent: CheckState = {
@@ -137,30 +137,27 @@ async function checkAgents(cwd: string): Promise<{ checks: Pick<Record<CheckId, 
           })
           .join(' · '),
     }
-    return { checks: { agent, login }, loginTarget: null }
+    return { checks: { agent, login }, signedOut: [] }
   }
-  const loginTarget = installed.find((result) => result.provider.env.loginCommand)?.provider ?? null
   return {
     checks: { agent, login: { status: 'missing', detail: () => t('env.detail.loginNeeded') } },
-    loginTarget,
+    signedOut: installed.map((result) => result.provider),
   }
 }
 
-function actionCommand(action: ActionId, engineRoot: string, loginTarget: AgentProvider | null, installTarget: AgentProvider | null): { program: string; args: string[] } | null {
+function actionCommand(action: ActionId, engineRoot: string, installTarget: AgentProvider | null): { program: string; args: string[] } | null {
   if (action === 'browser') {
     return { program: 'node', args: [joinPath(engineRoot, 'node_modules', 'playwright-core', 'cli.js'), 'install', 'chromium'] }
   }
-  if (action === 'agent') {
-    return installTarget?.env.windowsInstall ?? null
-  }
-  return loginTarget?.env.loginCommand ?? null
+  return installTarget?.env.windowsInstall ?? null
 }
 
-/** 촬영·합성·AI에 필요한 것이 이 PC에 있는지 확인하고, 없는 것을 대신 설치하거나 로그인시킨다 */
+/** 촬영·합성·AI에 필요한 것이 이 PC에 있는지 확인하고, 없는 것을 대신 설치한다. 로그인은 명령만 안내한다 */
 export function useEnvironment(engineRoot: string) {
   const [checks, setChecks] = useState(INITIAL)
   const [node, setNode] = useState('')
-  const [loginTarget, setLoginTarget] = useState<AgentProvider | null>(null)
+  // 설치는 됐지만 로그인하지 않은 CLI. 로그인 명령을 안내할 대상이다
+  const [signedOut, setSignedOut] = useState<AgentProvider[]>([])
   // 설치 중일 때는 무엇을 설치하는지도 함께 둔다
   const [acting, setActing] = useState<{ action: ActionId; target: AgentProvider | null } | null>(null)
   const [progress, setProgress] = useState('')
@@ -183,7 +180,7 @@ export function useEnvironment(engineRoot: string) {
     const agents = checkAgents(engineRoot).then((result) => {
       apply(result.checks)
       if (mine === round.current) {
-        setLoginTarget(result.loginTarget)
+        setSignedOut(result.signedOut)
       }
     })
     await Promise.all([engine, agents])
@@ -196,7 +193,7 @@ export function useEnvironment(engineRoot: string) {
   const act = useCallback(
     /** target은 action이 'agent'일 때 설치할 CLI */
     async (action: ActionId, target: AgentProvider | null = null) => {
-      const command = actionCommand(action, engineRoot, loginTarget, target)
+      const command = actionCommand(action, engineRoot, target)
       if (!command) {
         return
       }
@@ -215,7 +212,7 @@ export function useEnvironment(engineRoot: string) {
       setActing(null)
       await refresh()
     },
-    [engineRoot, loginTarget, refresh],
+    [engineRoot, refresh],
   )
 
   const ready = (ids: CheckId[]) => ids.every((id) => checks[id].status === 'ok')
@@ -223,7 +220,7 @@ export function useEnvironment(engineRoot: string) {
   return {
     checks,
     node,
-    canLoginAction: loginTarget !== null,
+    signedOut,
     acting: acting?.action ?? null,
     installing: acting?.action === 'agent' ? acting.target : null,
     progress,

@@ -67,7 +67,7 @@ npm run dist      # Windows → bundle/nsis/*_x64-setup.exe, macOS → bundle/dm
 
    > 할 일 입력칸을 확대해서 "장보기"를 추가하고, 첫 번째 할 일을 완료로 표시해 줘. 자막도 달아 줘.
 
-![시작 화면: 환경 네 가지의 상태와 설치·로그인 버튼, 시작하는 세 가지 길](docs/images/welcome.ko.png)
+![시작 화면: 환경 네 가지의 상태와 설치 버튼·로그인 안내, 시작하는 세 가지 길](docs/images/welcome.ko.png)
 
 ## 동작 방식
 
