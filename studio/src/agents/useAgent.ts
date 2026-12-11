@@ -64,6 +64,30 @@ function loadSettings(): AgentSettings {
   }
 }
 
+const hasStoredSettings = () => {
+  try {
+    return localStorage.getItem(STORAGE_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
+/** 프로그램이 이 PC에서 실행되는지. 실행 파일이 없으면 bridge.run이 거부된다 */
+function runs(program: string, args: string[], cwd: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    bridge
+      .run({ id: crypto.randomUUID(), program, args, cwd }, () => {}, (code) => resolve(code === 0))
+      .catch(() => resolve(false))
+  })
+}
+
+/** 목록 순서대로 보아 처음으로 설치돼 있는 CLI. 하나도 없으면 null */
+async function firstInstalled(cwd: string): Promise<AgentProvider | null> {
+  const enabled = providers.filter((provider) => provider.enabled)
+  const installed = await Promise.all(enabled.map((provider) => runs(provider.env.program, provider.env.versionArgs, cwd)))
+  return enabled.find((_, index) => installed[index]) ?? null
+}
+
 function discoverProviderModels(provider: AgentProvider, cwd: string): Promise<AgentOption[] | null> {
   const spec = provider.listModels
   if (!spec) {
@@ -109,6 +133,23 @@ export function useAgent({ engineRoot, projectDir, prepare, onFinished }: Option
       ? [...knownModels, { id: settings.model, label: settings.model }]
       : knownModels
   const model = settings.model === CUSTOM_MODEL ? settings.customModel.trim() : settings.model
+
+  // 고른 적이 없으면 목록 첫 CLI가 아니라 이 PC에 설치된 CLI로 시작한다. 그사이 사용자가 고르면 그 선택을 둔다
+  useEffect(() => {
+    if (!engineRoot || hasStoredSettings()) {
+      return
+    }
+    let stale = false
+    void firstInstalled(engineRoot).then((found) => {
+      // 그사이 대화를 시작했다면 그 대화의 CLI를 바꾸지 않는다
+      if (!stale && found && !hasStoredSettings() && !active.current) {
+        setSettings(defaults(found))
+      }
+    })
+    return () => {
+      stale = true
+    }
+  }, [engineRoot])
 
   useEffect(() => {
     if (!engineRoot || !provider.listModels || discoveredModels.has(provider.id)) {
@@ -252,7 +293,11 @@ export function useAgent({ engineRoot, projectDir, prepare, onFinished }: Option
           push([{ kind: outcome.code === 0 ? 'info' : 'error', text: t('agent.finishedCode', { code: outcome.code ?? t('common.none') }) }])
         }
       } catch (error) {
-        push([{ kind: 'error', text: error instanceof Error ? error.message : String(error) }])
+        // 실행조차 못 했으면 대개 그 CLI가 설치돼 있지 않거나 PATH에 없다
+        push([
+          { kind: 'error', text: error instanceof Error ? error.message : String(error) },
+          { kind: 'info', text: t('agent.notStarted', { name: provider.label }) },
+        ])
       }
       if (conversation.providerId !== provider.id) {
         conversation.providerId = provider.id
