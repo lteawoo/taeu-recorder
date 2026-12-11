@@ -44,7 +44,10 @@ export function captionBars(captions: readonly CaptionTiming[], take: Take) {
 export function captionTracks(bars: readonly CaptionBar[]): CaptionBar[][] {
   const tracks: CaptionBar[][] = []
   for (const bar of [...bars].sort((a, b) => a.from - b.from)) {
-    const track = tracks.find((row) => row[row.length - 1].to <= bar.from)
+    const track = tracks.find((row) => {
+      const last = row[row.length - 1]
+      return Math.max(last.to, last.from + MIN_CAPTION_SECONDS) <= bar.from + 1e-9
+    })
     if (track) {
       track.push(bar)
     } else {

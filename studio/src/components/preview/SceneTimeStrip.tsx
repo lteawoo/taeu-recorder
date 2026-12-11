@@ -85,7 +85,11 @@ export function SceneTimeStrip({ take, captions, playhead, onSeek, onEdit }: Pro
       aria-valuetext={formatSeconds(time)}
       data-testid={`caption-${bar.index}-${edge}`}
       className="absolute inset-y-0 z-10 w-3 touch-none cursor-ew-resize rounded-sm border border-sky-500/70 bg-sky-200/85 hover:bg-white focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-sky-400"
-      style={{ left: `clamp(0px, calc(${timePercent(time, duration)}% - ${edge === 'start' ? 10 : 2}px), calc(100% - 12px))` }}
+      style={{
+        left: edge === 'start'
+          ? `clamp(0px, calc(${timePercent(time, duration)}% - 10px), calc(100% - 24px))`
+          : `clamp(12px, calc(${timePercent(time, duration)}% - 2px), calc(100% - 12px))`,
+      }}
       onPointerDown={(event) => {
         if (event.button !== 0 || !grid.current || drag.current) {
           return

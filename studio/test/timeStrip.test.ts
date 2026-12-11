@@ -30,6 +30,15 @@ describe('scene time strip', () => {
     assert.deepEqual(captionEdgeChange({ at: 'hero', until: 'end' }, 'end', end, take), { until: 2.7 })
   })
 
+  it('keeps handles for zero-length captions at the same start on separate tracks', () => {
+    const bars = [
+      { index: 0, from: 0, to: 0 },
+      { index: 1, from: 0, to: 0 },
+      { index: 2, from: 0, to: 6 },
+    ]
+    assert.deepEqual(captionTracks(bars), bars.map((bar) => [bar]))
+  })
+
   it('puts overlapping bars on separate tracks and includes the actual end of the ruler', () => {
     const first = { index: 0, from: 0, to: 2 }
     const overlapping = { index: 2, from: 1.1, to: 3 }
