@@ -332,6 +332,15 @@ export function useEnvironment(): EnvironmentState {
   return state
 }
 
+/** 자동 점검을 시작하지 않고 현재 환경 상태만 읽는다(StatusBar 등 상시 마운트 UI용) */
+export function useEnvironmentSnapshot(): EnvironmentState {
+  const context = useContext(EnvironmentContext)
+  if (!context) {
+    throw new Error('useEnvironmentSnapshot must be used within EnvironmentProvider')
+  }
+  return context.state
+}
+
 export interface EnvironmentState {
   checks: Record<CheckId, CheckState>
   node: string

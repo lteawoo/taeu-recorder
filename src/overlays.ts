@@ -21,7 +21,7 @@ export function sectionOverlay(project: Project, system: string, feature: string
 }
 
 /** 그림들을 PNG로 그려 파일 경로를 돌려준다. 모양(theme)과 내용이 같은 그림은 다시 그리지 않는다 */
-export async function drawOverlays(project: Project, overlays: Overlay[]): Promise<string[]> {
+export async function drawOverlays(project: Project, overlays: Overlay[], onProgress?: (current: number, total: number) => void): Promise<string[]> {
   const css = overlayCss(project.theme, project.size)
   const dir = path.join(project.dir, '.cache', 'overlays')
   mkdirSync(dir, { recursive: true })
@@ -36,7 +36,9 @@ export async function drawOverlays(project: Project, overlays: Overlay[]): Promi
   const browser = await launchBrowser({ headless: true })
   try {
     const page = await browser.newPage({ viewport: project.size })
-    for (const { overlay, file } of missing) {
+    for (let i = 0; i < missing.length; i++) {
+      const { overlay, file } = missing[i]
+      onProgress?.(i + 1, missing.length)
       await page.setContent(`<!doctype html><meta charset="utf-8"><style>${css}</style>${overlay.html}`)
       await page.screenshot({ path: file, omitBackground: !overlay.opaque })
     }

@@ -19,15 +19,33 @@ export function ffmpegPath(): string {
 }
 
 /** ffmpeg를 끝까지 실행. 실패하면 오류 출력의 끝부분을 담아 예외 */
-export function ffmpeg(args: string[]): Promise<void> {
+export function ffmpeg(args: string[], options?: { onStdoutLine?: (line: string) => void }): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(ffmpegPath(), ['-hide_banner', '-loglevel', 'error', ...args], { stdio: ['ignore', 'ignore', 'pipe'] })
+    const onStdoutLine = options?.onStdoutLine
+    const fullArgs = ['-hide_banner', '-loglevel', 'error', ...(onStdoutLine ? ['-progress', 'pipe:1', '-nostats'] : []), ...args]
+    const child = spawn(ffmpegPath(), fullArgs, { stdio: ['ignore', onStdoutLine ? 'pipe' : 'ignore', 'pipe'] })
     let stderr = ''
-    child.stderr.on('data', (chunk) => {
+    child.stderr!.on('data', (chunk) => {
       stderr += chunk
     })
-    child.on('error', reject)
-    child.on('exit', (code) => {
+    if (onStdoutLine && child.stdout) {
+      let pending = ''
+      child.stdout.on('data', (chunk) => {
+        pending += String(chunk)
+        const lines = pending.split(/\r?\n/)
+        pending = lines.pop() ?? ''
+        for (const line of lines) {
+          onStdoutLine(line)
+        }
+      })
+      child.stdout.on('end', () => {
+        if (pending) {
+          onStdoutLine(pending)
+        }
+      })
+    }
+    child.once('error', reject)
+    child.once('close', (code) => {
       if (code === 0) {
         resolve()
       } else {

@@ -11,6 +11,7 @@ import { DesignPreview } from '@/components/preview/DesignPreview'
 import { LogPanel } from '@/components/preview/LogPanel'
 import { PreviewPanel } from '@/components/preview/PreviewPanel'
 import { TimelinePanel } from '@/components/timeline/TimelinePanel'
+import { StatusBar } from '@/components/StatusBar'
 import { TopBar } from '@/components/TopBar'
 import { Welcome } from '@/components/Welcome'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -26,6 +27,7 @@ import { type EngineJob, useEngine } from '@/run/useEngine'
 import { EnvironmentProvider } from '@/setup/useEnvironment'
 
 const DIR_KEY = 'studio.projectDir'
+const LOG_OPEN_KEY = 'studio.logOpen'
 const increment = (count: number) => count + 1
 
 function usedSystems(view: ProjectView) {
@@ -83,8 +85,17 @@ export default function App() {
   const [projectsDir, setProjectsDir] = useState('')
   const [asked, setAsked] = useState<AgentTarget | null>(null)
   const [wholeProject, setWholeProject] = useState(false)
+  const [logOpen, setLogOpen] = useState(() => localStorage.getItem(LOG_OPEN_KEY) !== 'false')
   const [filesKey, refreshFiles] = useReducer(increment, 0)
   const [previewKey, refreshPreview] = useReducer(increment, 0)
+
+  const toggleLog = useCallback(() => {
+    setLogOpen((previous) => {
+      const next = !previous
+      localStorage.setItem(LOG_OPEN_KEY, String(next))
+      return next
+    })
+  }, [])
 
   const project = useProject(dir)
   const files = useProjectFiles(dir, filesKey)
@@ -122,6 +133,10 @@ export default function App() {
 
   const onEngineDone = useCallback((job: EngineJob, ok: boolean) => {
     refreshFiles()
+    if (!ok) {
+      setLogOpen(true)
+      localStorage.setItem(LOG_OPEN_KEY, 'true')
+    }
     if (job.kind === 'render' && ok) {
       refreshPreview()
     }
@@ -314,7 +329,7 @@ export default function App() {
             ) : (
               <PreviewPanel key={dir} projectDir={dir} name={view.name} version={previewKey} />
             )}
-            <LogPanel lines={engine.lines} running={engine.running} />
+            {logOpen && <LogPanel lines={engine.lines} running={engine.running} onClose={toggleLog} />}
           </main>
           <InspectorPanel
             view={view}
@@ -359,6 +374,23 @@ export default function App() {
           }}
         />
       )}
+      <StatusBar
+        view={settings === null && dir ? view : null}
+        files={files}
+        problems={project.problems}
+        engine={engine}
+        agent={agent}
+        logOpen={logOpen}
+        onToggleLog={toggleLog}
+        onOpenAgent={() => {
+          setSettings(null)
+          setTab('agent')
+        }}
+        onSelectProblem={(item) => {
+          setSettings(null)
+          select(item)
+        }}
+      />
       </div>
     </EnvironmentProvider>
   )
