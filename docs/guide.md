@@ -6,7 +6,9 @@
 
 ## Studio
 
-Record the demo store and open **Edit preview**. Choose **Split** inside a scene or **Mark range**, move within the same scene and choose **Remove range**. Both operations preserve the take. Double-click a visible caption to edit it and save. Studio reflects saved AI changes. Capture stays in the background. Check transitions and masks in the final render.
+Select a cover or scene in **Scene**. Edit the cover in **Properties**. For simple scene scripts, edit wait times and typed text in the action list. Open **Edit script** for other actions. Complex scripts open directly in the code editor. Save the script and choose **Record scene** to update the take. Switching tabs never runs the script.
+
+Record the demo store and open **Video**. Choose **Split** inside a scene or **Mark range**, move within the same scene and choose **Remove range**. Both operations preserve the take. Double-click a visible caption to edit it and save. Studio reflects saved AI changes. Capture stays in the background. Check transitions and masks in the final render.
 
 Choose **Select multiple items**, check the rows you need and use **Copy** and **Paste** in the sequence.
 
@@ -15,14 +17,14 @@ New English examples include a Korean dictionary. Try **Render translation · ko
 | Task | Where to work |
 |---|---|
 | Reorder scenes | Drag a row number in **Sequence** on the left. Right-click a scene to duplicate it. Both entries share the same take. |
-| Find a scene | In **Final video**, click a sequence item or a block on the **Video timeline** to jump to its start in the last render. |
+| Find a scene | Choose **View last export** under **Export**. Click a sequence item or a block on the **Video timeline** to jump to its start in the last render. |
 | Check caption timing | Hover over a bar for the text and start and end times. Click it to seek to the start and see its duration. Linked captions open in **Properties**. |
-| Adjust caption timing | Select a scene and open **Scene take**. Drag the middle of a caption bar to move it or either edge to resize it. |
+| Adjust caption timing | Select a scene and choose **View take** in **Scene**. Drag the middle of a caption bar to move it or either edge to resize it. |
 | Change styles | Preview frames, captions and covers in **Design**. Render again to check final styling and transitions. |
 
 ### Edit before rendering
 
-Open **Edit preview** and press play to review the available takes and covers in sequence. The preview follows valid AI edits and new recordings in the background. A count shows how many items lack a playable range. The preview approximates transitions. Check **Final video** for the exact effect.
+Open **Video** and press play to review the available takes and covers in sequence. The preview follows valid AI edits and new recordings in the background. A count shows how many items lack a playable range. The preview approximates transitions. Check **Final video** for the exact effect.
 
 - Click the ruler inside a scene and choose **Split**. To remove a range, choose **Mark range**, move to a second point in the same scene and choose **Remove range**. Both operations preserve the take.
 - The second part uses `cutBefore: true` to avoid an extra overlap. Clear the checkbox in **Properties** to use the project transition. Open projects with this field in v0.7.0 or later.
