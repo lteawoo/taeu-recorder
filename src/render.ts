@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { MIN_CAPTION_SECONDS, captionIntervals } from './captionTiming.ts'
+import { MIN_CAPTION_SECONDS, captionIntervals, outputInterval, sceneWindow } from './captionTiming.ts'
 import { ffmpeg } from './ffmpeg.ts'
 import { type Overlay, captionOverlay, coverOverlay, drawOverlays, sectionOverlay } from './overlays.ts'
 import { type Project, type SceneItem, type Take, isScene, takeDir } from './project.ts'
@@ -19,7 +19,7 @@ interface Layer {
   text?: string
 }
 
-type Segment = { kind: 'cover'; overlay: Overlay; duration: number } | { kind: 'scene'; file: string; duration: number; layers: Layer[] }
+type Segment = { kind: 'cover'; overlay: Overlay; duration: number } | { kind: 'scene'; file: string; duration: number; layers: Layer[]; filter: string }
 
 const sameSection = (a: SceneItem | undefined, b: SceneItem | undefined) => !!a?.section && !!b?.section && a.section[0] === b.section[0] && a.section[1] === b.section[1]
 
@@ -33,11 +33,12 @@ function readTake(project: Project, name: string): Take & { file: string } {
 }
 
 export function captionLayers(item: SceneItem, take: Take, fadeSeconds = DEFAULT_THEME.transition.caption): Layer[] {
+  const window = sceneWindow(item, take.duration)
   return captionIntervals(item.captions, take).flatMap((interval, index) => {
     if (interval.kind === 'missing') {
       throw new Error(`scene "${item.scene}": caption refers to mark "${interval.reference}" but the take has ${Object.keys(take.marks).join(', ') || 'no marks'}`)
     }
-    const { from, to } = interval
+    const { from, to } = outputInterval(interval, window)
     if (to - from < MIN_CAPTION_SECONDS - 1e-9) {
       return []
     }
@@ -62,10 +63,10 @@ export function sceneBaseFilter(size: FrameSize, theme: Theme, fps: number): str
   return `fps=${fps},scale=${stage.width}:${stage.height}:flags=lanczos,pad=${size.width}:${size.height}:${stage.x}:${stage.y}:color=${padColor},setsar=1`
 }
 
-export function framedSceneFilters(video: number, backdrop: number, mask: number, frame: FrameGeometry, fps: number, output: string): string[] {
+export function framedSceneFilters(video: number, backdrop: number, mask: number, frame: FrameGeometry, fps: number, output: string, filter = ''): string[] {
   const { x, y, width, height } = frame.video
   return [
-    `[${video}:v]fps=${fps},scale=${width}:${height}:flags=lanczos,setsar=1,format=rgba[${output}_video]`,
+    `[${video}:v]${filter}fps=${fps},scale=${width}:${height}:flags=lanczos,setsar=1,format=rgba[${output}_video]`,
     `[${mask}:v]crop=${width}:${height}:${x}:${y},format=gray[${output}_mask]`,
     `[${output}_video][${output}_mask]alphamerge[${output}_masked]`,
     `[${backdrop}:v][${output}_masked]overlay=${x}:${y}:shortest=1:format=yuv444,setsar=1[${output}]`,
@@ -100,16 +101,24 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
       return { kind: 'cover', overlay: coverOverlay(item.cover.title, item.cover.sub), duration: item.cover.seconds }
     }
     const take = readTake(project, item.scene)
+    const { start, end, rate, duration } = sceneWindow(item, take.duration)
+    const edited = start > 0 || end < take.duration || rate !== 1
+    if (edited && duration < 1 / project.fps) {
+      throw new Error(`scene "${item.scene}": trim must leave at least one output frame`)
+    }
+    const filter = edited
+      ? `trim=start=${start}:end=${end},settb=AVTB,setpts=(PTS-STARTPTS)/${rate},fps=${project.fps},tpad=stop_mode=clone:stop_duration=1,trim=end_frame=${Math.round(duration * project.fps)},`
+      : ''
     const layers = captionLayers(item, take, transition.caption)
     if (item.section) {
       const prev = project.timeline[i - 1]
       const next = project.timeline[i + 1]
       // 앞뒤가 표지면 표지 전환이 대신 나타나고 사라지게 하고, 같은 표기가 이어지면 끊김 없이 둔다
       const fadeIn = prev && isScene(prev) && !sameSection(prev, item) ? transition.section : 0
-      const fadeOut = next && isScene(next) && !sameSection(item, next) ? Math.min(transition.section, take.duration) : 0
-      layers.push({ overlay: sectionOverlay(project, item.section[0], item.section[1]), from: 0, to: take.duration, fadeIn, fadeOut })
+      const fadeOut = next && isScene(next) && !sameSection(item, next) ? Math.min(transition.section, duration) : 0
+      layers.push({ overlay: sectionOverlay(project, item.section[0], item.section[1]), from: 0, to: duration, fadeIn, fadeOut })
     }
-    return { kind: 'scene', file: take.file, duration: take.duration, layers }
+    return { kind: 'scene', file: take.file, duration, layers, filter }
   })
 
   const overlays = segments.flatMap((segment) => (segment.kind === 'cover' ? [segment.overlay] : segment.layers.map((layer) => layer.overlay)))
@@ -125,7 +134,7 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
   const pngOf = new Map(overlays.map((overlay, i) => [overlay, pngs[i]]))
 
   const fps = project.fps
-  const timing = planTimeline(segments, transition, fps)
+  const timing = planTimeline(segments, transition, fps, segments.some((segment) => segment.kind === 'scene' && segment.filter !== ''))
   const inputs: string[] = []
   const graph: string[] = []
   let inputCount = 0
@@ -148,9 +157,9 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
     inputs.push('-i', segment.file)
     const video = inputCount++
     if (frame && backdrop && mask) {
-      graph.push(...framedSceneFilters(video, still(backdrop, duration), still(mask, duration), frame, fps, `c${i}_0`))
+      graph.push(...framedSceneFilters(video, still(backdrop, duration), still(mask, duration), frame, fps, `c${i}_0`, segment.filter))
     } else {
-      graph.push(`[${video}:v]${sceneBaseFilter(project.size, project.theme, fps)}[c${i}_0]`)
+      graph.push(`[${video}:v]${segment.filter}${sceneBaseFilter(project.size, project.theme, fps)}[c${i}_0]`)
     }
     segment.layers.forEach((layer, k) => {
       const fades =
@@ -173,6 +182,13 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
     joined = `j${i}`
   }
   const total = timing.duration
+  const outputFilters: string[] = []
+  if (project.output?.width) outputFilters.push(`scale=${project.output.width}:-2:flags=lanczos`, 'setsar=1')
+  if (project.output?.fps) outputFilters.push(`fps=${project.output.fps}`)
+  if (outputFilters.length) {
+    graph.push(`[${joined}]${outputFilters.join(',')}[exported]`)
+    joined = 'exported'
+  }
 
   const outDir = path.join(project.dir, 'out')
   mkdirSync(outDir, { recursive: true })
@@ -182,6 +198,7 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
   const file = path.join(outDir, project.name + '.mp4')
   const report = options?.onProgress
   const output = mkdtempSync(path.join(outDir, '.render-'))
+  const gif = options.gif ? path.join(outDir, project.name + '.gif') : undefined
   let keepRecoveryFiles = false
   try {
     const graphFile = path.join(output, 'graph.txt')
@@ -238,10 +255,34 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
     }
     const metadata = path.join(output, 'timeline.json')
     writeFileSync(metadata, JSON.stringify(timeline) + '\n')
-    const companions = [
+    const files = [
       { staged: subtitles, destination: path.join(outDir, project.name + '.srt') },
       { staged: metadata, destination: path.join(outDir, renderedTimelineName(project.name)) },
-    ].map((entry, index) => {
+    ]
+    if (gif) {
+      const stagedGif = path.join(output, 'video.gif')
+      let lastGifPercent = -1
+      if (report) {
+        report({ stage: 'gif', percent: 0 })
+        lastGifPercent = 0
+      }
+      await ffmpeg(
+        ['-i', stagedVideo, '-vf', gifFilter(options.gifWidth ?? project.output?.gifWidth, options.gifFps ?? project.output?.gifFps), '-loop', '0', '-y', stagedGif],
+        report
+          ? {
+              onStdoutLine: (line) => {
+                const percent = parseFfmpegProgressLine(line, total)
+                if (percent !== null && percent > lastGifPercent) {
+                  lastGifPercent = percent
+                  report({ stage: 'gif', percent })
+                }
+              },
+            }
+          : undefined,
+      )
+      files.push({ staged: stagedGif, destination: gif })
+    }
+    const companions = files.map((entry, index) => {
       const previous = existsSync(entry.destination) ? path.join(output, `previous-${index}`) : null
       if (previous) {
         copyFileSync(entry.destination, previous)
@@ -280,28 +321,5 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
     }
   }
 
-  let gif: string | undefined
-  if (options.gif) {
-    gif = path.join(outDir, project.name + '.gif')
-    let lastGifPercent = -1
-    if (report) {
-      report({ stage: 'gif', percent: 0 })
-      lastGifPercent = 0
-    }
-    await ffmpeg(
-      ['-i', file, '-vf', gifFilter(options.gifWidth, options.gifFps), '-loop', '0', '-y', gif],
-      report
-        ? {
-            onStdoutLine: (line) => {
-              const percent = parseFfmpegProgressLine(line, total)
-              if (percent !== null && percent > lastGifPercent) {
-                lastGifPercent = percent
-                report({ stage: 'gif', percent })
-              }
-            },
-          }
-        : undefined,
-    )
-  }
   return { file, seconds: total, gif }
 }

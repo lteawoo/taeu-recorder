@@ -1,10 +1,11 @@
 import { Field } from '@/components/form/Field'
 import { NumberField } from '@/components/form/NumberField'
+import { CaptionBatch } from '@/components/inspector/CaptionBatch'
 import { ProblemList } from '@/components/inspector/ProblemList'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { type MessageKey, t } from '@/i18n'
-import { type ProjectView, setName, setProjectFps, setProjectSize, setProjectSpeed } from '@/project/document'
+import { type ProjectView, setOutput, setName, setProjectFps, setProjectSize, setProjectSpeed } from '@/project/document'
 import type { ProjectState } from '@/project/useProject'
 
 interface Props {
@@ -27,6 +28,14 @@ const SIZE_PRESETS: SizePreset[] = [
   { id: '1080x1080', label: 'project.preset.square', width: 1080, height: 1080 },
 ]
 
+const presets = {
+  original: [undefined, undefined, undefined, undefined],
+  demo: [1920, 30, 960, 15],
+  guide: [1280, 30, 800, 12],
+  compact: [960, 24, 480, 10],
+} as const
+const outputKeys = ['width', 'fps', 'gifWidth', 'gifFps'] as const
+
 const CUSTOM = '__custom__'
 
 export function ProjectForm({ view, problems, edit }: Props) {
@@ -35,6 +44,7 @@ export function ProjectForm({ view, problems, edit }: Props) {
   return (
     <div className="grid gap-4">
       <ProblemList messages={problems} />
+      <CaptionBatch view={view} edit={edit} />
       <Field label={t('project.nameLabel')}>
         <Input className="font-mono" value={view.name} onChange={(event) => edit((doc) => setName(doc, event.target.value))} />
       </Field>
@@ -116,6 +126,30 @@ export function ProjectForm({ view, problems, edit }: Props) {
         <p className="text-xs leading-5 text-muted-foreground">{t('project.sizeHint')}</p>
       </div>
 
+      <section className="grid gap-2 rounded-lg border bg-card/60 p-3">
+        <h3 className="text-sm font-medium">{t('output.title')}</h3>
+        <div className="flex flex-wrap gap-1">
+          {(['original', 'demo', 'guide', 'compact'] as const).map((key) => (
+            <button type="button" key={key} data-testid={`preset-${key}`}
+              aria-pressed={outputKeys.every((field, i) => view.output[field] === presets[key][i])}
+              className="rounded border px-2 py-1 text-xs hover:bg-accent aria-pressed:border-sky-400"
+              onClick={() => edit((doc) => outputKeys.forEach((field, i) => setOutput(doc, field, presets[key][i])))}>
+              {t(`output.${key}`)}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {outputKeys.map((field, i) => (
+            <Field key={field} label={t(`output.${field}`)}>
+              <NumberField aria-label={t(`output.${field}`)} data-testid={`output-${field}`}
+                unit={i % 2 ? 'fps' : 'px'} value={view.output[field]}
+                placeholder={String([view.size.width, view.fps, 960, 15][i])}
+                onValueChange={(value) => edit((doc) => setOutput(doc, field, value))} />
+            </Field>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">{t('output.hint')}</p>
+      </section>
       <p className="text-xs leading-5 text-muted-foreground">{t('project.hint')}</p>
     </div>
   )

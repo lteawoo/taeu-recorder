@@ -98,6 +98,19 @@ describe('render helpers', () => {
     assert.equal(layers[1].to, 9.9)
   })
 
+  it('clips mark-relative captions before applying scene playback speed', () => {
+    const item: SceneItem = {
+      scene: 'demo', trimStart: 2, trimEnd: 7, playbackRate: 2,
+      captions: [
+        { at: 'start', offset: 0, text: 'opening' },
+        { at: 'mid', offset: 0.5, text: 'middle' },
+        { at: 'late', offset: 0, text: 'outside' },
+      ],
+    }
+    const layers = captionLayers(item, take)
+    assert.deepEqual(layers.map(({ from, to }) => [from, to]), [[0, 1.5], [1.5, 2.5]])
+  })
+
   it('throws on unknown mark name', () => {
     const item: SceneItem = {
       scene: 'demo',

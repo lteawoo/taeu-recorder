@@ -49,3 +49,22 @@ export function captionIntervals(captions: readonly CaptionTiming[], take: TakeT
     return next === null ? { kind: 'missing', reference: captions[index + 1].at } : { kind: 'interval', from, to: next ?? take.duration }
   })
 }
+
+export interface SceneEdit {
+  trimStart?: number
+  trimEnd?: number
+  playbackRate?: number
+}
+
+export function sceneWindow(edit: SceneEdit, duration: number) {
+  const start = edit.trimStart ?? 0
+  const end = Math.min(edit.trimEnd ?? duration, duration)
+  const rate = edit.playbackRate ?? 1
+  return { start, end, rate, duration: Math.max(0, end - start) / rate }
+}
+
+export function outputInterval(span: { from: number; to: number }, window: ReturnType<typeof sceneWindow>) {
+  const from = (Math.max(span.from, window.start) - window.start) / window.rate
+  const to = (Math.min(span.to, window.end) - window.start) / window.rate
+  return { from, to }
+}

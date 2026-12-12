@@ -1,3 +1,4 @@
+import type { SceneEdit } from '@engine/captionTiming'
 import { type CaptionPosition, type Theme, resolveTheme } from '@engine/theme'
 import { type Document, type Pair, Scalar, type YAMLMap, YAMLSeq, isMap, isNode, isScalar, isSeq, parseDocument, visit } from 'yaml'
 import { t } from '@/i18n'
@@ -19,7 +20,7 @@ export interface CoverItem {
   seconds?: number
 }
 
-export interface SceneItem {
+export interface SceneItem extends SceneEdit {
   kind: 'scene'
   scene: string
   section: [string, string] | null
@@ -28,7 +29,10 @@ export interface SceneItem {
 
 export type TimelineItem = CoverItem | SceneItem
 
+export type OutputSettings = Partial<Record<'width' | 'fps' | 'gifWidth' | 'gifFps', number>>
+
 export interface ProjectView {
+  output: OutputSettings
   name: string
   /** 찍을 사이트의 시작 주소. 없으면 빈 글 */
   site: string
@@ -50,7 +54,7 @@ type Raw = Record<string, unknown>
 const STRINGIFY = { lineWidth: 0 } as const
 
 const COVER_KEYS = ['title', 'sub', 'seconds']
-const SCENE_KEYS = ['scene', 'section', 'captions']
+const SCENE_KEYS = ['scene', 'trimStart', 'trimEnd', 'playbackRate', 'section', 'captions']
 const CAPTION_KEYS = ['at', 'until', 'offset', 'position', 'text']
 
 const asRaw = (value: unknown): Raw => (value !== null && typeof value === 'object' ? (value as Raw) : {})
@@ -75,7 +79,13 @@ function toItem(value: unknown): TimelineItem {
     return { kind: 'cover', title: asText(cover.title), sub: asText(cover.sub), seconds: typeof cover.seconds === 'number' ? cover.seconds : undefined }
   }
   const section = Array.isArray(raw.section) ? ([asText(raw.section[0]), asText(raw.section[1])] as [string, string]) : null
-  return { kind: 'scene', scene: asText(raw.scene), section, captions: Array.isArray(raw.captions) ? raw.captions.map(toCaption) : [] }
+  return {
+    kind: 'scene', scene: asText(raw.scene), section,
+    trimStart: typeof raw.trimStart === 'number' ? raw.trimStart : undefined,
+    trimEnd: typeof raw.trimEnd === 'number' ? raw.trimEnd : undefined,
+    playbackRate: typeof raw.playbackRate === 'number' ? raw.playbackRate : undefined,
+    captions: Array.isArray(raw.captions) ? raw.captions.map(toCaption) : [],
+  }
 }
 
 // yaml은 { a }와 [ a ]의 안쪽 여백을 한 옵션으로만 정해서, [a, b]로 쓴 목록은 노드마다 여백 없이 찍게 한다
@@ -109,6 +119,7 @@ export function toView(doc: Document): ProjectView {
   const systems = Object.fromEntries(Object.entries(asRaw(raw.systems)).map(([name, color]) => [name, asText(color)]))
   const size = asRaw(raw.size)
   return {
+    output: asRaw(raw.output),
     name: asText(raw.name),
     site: asText(raw.site),
     size: { width: typeof size.width === 'number' ? size.width : 1920, height: typeof size.height === 'number' ? size.height : 1080 },
@@ -275,6 +286,10 @@ export function setProjectFps(doc: Document, fps: number | undefined) {
   setDeep(doc, ['fps'], fps)
 }
 
+export function setOutput(doc: Document, key: keyof OutputSettings, value?: number) {
+  setDeep(doc, ['output', key], value)
+}
+
 export function setProjectSpeed(doc: Document, speed: number | undefined) {
   setDeep(doc, ['speed'], speed)
 }
@@ -315,6 +330,10 @@ export function setCoverSub(doc: Document, item: number, sub: string) {
 
 export function setCoverSeconds(doc: Document, item: number, seconds: number | undefined) {
   setField(doc, coverPath(item), 'seconds', seconds, COVER_KEYS)
+}
+
+export function setSceneEdit(doc: Document, item: number, key: keyof SceneEdit, value?: number) {
+  setField(doc, itemPath(item), key, value, SCENE_KEYS)
 }
 
 export function setSection(doc: Document, item: number, section: [string, string]) {

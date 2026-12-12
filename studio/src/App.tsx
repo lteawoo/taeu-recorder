@@ -375,6 +375,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
         <SelectedCaption.Provider value={{ selection: captionSelection, clear: () => setCaptionSelection(null) }}>
         <div className="flex min-h-0 flex-1">
           <TimelinePanel
+            projectDir={dir}
             view={view}
             files={files}
             problems={project.problems}

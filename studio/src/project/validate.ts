@@ -28,6 +28,11 @@ function itemProblems(item: TimelineItem): string[] {
   if (!NAME.test(item.scene)) {
     messages.push(t('validate.sceneName'))
   }
+  const start = item.trimStart ?? 0
+  const rate = item.playbackRate ?? 1
+  if (start < 0 || (item.trimEnd !== undefined && item.trimEnd <= start) || rate < 0.25 || rate > 4) {
+    messages.push(t('scene.invalidEdit'))
+  }
   item.captions.forEach((caption, index) => {
     if (caption.text.trim() === '') {
       messages.push(t('validate.captionText', { number: index + 1 }))
@@ -57,6 +62,13 @@ export function validate(view: ProjectView): Problem[] {
   }
   if (!Number.isFinite(view.speed) || view.speed <= 0) {
     problems.push({ item: null, message: t('validate.projectSpeed') })
+  }
+  const { width, fps, gifWidth, gifFps } = view.output
+  const invalid = (value: number | undefined, min: number, max: number) =>
+    value !== undefined && (!Number.isInteger(value) || value < min || value > max)
+  if (invalid(width, 120, 7680) || (width !== undefined && width % 2 !== 0) ||
+      invalid(fps, 1, 120) || invalid(gifWidth, 120, 3840) || invalid(gifFps, 1, 60)) {
+    problems.push({ item: null, message: t('output.invalid') })
   }
   if (view.timeline.length === 0) {
     problems.push({ item: null, message: t('validate.timelineEmpty') })

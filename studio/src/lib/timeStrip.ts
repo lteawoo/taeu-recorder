@@ -1,4 +1,4 @@
-import { type CaptionTiming, MIN_CAPTION_SECONDS, captionIntervals, resolveTimeReference } from '../../../src/captionTiming.ts'
+import { type CaptionTiming, MIN_CAPTION_SECONDS, captionIntervals, outputInterval, sceneWindow, resolveTimeReference } from '../../../src/captionTiming.ts'
 import type { RenderedSegment, TimelineIdentity } from '../../../src/renderedTimeline.ts'
 import type { TimelineItem } from '../project/document.ts'
 import type { Take } from '../project/useProjectFiles.ts'
@@ -200,8 +200,9 @@ export function captionSource(
     const intervals = take ? captionIntervals(scene.captions, take) : []
     return scene.captions.flatMap((caption, index) => {
       const sameText = caption.text.replace(/\r\n?/g, '\n').trim() === cue.text
-      const span = intervals[index]
-      const exact = span?.kind === 'interval' &&
+      const interval = intervals[index]
+      const span = interval?.kind === 'interval' && take ? outputInterval(interval, sceneWindow(scene, take.duration)) : null
+      const exact = span !== null &&
         Math.round((segment.start + span.from) * 1000) === Math.round(cue.from * 1000) &&
         Math.round((segment.start + Math.min(span.to, segment.duration)) * 1000) === Math.round(cue.to * 1000)
       return [{ item, index, exact, sameText }]

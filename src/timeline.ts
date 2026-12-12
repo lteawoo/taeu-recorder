@@ -12,8 +12,8 @@ export interface SegmentTiming {
   transition: SceneTransition | null
 }
 
-export function planTimeline(segments: readonly SegmentLength[], settings: Theme['transition'], fps: number) {
-  const frameAligned = settings.scene > 0
+export function planTimeline(segments: readonly SegmentLength[], settings: Theme['transition'], fps: number, edited = false) {
+  const frameAligned = edited || settings.scene > 0
   const units = frameAligned ? fps : 1
   const lengths = segments.map(({ duration }) => frameAligned ? Math.max(1, Math.round(duration * fps)) : duration)
   let end = 0

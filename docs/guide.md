@@ -167,6 +167,23 @@ theme:
     chromeTitle: demo.example
 ```
 
+## Editing and exporting scenes
+
+Scene thumbnails show the midpoint of each source take. Set the start and end in source seconds and the playback rate from 0.25× to 4× in Properties. Scene take shows the original recording. Rendering clips and retimes captions, mark references and SRT cues, then calculates transitions. This example uses four seconds of the take to produce a two-second scene.
+
+```yaml
+output: { width: 960, fps: 24, gifWidth: 480, gifFps: 10 }
+timeline:
+  - scene: search
+    trimStart: 1
+    trimEnd: 5
+    playbackRate: 2
+```
+
+Select a scene or caption and press Loop in the preview to repeat it. Press Esc to exit fullscreen. In project settings, **Edit all captions** applies changes across scenes as a single undo step.
+
+In **Export settings**, choose Original, Demo, Guide or Compact, or set MP4 width and frame rate, GIF maximum width and GIF frame rate. Render creates MP4 and SRT files. GIF also creates the animation. CLI flags `--gif-width` and `--gif-fps` override project settings.
+
 ## Preview timelines in Studio
 
 Use **− / +** to zoom and click the scale to fit the timeline. Drag panel dividers to resize or double-click to reset. In the preview, Space toggles playback. Left and Right seek by 0.1 seconds, or one second with Shift.

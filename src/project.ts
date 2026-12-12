@@ -28,6 +28,9 @@ const cover = z.strictObject({
 const scene = z.strictObject({
   /** scenes/<이름>.ts */
   scene: z.string().regex(/^[\w-]+$/),
+  trimStart: z.number().nonnegative().optional(),
+  trimEnd: z.number().positive().optional(),
+  playbackRate: z.number().min(0.25).max(4).optional(),
   /** 좌측 위 표기: [시스템, 기능] */
   section: z.tuple([z.string(), z.string()]).optional(),
   captions: z.array(caption).default([]),
@@ -95,6 +98,12 @@ const schema = z.strictObject({
   fps: z.number().int().positive().default(30),
   /** 1보다 크면 이동·확대·대기·타이핑이 모두 그만큼 빨라진다 */
   speed: z.number().positive().default(1),
+  output: z.strictObject({
+    width: z.number().int().min(120).max(7680).multipleOf(2).optional(),
+    fps: z.number().int().min(1).max(120).optional(),
+    gifWidth: z.number().int().min(120).max(3840).optional(),
+    gifFps: z.number().int().min(1).max(60).optional(),
+  }).optional(),
   locale: z.string().default('ko-KR'),
   /** 찍을 사이트의 시작 주소. login·probe가 주소를 받지 않았을 때 연다 */
   site: z.string().min(1).optional(),

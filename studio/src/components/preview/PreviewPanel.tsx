@@ -1,5 +1,5 @@
 import { type FileStamp, type RenderedTimeline, readRenderedTimeline, renderedTimelineName } from '@engine/renderedTimeline'
-import { AlertTriangle, Clapperboard, Copy, FileText, Film, FolderOpen } from 'lucide-react'
+import { AlertTriangle, Clapperboard, Copy, FileText, Film, FolderOpen, Maximize, Repeat } from 'lucide-react'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { bridge } from '@/bridge'
 import { ActionMenu, copyText } from '@/components/ActionMenu'
@@ -12,7 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { t } from '@/i18n'
 import { joinPath } from '@/lib/paths'
 import { type PreviewSource, resolvePreviewMode, roundTenths } from '@/lib/preview'
-import { type CaptionEdgeChange, type CaptionRange, captionSource, renderedCaptionRanges, renderedItemIndices } from '@/lib/timeStrip'
+import { type CaptionEdgeChange, type CaptionRange, captionBars, captionSource, renderedCaptionRanges, renderedItemIndices } from '@/lib/timeStrip'
 import type { TimelineItem } from '@/project/document'
 import type { SceneFailure, Take } from '@/project/useProjectFiles'
 
@@ -236,6 +236,46 @@ export function PreviewPanel({
     return () => window.removeEventListener('keydown', onKey)
   }, [hidden, mode])
 
+  const [looping, setLooping] = useState(false)
+  const selectedSegment = selection === null ? -1 : indices.indexOf(selection)
+  const [loopSegment, setLoopSegment] = useState(-1)
+  const fallback = looping ? loopSegment : activeSegment
+  const segment = renderedSegments?.[selectedSegment >= 0 ? selectedSegment : fallback]
+  const cue = mode === 'final'
+    ? finalAsset?.captions.find((entry) => entry.index === captionSelection?.cue)
+    : selectedTake && selectedItem?.kind === 'scene'
+      ? captionBars(selectedItem.captions, selectedTake).bars.find((bar) => bar.index === captionSelection?.index)
+      : undefined
+  const from = cue?.from ?? (mode === 'final' ? segment?.start : 0) ?? 0
+  const sceneEnd = segment ? segment.start + segment.duration : 0
+  const to = cue?.to ?? (mode === 'final' ? sceneEnd : selectedTake?.duration ?? 0)
+  const currentVideo = mode === 'final' ? finalVideoRef : takeVideoRef
+  useEffect(() => {
+    const video = currentVideo.current
+    if (!looping || hidden || !video) return
+    if (to <= from) {
+      setLooping(false)
+      return
+    }
+    let frame = 0
+    const check = () => {
+      if (!video.paused && !video.seeking && (video.currentTime >= to || video.currentTime < from - 0.001)) {
+        video.currentTime = from
+      }
+      frame = requestAnimationFrame(check)
+    }
+    const restart = () => {
+      video.currentTime = from
+      void video.play().catch(() => setLooping(false))
+    }
+    video.addEventListener('ended', restart)
+    check()
+    return () => {
+      cancelAnimationFrame(frame)
+      video.removeEventListener('ended', restart)
+    }
+  }, [looping, hidden, currentVideo, from, to, finalAsset, sceneKey, mode])
+
   const headerFile =
     mode === 'take' && selectedScene
       ? `.takes/${selectedScene}/take.mp4`
@@ -252,8 +292,27 @@ export function PreviewPanel({
         {needsRender && (
           <span data-testid="render-needed" className="shrink-0 rounded bg-amber-400/10 px-1.5 py-0.5 text-xs text-amber-300">{t('preview.outdated')}</span>
         )}
+        {(mode === 'take' || (mode === 'final' && finalAsset?.stamp)) && (
+          <div className="flex shrink-0">
+            <Button size="icon-xs" variant="ghost" aria-label={t('preview.loop')} aria-pressed={looping} disabled={to <= from}
+              title={t('preview.loop') + ' · ' + from.toFixed(2) + ' – ' + to.toFixed(2) + ' s'}
+              className="aria-pressed:bg-sky-500/20 aria-pressed:text-sky-300"
+              onClick={() => {
+                const video = currentVideo.current
+                if (!video) return
+                if (!looping) {
+                  setLoopSegment(activeSegment)
+                  video.currentTime = from
+                  void video.play().catch(() => setLooping(false))
+                }
+                setLooping(!looping)
+              }}><Repeat /></Button>
+            <Button size="icon-xs" variant="ghost" aria-label={t('preview.fullscreen')} title={t('preview.fullscreen')}
+              onClick={() => void currentVideo.current?.requestFullscreen()}><Maximize /></Button>
+          </div>
+        )}
         {(hasTake || hasFailure) && (
-          <Tabs value={mode} onValueChange={(next) => setRequestedMode(next as PreviewSource)}>
+          <Tabs value={mode} onValueChange={(next) => { setLooping(false); setRequestedMode(next as PreviewSource) }}>
             <TabsList className="h-7">
               <TabsTrigger value="final">{t('preview.tabFinal')}</TabsTrigger>
               {hasTake && (

@@ -1,3 +1,4 @@
+import { sceneWindow } from '@engine/captionTiming'
 import { usePanelSize } from '@/components/PanelResize'
 import { AlertTriangle, Clapperboard, FileCode2, LoaderCircle, Plus, RectangleHorizontal, Settings2 } from 'lucide-react'
 import { ActionMenu } from '@/components/ActionMenu'
@@ -14,6 +15,7 @@ import type { ProjectFiles } from '@/project/useProjectFiles'
 import type { Problem } from '@/project/validate'
 
 interface Props {
+  projectDir: string
   view: ProjectView
   files: ProjectFiles
   problems: Problem[]
@@ -33,10 +35,11 @@ interface Props {
 }
 
 function totalSeconds(timeline: TimelineItem[], files: ProjectFiles) {
-  return timeline.reduce((sum, item) => sum + (item.kind === 'cover' ? (item.seconds ?? 2) : (files.takes[item.scene]?.duration ?? 0)), 0)
+  return timeline.reduce((sum, item) => sum + (item.kind === 'cover' ? (item.seconds ?? 2) : sceneWindow(item, files.takes[item.scene]?.duration ?? 0).duration), 0)
 }
 
 export function TimelinePanel({
+  projectDir,
   view,
   files,
   problems,
@@ -96,6 +99,7 @@ export function TimelinePanel({
       <div data-testid="timeline-list" className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-x-hidden overflow-y-auto p-1.5">
         {view.timeline.map((item, index) => (
           <TimelineRow
+            projectDir={projectDir}
             key={index}
             item={item}
             index={index}

@@ -1,3 +1,5 @@
+import { sceneWindow } from '@engine/captionTiming'
+import { NumberField } from '@/components/form/NumberField'
 import { Plus } from 'lucide-react'
 import { Field } from '@/components/form/Field'
 import { CaptionCard } from '@/components/inspector/CaptionCard'
@@ -18,6 +20,7 @@ import {
   setCaptionText,
   setCaptionUntil,
   setSection,
+  setSceneEdit,
 } from '@/project/document'
 import type { ProjectState } from '@/project/useProject'
 import type { Take } from '@/project/useProjectFiles'
@@ -56,6 +59,7 @@ function TakeSummary({ take }: { take: Take | undefined }) {
 export function SceneForm({ projectDir, item, index, take, takeTime, sceneFileExists, filesVersion, onSavedScript, systems, problems, edit, onAskCaption }: Props) {
   const [system, feature] = item.section ?? ['', '']
   const marks = take?.marks ?? {}
+  const clip = take ? sceneWindow(item, take.duration) : null
   const listId = `systems-${index}`
 
   return (
@@ -64,6 +68,17 @@ export function SceneForm({ projectDir, item, index, take, takeTime, sceneFileEx
       <div className="grid gap-1.5">
         <SceneScriptEditor projectDir={projectDir} scene={item.scene} fileExists={sceneFileExists} filesVersion={filesVersion} onSaved={onSavedScript} />
         <TakeSummary take={take} />
+        <div className="grid grid-cols-3 gap-2">
+          {(['trimStart', 'trimEnd', 'playbackRate'] as const).map((key) => (
+            <Field key={key} label={t(`scene.${key}`)}>
+              <NumberField aria-label={t(`scene.${key}`)} data-testid={`scene-${key}`} value={item[key]}
+                placeholder={String(key === 'trimEnd' ? take?.duration ?? '' : key === 'trimStart' ? 0 : 1)}
+                unit={key === 'playbackRate' ? '×' : 's'}
+                onValueChange={(value) => edit((doc) => setSceneEdit(doc, index, key, value))} />
+            </Field>
+          ))}
+        </div>
+        {clip && <span className="text-xs text-muted-foreground">{t('scene.edited', { time: formatSeconds(clip.duration) })}</span>}
       </div>
 
       <div className="grid grid-cols-2 gap-2">

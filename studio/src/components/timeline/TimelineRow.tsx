@@ -1,4 +1,7 @@
 import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clapperboard, LoaderCircle, RectangleHorizontal, Sparkles, Trash2, Video } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { bridge } from '@/bridge'
+import { joinPath } from '@/lib/paths'
 import { ActionMenu, type MenuEntry } from '@/components/ActionMenu'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,6 +13,7 @@ import type { TimelineItem } from '@/project/document'
 import type { Take } from '@/project/useProjectFiles'
 
 interface Props {
+  projectDir: string
   item: TimelineItem
   index: number
   count: number
@@ -40,7 +44,41 @@ function TakeStatus({ take }: { take: Take | undefined }) {
   )
 }
 
-export function TimelineRow({ item, index, count, take, hasFailure, fileMissing, selected, playing, invalid, activity = null, onSelect, onMove, onRemove, onRecord, onAsk }: Props) {
+function Thumbnail({ file, take }: { file: string; take: Take }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const target = canvas.current
+    if (!target) return
+    const video = document.createElement('video')
+    video.muted = true
+    video.playsInline = true
+    const release = () => {
+      video.onseeked = null
+      video.onloadedmetadata = null
+      video.removeAttribute('src')
+      video.load()
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      video.onloadedmetadata = () => { video.currentTime = video.duration / 2 }
+      video.onseeked = () => {
+        target.getContext('2d')?.drawImage(video, 0, 0, target.width, target.height)
+        release()
+      }
+      const url = bridge.fileUrl(file)
+      video.src = url + (url.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(take.recordedAt)
+    })
+    observer.observe(target)
+    return () => {
+      observer.disconnect()
+      release()
+    }
+  }, [file, take.recordedAt])
+  return <canvas ref={canvas} data-testid="scene-thumbnail" aria-hidden="true" width={144} height={81} className="w-14 shrink-0 rounded border bg-muted" />
+}
+
+export function TimelineRow({ projectDir, item, index, count, take, hasFailure, fileMissing, selected, playing, invalid, activity = null, onSelect, onMove, onRemove, onRecord, onAsk }: Props) {
   const isCover = item.kind === 'cover'
   const Icon = isCover ? RectangleHorizontal : Clapperboard
   const title = isCover ? item.title || t('timeline.untitledCover') : item.scene
@@ -81,6 +119,8 @@ export function TimelineRow({ item, index, count, take, hasFailure, fileMissing,
       <span className="w-4 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{index + 1}</span>
       {activity ? (
         <LoaderCircle className="size-4 shrink-0 animate-spin text-sky-300" aria-label={activity === 'recording' ? t('timeline.recording') : t('timeline.working')} />
+      ) : take && item.kind === 'scene' ? (
+        <Thumbnail key={item.scene + take.recordedAt} file={joinPath(projectDir, '.takes', item.scene, 'take.mp4')} take={take} />
       ) : (
         <Icon className={cn('size-4 shrink-0', isCover ? 'text-muted-foreground' : 'text-sky-300')} />
       )}
