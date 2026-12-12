@@ -1,3 +1,4 @@
+import { BrandForm } from './EffectsForm'
 import { Field } from '@/components/form/Field'
 import { NumberField } from '@/components/form/NumberField'
 import { CaptionBatch } from '@/components/inspector/CaptionBatch'
@@ -45,6 +46,7 @@ export function ProjectForm({ view, problems, edit }: Props) {
     <div className="grid gap-4">
       <ProblemList messages={problems} />
       <CaptionBatch view={view} edit={edit} />
+      <BrandForm view={view} edit={edit} />
       <Field label={t('project.nameLabel')}>
         <Input className="font-mono" value={view.name} onChange={(event) => edit((doc) => setName(doc, event.target.value))} />
       </Field>

@@ -247,3 +247,9 @@ theme:
 Pause on a scene in Edit or Take and choose **Ask AI here**. The request includes the timeline item and time in the original recording. Choose the position again if the target changes. Studio saves a local snapshot before an AI file edit. Open **Project history** in the top bar to compare saved files, create a snapshot or restore checked files. Restoring removes selected files added since that snapshot. Studio backs up the current files first. Reopen history if a file changed during review.
 
 Snapshots in `.studio/snapshots` contain project.yml, scene scripts, session.ts and site.md. Keep secrets out of those files. Recordings, authentication storage and conversations are excluded. Studio reports completion in the app. Enable desktop alerts in history for background work on supported systems.
+
+## Scene effects and portrait video
+
+Select a recorded scene and expand **Scene effects** in Properties. Start and end are seconds in the original take. Positions and sizes are percentages. Zoom moves from X and Y to End X and End Y over the interval, with 0 and 100 at opposite ends of the available travel. Blur and mosaic follow the source through a zoom. Spotlight, arrow, callout and number stay on the screen. Check every sensitive region in the exported video before sharing. The preview approximates masks. Blur and mosaic can leave details recognizable.
+
+In Project settings, set brand text and color and add an intro or outro. Each card becomes an editable cover. Portrait export fits the entire composition inside a black 9∶16 frame (1080×1920 by default). Set output width to resize it. For a full-height recording, choose a vertical recording size before capture.

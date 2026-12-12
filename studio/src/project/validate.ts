@@ -28,6 +28,7 @@ function itemProblems(item: TimelineItem): string[] {
   if (!NAME.test(item.scene)) {
     messages.push(t('validate.sceneName'))
   }
+  if (item.effects?.some((e) => !(e.from >= 0 && e.to > e.from))) messages.push(t('fx.invalid'))
   const start = item.trimStart ?? 0
   const rate = item.playbackRate ?? 1
   if (start < 0 || (item.trimEnd !== undefined && item.trimEnd <= start) || rate < 0.25 || rate > 4) {

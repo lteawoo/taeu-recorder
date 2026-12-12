@@ -1,3 +1,4 @@
+import { annotation, brandHtml, effectFilters, effectWindow } from './effects.ts'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { MIN_CAPTION_SECONDS, captionIntervals, outputInterval, sceneWindow } from './captionTiming.ts'
@@ -16,10 +17,11 @@ interface Layer {
   to: number
   fadeIn: number
   fadeOut: number
+  annotation?: boolean
   text?: string
 }
 
-type Segment = { kind: 'cover'; overlay: Overlay; duration: number } | { kind: 'scene'; cutBefore?: boolean; file: string; duration: number; layers: Layer[]; filter: string }
+type Segment = { kind: 'cover'; overlay: Overlay; duration: number } | { kind: 'scene'; cutBefore?: boolean; file: string; duration: number; layers: Layer[]; edited: boolean; filter: string }
 
 const sameSection = (a: SceneItem | undefined, b: SceneItem | undefined) => !!a?.section && !!b?.section && a.section[0] === b.section[0] && a.section[1] === b.section[1]
 
@@ -96,9 +98,10 @@ export function gifFilter(width = DEFAULT_GIF_WIDTH, fps = DEFAULT_GIF_FPS): str
 /** 찍어 둔 장면에 표지·좌측 위 표기·자막을 얹어 한 편으로 잇는다. 장면을 다시 찍지 않음 */
 export async function render(project: Project, options: RenderOptions = {}): Promise<RenderResult> {
   const { transition } = project.theme
+  const badge = brandHtml(project.brand)
   const segments: Segment[] = project.timeline.map((item, i) => {
     if (!isScene(item)) {
-      return { kind: 'cover', overlay: coverOverlay(item.cover.title, item.cover.sub), duration: item.cover.seconds }
+      return { kind: 'cover', overlay: { html: coverOverlay(item.cover.title, item.cover.sub).html + badge, opaque: true }, duration: item.cover.seconds }
     }
     const take = readTake(project, item.scene)
     const { start, end, rate, duration } = sceneWindow(item, take.duration)
@@ -106,10 +109,18 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
     if (edited && duration < 1 / project.fps) {
       throw new Error(`scene "${item.scene}": trim must leave at least one output frame`)
     }
-    const filter = edited
+    const filters = effectFilters(item.effects ?? [], project.size, i)
+    const filter = filters + (edited
       ? `trim=start=${start}:end=${end},settb=AVTB,setpts=(PTS-STARTPTS)/${rate},fps=${project.fps},tpad=stop_mode=clone:stop_duration=1,trim=end_frame=${Math.round(duration * project.fps)},`
-      : ''
+      : '')
     const layers = captionLayers(item, take, transition.caption)
+    for (const e of [...(item.effects ?? [])].reverse()) {
+      const html = annotation(e, stageRect(project.size, project.theme), project.brand?.color)
+      const from = (Math.max(e.from, start) - start) / rate
+      const to = (Math.min(e.to, end) - start) / rate
+      if (html && from < to) layers.unshift({ annotation: true, overlay: { html, opaque: false }, from, to, fadeIn: 0, fadeOut: 0 })
+    }
+    if (badge) layers.push({ overlay: { html: badge, opaque: false }, from: 0, to: duration, fadeIn: 0, fadeOut: 0 })
     if (item.section) {
       const prev = project.timeline[i - 1]
       const next = project.timeline[i + 1]
@@ -118,7 +129,7 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
       const fadeOut = next && isScene(next) && !sameSection(item, next) ? Math.min(transition.section, duration) : 0
       layers.push({ overlay: sectionOverlay(project, item.section[0], item.section[1]), from: 0, to: duration, fadeIn, fadeOut })
     }
-    return { kind: 'scene', cutBefore: item.cutBefore, file: take.file, duration, layers, filter }
+    return { kind: 'scene', cutBefore: item.cutBefore, file: take.file, duration, layers, edited, filter }
   })
 
   const overlays = segments.flatMap((segment) => (segment.kind === 'cover' ? [segment.overlay] : segment.layers.map((layer) => layer.overlay)))
@@ -134,7 +145,7 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
   const pngOf = new Map(overlays.map((overlay, i) => [overlay, pngs[i]]))
 
   const fps = project.fps
-  const timing = planTimeline(segments, transition, fps, segments.some((segment) => segment.kind === 'scene' && segment.filter !== ''))
+  const timing = planTimeline(segments, transition, fps, segments.some((segment) => segment.kind === 'scene' && segment.edited))
   const inputs: string[] = []
   const graph: string[] = []
   let inputCount = 0
@@ -166,7 +177,10 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
         (layer.fadeIn ? `,fade=t=in:st=${layer.from.toFixed(3)}:d=${layer.fadeIn.toFixed(3)}:alpha=1` : '') +
         (layer.fadeOut ? `,fade=t=out:st=${(layer.to - layer.fadeOut).toFixed(3)}:d=${layer.fadeOut.toFixed(3)}:alpha=1` : '')
       graph.push(`[${still(layer.overlay, duration)}:v]format=rgba${fades}[o${i}_${k}]`)
-      graph.push(`[c${i}_${k}][o${i}_${k}]overlay=0:0:enable='between(t,${layer.from.toFixed(3)},${layer.to.toFixed(3)})'[c${i}_${k + 1}]`)
+      const enabled = layer.annotation
+        ? effectWindow(layer.from, layer.to)
+        : `between(t,${layer.from.toFixed(3)},${layer.to.toFixed(3)})`
+      graph.push(`[c${i}_${k}][o${i}_${k}]overlay=0:0:enable='${enabled}'[c${i}_${k + 1}]`)
     })
     graph.push(`[c${i}_${segment.layers.length}]format=yuv420p${exactFrames(duration)}[s${i}]`)
   })
@@ -183,7 +197,12 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
   }
   const total = timing.duration
   const outputFilters: string[] = []
-  if (project.output?.width) outputFilters.push(`scale=${project.output.width}:-2:flags=lanczos`, 'setsar=1')
+  if (project.portrait) {
+    const width = project.output?.width ?? 1080
+    const height = Math.round(width * 8 / 9) * 2
+    outputFilters.push(`scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos`,
+      `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black`, 'setsar=1')
+  } else if (project.output?.width) outputFilters.push(`scale=${project.output.width}:-2:flags=lanczos`, 'setsar=1')
   if (project.output?.fps) outputFilters.push(`fps=${project.output.fps}`)
   if (outputFilters.length) {
     graph.push(`[${joined}]${outputFilters.join(',')}[exported]`)

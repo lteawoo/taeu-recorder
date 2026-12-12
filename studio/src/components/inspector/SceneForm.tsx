@@ -1,3 +1,4 @@
+import { EffectsForm } from './EffectsForm'
 import { captionIntervals, sceneWindow } from '@engine/captionTiming'
 import { NumberField } from '@/components/form/NumberField'
 import { Plus } from 'lucide-react'
@@ -89,6 +90,7 @@ export function SceneForm({ projectDir, item, index, take, takeTime, sceneFileEx
         {clip && <span className="text-xs text-muted-foreground">{t('scene.edited', { time: formatSeconds(clip.duration) })}</span>}
       </div>
 
+      <EffectsForm key={index} list={item.effects} index={index} edit={edit} from={clip?.start ?? 0} to={clip?.end ?? 2} />
       <div className="grid grid-cols-2 gap-2">
         <Field label={t('scene.sectionSystem')}>
           <Input list={listId} value={system} onChange={(event) => edit((doc) => setSection(doc, index, [event.target.value, feature]))} />
