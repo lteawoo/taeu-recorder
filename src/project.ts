@@ -1,3 +1,4 @@
+import { kinds } from './effects.ts'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse } from 'yaml'
@@ -25,9 +26,27 @@ const cover = z.strictObject({
   }),
 })
 
+const percent = z.number().min(0).max(100)
+const effect = z.strictObject({
+  kind: z.enum(kinds),
+  from: z.number().nonnegative(),
+  to: z.number().positive(),
+  x: percent, y: percent,
+  width: percent.min(1).optional(), height: percent.min(1).optional(),
+  endX: percent.optional(), endY: percent.optional(),
+  zoom: z.number().min(1).max(6).optional(),
+  text: z.string().max(100).optional(),
+}).refine((e) => e.to > e.from, 'End must follow start')
+
+const brand = z.strictObject({
+  name: z.string().max(48),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+})
+
 const scene = z.strictObject({
   /** scenes/<이름>.ts */
   scene: z.string().regex(/^[\w-]+$/),
+  effects: z.array(effect).max(64).optional(),
   cutBefore: z.boolean().optional(),
   trimStart: z.number().nonnegative().optional(),
   trimEnd: z.number().positive().optional(),
@@ -99,6 +118,8 @@ const schema = z.strictObject({
   fps: z.number().int().positive().default(30),
   /** 1보다 크면 이동·확대·대기·타이핑이 모두 그만큼 빨라진다 */
   speed: z.number().positive().default(1),
+  brand: brand.optional(),
+  portrait: z.boolean().optional(),
   output: z.strictObject({
     width: z.number().int().min(120).max(7680).multipleOf(2).optional(),
     fps: z.number().int().min(1).max(120).optional(),
