@@ -233,6 +233,9 @@ export function stageRect(size: FrameSize, theme: Theme): StageRect {
 
 const fade = (color: string, opacity: number) => `color-mix(in srgb,${color} ${Math.round(opacity * 100)}%,transparent)`
 
+export const coverBackground = (cover: Theme['cover']) => `radial-gradient(1300px 700px at 15% 0%,${fade(cover.glowA, 0.2)},transparent 60%),
+      radial-gradient(1100px 600px at 100% 100%,${fade(cover.glowB, 0.14)},transparent 60%),${cover.background}`
+
 export function parseCaptionPosition(position: CaptionPosition): [CaptionVertical, CaptionAlign] {
   const [vertical, align] = position.split('-') as [CaptionVertical, CaptionAlign | undefined]
   return [vertical, align ?? 'center']
@@ -289,8 +292,7 @@ export function overlayCss(theme: Theme, size: FrameSize = { width: 1920, height
   .section i{font-style:normal;font-size:.79em;padding:.32em .74em;border-radius:${Math.max(0, section.radius - 6)}px;color:#0b1220}
   .cover{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:20px;
     ${cover.align === 'left' ? 'align-items:flex-start;padding:0 9%' : 'align-items:center;text-align:center'};
-    background:radial-gradient(1300px 700px at 15% 0%,${fade(cover.glowA, 0.2)},transparent 60%),
-      radial-gradient(1100px 600px at 100% 100%,${fade(cover.glowB, 0.14)},transparent 60%),${cover.background}}
+    background:${coverBackground(cover)}}
   .cover b{font-size:${cover.titleSize}px;font-weight:700;letter-spacing:-.02em}
   .cover span{font-size:${cover.subSize}px;color:${cover.subColor}}
 ` + (frame ? frameCss(theme, frame) : '')

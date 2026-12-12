@@ -1,18 +1,20 @@
-import { AlertTriangle, ArrowDown, ArrowUp, Copy, GripVertical, ChevronDown, ChevronUp, Clapperboard, LoaderCircle, RectangleHorizontal, Sparkles, Trash2, Video } from 'lucide-react'
+import { AlertTriangle, ArrowDown, ArrowUp, Copy, GripVertical, ChevronDown, ChevronUp, Clapperboard, LoaderCircle, Sparkles, Trash2, Video } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { bridge } from '@/bridge'
 import { joinPath } from '@/lib/paths'
 import { ActionMenu, type MenuEntry } from '@/components/ActionMenu'
-import { Badge } from '@/components/ui/badge'
+import { coverBackground } from '@engine/theme'
+import type { EditClip } from '@/lib/editPreview'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { formatDateTime, formatSeconds } from '@/lib/format'
 import type { RowActivity } from '@/lib/liveTimeline'
 import { cn } from '@/lib/utils'
-import type { TimelineItem } from '@/project/document'
+import type { ProjectView, TimelineItem } from '@/project/document'
 import type { Take } from '@/project/useProjectFiles'
 
-interface Props {
+interface Props extends Pick<ProjectView, 'theme' | 'size'> {
+  clip?: EditClip
   projectDir: string
   item: TimelineItem
   index: number
@@ -38,18 +40,26 @@ interface Props {
   onAsk: () => void
 }
 
-function TakeStatus({ take }: { take: Take | undefined }) {
-  if (!take) {
-    return <Badge variant="outline">{t('timeline.notRecorded')}</Badge>
-  }
+function CoverThumbnail({ item, theme, size }: Pick<Props, 'theme' | 'size'> & { item: Extract<TimelineItem, { kind: 'cover' }> }) {
+  const { cover } = theme
+  const left = cover.align === 'left'
   return (
-    <span className="truncate" title={formatDateTime(take.recordedAt)}>
-      {t('timeline.shortTake', { duration: formatSeconds(take.duration), count: Object.keys(take.marks).length })}
-    </span>
+    <svg data-testid="cover-thumbnail" className="size-full" viewBox={`0 0 ${size.width} ${size.height}`} aria-hidden="true">
+      <foreignObject width="100%" height="100%">
+        <div className="flex size-full flex-col justify-center" style={{
+          background: coverBackground(cover), color: theme.text, fontFamily: theme.font,
+          lineHeight: 'normal', gap: 20, alignItems: left ? 'flex-start' : 'center',
+          textAlign: left ? 'left' : 'center', padding: left ? '0 9%' : 0,
+        }}>
+          <b style={{ fontSize: cover.titleSize, fontWeight: 700, letterSpacing: '-.02em' }}>{item.title}</b>
+          {item.sub && <span style={{ fontSize: cover.subSize, color: cover.subColor, letterSpacing: '-.01em' }}>{item.sub}</span>}
+        </div>
+      </foreignObject>
+    </svg>
   )
 }
 
-function Thumbnail({ file, take }: { file: string; take: Take }) {
+function Thumbnail({ file, take, at }: { file: string; take: Take; at: number }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const target = canvas.current
@@ -58,6 +68,7 @@ function Thumbnail({ file, take }: { file: string; take: Take }) {
     video.muted = true
     video.playsInline = true
     const release = () => {
+      video.onerror = null
       video.onseeked = null
       video.onloadedmetadata = null
       video.removeAttribute('src')
@@ -66,9 +77,15 @@ function Thumbnail({ file, take }: { file: string; take: Take }) {
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return
       observer.disconnect()
-      video.onloadedmetadata = () => { video.currentTime = video.duration / 2 }
+      video.onerror = release
+      video.onloadedmetadata = () => { video.currentTime = Math.min(at, video.duration) }
       video.onseeked = () => {
-        target.getContext('2d')?.drawImage(video, 0, 0, target.width, target.height)
+        const scale = Math.min(target.width / video.videoWidth, target.height / video.videoHeight)
+        const w = video.videoWidth * scale
+        const h = video.videoHeight * scale
+        const context = target.getContext('2d')
+        context?.clearRect(0, 0, target.width, target.height)
+        context?.drawImage(video, (target.width - w) / 2, (target.height - h) / 2, w, h)
         release()
       }
       const url = bridge.fileUrl(file)
@@ -79,13 +96,16 @@ function Thumbnail({ file, take }: { file: string; take: Take }) {
       observer.disconnect()
       release()
     }
-  }, [file, take.recordedAt])
-  return <canvas ref={canvas} data-testid="scene-thumbnail" aria-hidden="true" width={144} height={81} className="w-14 shrink-0 rounded border bg-muted @[280px]:w-16" />
+  }, [file, take.recordedAt, at])
+  return <canvas ref={canvas} data-testid="scene-thumbnail" aria-hidden="true" width={144} height={81} className="size-full" />
 }
 
-export function TimelineRow({ projectDir, item, index, count, take, hasFailure, fileMissing, multi, selected, playing, invalid, activity = null, onSelect, onDuplicate, dropTarget, onDragOver, onDrop, onMove, onRemove, onRecord, onAsk }: Props) {
+export function TimelineRow({ projectDir, theme, size, clip, item, index, count, take, hasFailure, fileMissing, multi, selected, playing, invalid, activity = null, onSelect, onDuplicate, dropTarget, onDragOver, onDrop, onMove, onRemove, onRecord, onAsk }: Props) {
   const isCover = item.kind === 'cover'
-  const Icon = isCover ? RectangleHorizontal : Clapperboard
+  const type = isCover ? t('timeline.cover') : t('timeStrip.sceneItem')
+  const status = activity ? t(activity === 'recording' ? 'timeline.recording' : 'timeline.working')
+    : fileMissing ? t('timeline.sceneFileMissing') : hasFailure ? t('timeline.hasFailure')
+    : !isCover && !take ? t('timeline.notRecorded') : type
   const title = isCover ? item.title || t('timeline.untitledCover') : item.scene
   const menu: MenuEntry[] = [
     ...(isCover ? [] : [{ label: t('menu.recordScene'), icon: <Video />, disabled: onRecord === null, onSelect: onRecord ?? undefined }]),
@@ -115,7 +135,7 @@ export function TimelineRow({ projectDir, item, index, count, take, hasFailure, 
         }
       }}
       className={cn(
-        'group flex select-none items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 outline-none hover:bg-accent/50 focus-visible:border-ring',
+        'group flex select-none items-center gap-1 @[280px]:gap-2 rounded-lg border border-transparent px-2 py-1.5 outline-none hover:bg-accent/50 focus-visible:border-ring',
         selected && 'border-border bg-accent',
         playing && 'shadow-[inset_3px_0_0_var(--color-sky-400)]',
         activity === 'recording' && 'border-sky-400/40 bg-sky-400/8',
@@ -146,49 +166,41 @@ export function TimelineRow({ projectDir, item, index, count, take, hasFailure, 
         <span className="group-hover:hidden">{index + 1}</span>
         <GripVertical className="hidden size-4 group-hover:block" />
       </span>
-      {activity ? (
-        <LoaderCircle className="size-4 shrink-0 animate-spin text-sky-300" aria-label={activity === 'recording' ? t('timeline.recording') : t('timeline.working')} />
-      ) : take && item.kind === 'scene' ? (
-        <Thumbnail key={item.scene + take.recordedAt} file={joinPath(projectDir, '.takes', item.scene, 'take.mp4')} take={take} />
-      ) : (
-        <Icon className={cn('size-4 shrink-0', isCover ? 'text-muted-foreground' : 'text-sky-300')} />
-      )}
-      <div className="grid min-w-0 flex-1 gap-0.5">
-        <span className="flex items-center gap-1.5 truncate text-sm">
-          <span className={cn('truncate', !isCover && 'font-mono')}>{title}</span>
-          {hasFailure && !activity && (
-            <span title={t('timeline.hasFailure')} className="inline-flex shrink-0">
-              <AlertTriangle className="size-3.5 text-amber-400" aria-label={t('timeline.hasFailure')} />
-            </span>
-          )}
+      <span title={status} role="img" aria-label={status}
+        className="relative grid aspect-video w-14 shrink-0 place-items-center overflow-hidden rounded bg-muted ring-1 ring-inset ring-foreground/10 @[280px]:w-16">
+        {isCover ? <CoverThumbnail item={item} theme={theme} size={size} />
+          : take ? <Thumbnail key={item.scene + take.recordedAt} file={joinPath(projectDir, '.takes', item.scene, 'take.mp4')} take={take}
+              at={clip?.window ? (clip.window.start + clip.window.end) / 2 : take.duration / 2} />
+          : <Clapperboard className="size-4 text-muted-foreground" />}
+        {activity ? (
+          <span className="absolute inset-0 grid place-items-center bg-black/50">
+            <LoaderCircle className="size-4 animate-spin text-sky-300" />
+          </span>
+        ) : (fileMissing || hasFailure) && (
+          <span className="absolute right-0 bottom-0 rounded-tl bg-black/85 p-0.5">
+            <AlertTriangle className={cn('size-3.5', fileMissing ? 'text-red-400' : 'text-amber-400')} />
+          </span>
+        )}
+      </span>
+      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-y-0.5">
+        <span className="col-span-2 flex items-center gap-1.5 text-sm @[280px]:col-span-1">
+          <span className="truncate" title={title}>{title}</span>
           {invalid && <span className="size-1.5 shrink-0 rounded-full bg-destructive" title={t('timeline.needsFix')} />}
         </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          {activity === 'recording' && (
-            <Badge variant="outline" className="border-sky-400/40 text-sky-300">
-              {t('timeline.recording')}
-            </Badge>
-          )}
-          {activity === 'working' && (
-            <Badge variant="outline" className="border-sky-400/30 text-sky-300">
-              {t('timeline.working')}
-            </Badge>
-          )}
-          {isCover && <span>{t('timeline.coverMeta', { duration: formatSeconds(item.seconds ?? 2) })}</span>}
-          {!isCover && fileMissing && !activity && <Badge variant="destructive">{t('timeline.sceneFileMissing')}</Badge>}
-          {!isCover && !fileMissing && (activity ? take && <TakeStatus take={take} /> : <TakeStatus take={take} />)}
-        </span>
-      </div>
-      <div className={cn('flex shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100', selected && 'opacity-100')} onClick={(event) => event.stopPropagation()}>
-        <Button variant="ghost" size="icon-xs" aria-label={t('timeline.up')} title={t('timeline.up')} disabled={index === 0} onClick={() => onMove(-1)}>
-          <ChevronUp />
-        </Button>
-        <Button variant="ghost" size="icon-xs" aria-label={t('timeline.down')} title={t('timeline.down')} disabled={index === count - 1} onClick={() => onMove(1)}>
-          <ChevronDown />
-        </Button>
-        <Button variant="ghost" size="icon-xs" aria-label={t('common.delete')} title={t('common.delete')} onClick={onRemove}>
-          <Trash2 />
-        </Button>
+        {clip && <span className="col-start-1 row-start-2 truncate text-xs tabular-nums text-muted-foreground" title={take && formatDateTime(take.recordedAt)}>
+          {formatSeconds(clip.duration)}
+        </span>}
+        <div className={cn('col-start-2 row-start-2 flex shrink-0 @max-[280px]:[&>button]:size-5 @[280px]:row-span-2 @[280px]:row-start-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100', selected && 'opacity-100')} onClick={(event) => event.stopPropagation()}>
+          <Button variant="ghost" size="icon-xs" aria-label={t('timeline.up')} title={t('timeline.up')} disabled={index === 0} onClick={() => onMove(-1)}>
+            <ChevronUp />
+          </Button>
+          <Button variant="ghost" size="icon-xs" aria-label={t('timeline.down')} title={t('timeline.down')} disabled={index === count - 1} onClick={() => onMove(1)}>
+            <ChevronDown />
+          </Button>
+          <Button variant="ghost" size="icon-xs" aria-label={t('common.delete')} title={t('common.delete')} onClick={onRemove}>
+            <Trash2 />
+          </Button>
+        </div>
       </div>
     </div>
     </ActionMenu>
