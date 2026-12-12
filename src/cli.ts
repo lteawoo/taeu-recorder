@@ -10,10 +10,11 @@ import { msg, setLang } from './messages.ts'
 import { parseAction, probe } from './probe.ts'
 import { loadProject } from './project.ts'
 import { type ProgressReporter, formatProgressLine } from './progress.ts'
+import { review, translated } from './production.ts'
 import { record } from './record.ts'
 import { render } from './render.ts'
 
-const COMMANDS = ['record', 'render', 'make', 'login', 'probe', 'frames']
+const COMMANDS = ['record', 'render', 'make', 'login', 'probe', 'frames', 'review']
 
 export function parseSeconds(raw: string | undefined): number | undefined {
   if (raw === undefined) {
@@ -52,6 +53,8 @@ async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
+      retries: { type: 'string' },
+      translation: { type: 'string' },
       headed: { type: 'boolean', default: false },
       speed: { type: 'string' },
       do: { type: 'string', multiple: true, default: [] },
@@ -96,6 +99,13 @@ async function main() {
     throw new Error(`invalid --save value: "${values.save}" (letters, digits, _ and - only)`)
   }
   const project = loadProject(dir)
+  const retries = parsePositiveInt('--retries', values.retries, 1, 2)
+  if (retries && command !== 'record') throw new Error('Use --retries with record only')
+  if (values.translation && command !== 'render' && command !== 'review') throw new Error('Use --translation with render or review')
+  if (command === 'review') {
+    console.log(JSON.stringify(await review(translated(project, values.translation))))
+    return
+  }
   if (command === 'login') {
     const url = scenes[0] ?? project.site
     if (!url) {
@@ -119,10 +129,10 @@ async function main() {
   }
   const onProgress: ProgressReporter | undefined = values.progress ? (event) => console.log(formatProgressLine(event)) : undefined
   if (command !== 'render') {
-    await record(project, { only: scenes, headed: values.headed, speed, onProgress })
+    await record(project, { only: scenes, retries, headed: values.headed, speed, onProgress })
   }
   if (command !== 'record') {
-    const result = await render(project, { gif: values.gif, gifWidth, gifFps, onProgress })
+    const result = await render(translated(project, values.translation), { gif: values.gif, gifWidth, gifFps, onProgress })
     console.log(`✔ ${result.file}  ${result.seconds.toFixed(1)}s`)
     if (result.gif) {
       console.log(`✔ ${result.gif}`)

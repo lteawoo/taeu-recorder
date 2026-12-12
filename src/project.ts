@@ -118,6 +118,7 @@ const schema = z.strictObject({
   fps: z.number().int().positive().default(30),
   /** 1보다 크면 이동·확대·대기·타이핑이 모두 그만큼 빨라진다 */
   speed: z.number().positive().default(1),
+  translations: z.record(z.string().regex(/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/), z.record(z.string(), z.string().min(1))).optional(),
   brand: brand.optional(),
   portrait: z.boolean().optional(),
   output: z.strictObject({

@@ -1,4 +1,5 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { retryScene, SceneFailure } from './retry.ts'
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Page } from 'playwright-core'
 import type { Scene } from './index.ts'
@@ -13,6 +14,7 @@ export interface RecordOptions {
   only: string[]
   headed: boolean
   speed?: number
+  retries?: number
   onProgress?: ProgressReporter
 }
 
@@ -35,6 +37,7 @@ export async function record(project: Project, options: RecordOptions): Promise<
     throw new Error(`unknown scene: ${unknown.join(', ')} (timeline has ${names.join(', ')})`)
   }
   const targets = [...new Set(names)].filter((name) => !options.only.length || options.only.includes(name))
+  if (options.retries && options.only.length !== 1) throw new Error('Choose one replay-safe scene for retries')
   const speed = options.speed ?? project.speed
 
   const { browser, context, page, sceneContext, saveStore } = await openSession(project, { headed: options.headed })
@@ -50,43 +53,60 @@ export async function record(project: Project, options: RecordOptions): Promise<
       const dir = takeDir(project, name)
       mkdirSync(dir, { recursive: true })
       console.log(`● ${name}`)
+      const work = mkdtempSync(path.join(dir, '.record-'))
+      const before = options.retries ? structuredClone(store) : null
+      const originalPointer = { ...pointer }
+      let take: Take
       try {
-        await scene.prepare?.(sceneContext)
-      } catch (error) {
-        throw new Error(`scene "${name}" prepare failed — see ${await saveFailure(page, dir)} (elements are listed in failed.yml)\n${(error as Error).stack}`)
-      }
+        take = await retryScene(async () => {
+          try {
+            await scene.prepare?.(sceneContext)
+          } catch (error) {
+            throw new SceneFailure(name, 'prepare', error, await saveFailure(page, dir))
+          }
 
-      const marks: Record<string, number> = {}
-      const recorder = await startRecorder(page, path.join(dir, 'take.mp4'), project.size, project.fps)
-      const { stage, dispose } = createStage({ page, context, recorder, marks, store, projectDir: project.dir, speed, pointer })
-      let duration = 0
-      let sceneFailed = false
-      try {
-        // prepare가 다른 사이트로 넘어갔으면 새 화면은 포인터 위치를 모른다. 녹화를 켜기 전에 다시 놓는다
-        if (pointer.placed) {
-          await page.evaluate(([x, y]) => (window as any).__tvr?.restore(x, y), [pointer.x, pointer.y]).catch(() => {})
-        }
-        await recorder.resume()
-        await scene.run(stage)
-      } catch (error) {
-        sceneFailed = true
-        throw new Error(`scene "${name}" failed — see ${await saveFailure(page, dir)} (elements are listed in failed.yml)\n${(error as Error).stack}`)
+          const marks: Record<string, number> = {}
+          const recorder = await startRecorder(page, path.join(work, 'take.mp4'), project.size, project.fps)
+          const { stage, dispose } = createStage({ page, context, recorder, marks, store, projectDir: project.dir, speed, pointer })
+          let duration = 0
+          let sceneFailed = false
+          try {
+            // prepare가 다른 사이트로 넘어갔으면 새 화면은 포인터 위치를 모른다. 녹화를 켜기 전에 다시 놓는다
+            if (pointer.placed) {
+              await page.evaluate(([x, y]) => (window as any).__tvr?.restore(x, y), [pointer.x, pointer.y]).catch(() => {})
+            }
+            await recorder.resume()
+            await scene.run(stage)
+          } catch (error) {
+            sceneFailed = true
+            throw new SceneFailure(name, 'run', error, await saveFailure(page, dir))
+          } finally {
+            dispose()
+            if (sceneFailed) {
+              await recorder.stop().catch(() => {})
+            } else {
+              duration = await recorder.stop()
+            }
+          }
+          return { duration, marks, recordedAt: new Date().toISOString() }
+        }, options.retries ?? 0, (error, attempt) => {
+          console.warn(`Retry ${attempt}/${options.retries}: ${error.message.split('\n')[0]}`)
+          for (const key of Object.keys(store)) delete store[key]
+          Object.assign(store, structuredClone(before))
+          Object.assign(pointer, originalPointer)
+        })
+        writeFileSync(path.join(work, 'take.json'), JSON.stringify(take, null, 2))
+        renameSync(path.join(work, 'take.mp4'), path.join(dir, 'take.mp4'))
+        renameSync(path.join(work, 'take.json'), path.join(dir, 'take.json'))
       } finally {
-        dispose()
-        if (sceneFailed) {
-          await recorder.stop().catch(() => {})
-        } else {
-          duration = await recorder.stop()
-        }
+        rmSync(work, { recursive: true, force: true })
       }
-      const take: Take = { duration, marks, recordedAt: new Date().toISOString() }
-      writeFileSync(path.join(dir, 'take.json'), JSON.stringify(take, null, 2))
       rmSync(path.join(dir, 'failed.png'), { force: true })
       rmSync(path.join(dir, 'failed.yml'), { force: true })
       saveStore()
       await scene.cleanup?.(sceneContext)
       saveStore()
-      console.log(`  ${duration.toFixed(1)}s  marks: ${Object.keys(marks).join(', ') || '-'}`)
+      console.log(`  ${take.duration.toFixed(1)}s  marks: ${Object.keys(take.marks).join(', ') || '-'}`)
     }
   } finally {
     await browser.close()
