@@ -1,5 +1,7 @@
 import { CAPTION_POSITIONS, type CaptionPosition } from '@engine/theme'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Sparkles, Trash2 } from 'lucide-react'
+import { useContext, useEffect, useRef } from 'react'
+import { SelectedCaption } from '@/components/inspector/CaptionSelection'
 import { ActionMenu } from '@/components/ActionMenu'
 import { Field } from '@/components/form/Field'
 import { NumberField } from '@/components/form/NumberField'
@@ -39,7 +41,21 @@ interface Props {
   onAsk: () => void
 }
 
-export function CaptionCard({ caption, index, count, marks, takeTime, onAt, onUntil, onOffset, onPosition, onText, onMove, onRemove, onAsk }: Props) {
+export function CaptionCard({ caption, index, count, marks, takeTime, onAt, onUntil, onOffset, onPosition, onText, onMove: move, onRemove: remove, onAsk }: Props) {
+  const { selection, clear } = useContext(SelectedCaption)
+  const onMove = (delta: number) => {
+    clear()
+    move(delta)
+  }
+  const onRemove = () => {
+    clear()
+    remove()
+  }
+  const selected = selection?.index === index
+  const card = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (selected) card.current?.scrollIntoView({ block: 'nearest' })
+  }, [selected, selection])
   const invalidPosition = caption.position !== undefined && !(CAPTION_POSITIONS as readonly string[]).includes(caption.position)
   return (
     <ActionMenu
@@ -52,7 +68,7 @@ export function CaptionCard({ caption, index, count, marks, takeTime, onAt, onUn
         { label: t('common.delete'), icon: <Trash2 />, danger: true, onSelect: onRemove },
       ]}
     >
-    <div data-testid={`caption-${index}`} className="grid gap-2 rounded-lg border bg-card/60 p-2.5">
+    <div ref={card} data-testid={`caption-${index}`} data-selected={selected} className="grid gap-2 rounded-lg border bg-card/60 p-2.5 data-[selected=true]:border-teal-400">
       <div className="flex items-center">
         <span className="flex-1 text-xs text-muted-foreground">{t('caption.title', { number: index + 1 })}</span>
         <Button variant="ghost" size="icon-xs" aria-label={t('caption.refineLabel', { number: index + 1 })} title={t('caption.refine')} onClick={onAsk}>

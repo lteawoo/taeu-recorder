@@ -159,7 +159,7 @@ export const en = {
   'timeStrip.captionTrack': 'Captions',
   'timeStrip.captionStart': 'Caption {index} start',
   'timeStrip.captionEnd': 'Caption {index} end',
-  'timeStrip.captionRanges': 'Caption intervals',
+  'timeStrip.length': 'Duration {time}',
   'timeStrip.caption': 'Caption {index}',
   'timeStrip.mark': '{name} at {time}',
   'timeStrip.overlap': '{time} transition',

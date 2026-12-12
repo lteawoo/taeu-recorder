@@ -3,6 +3,7 @@ import { explorePrompt } from '@/agents/prompts'
 import type { AgentTarget, Suggestion } from '@/agents/target'
 import { useAgent } from '@/agents/useAgent'
 import { bridge, isTauri } from '@/bridge'
+import { SelectedCaption, type CaptionSelection } from '@/components/inspector/CaptionSelection'
 import { InspectorPanel, type InspectorTab } from '@/components/inspector/InspectorPanel'
 import { NewProjectDialog } from '@/components/NewProjectDialog'
 import { SettingsPage, type SettingsTab } from '@/components/SettingsPage'
@@ -88,6 +89,7 @@ export default function App() {
 function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const providerReadiness = useAgentReadiness()
   const [dir, setDir] = useState<string | null>(() => localStorage.getItem(DIR_KEY))
+  const [captionSelection, setCaptionSelection] = useState<CaptionSelection | null>(null)
   const [selection, setSelection] = useState<number | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [tab, setTab] = useState<InspectorTab>('properties')
@@ -127,6 +129,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
 
   const select = (item: number | null) => {
     clearPendingSeek()
+    setCaptionSelection(null)
     setSelection(item)
     setAsked(null)
     setWholeProject(false)
@@ -300,6 +303,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
       )}
       {settings === null && dir && !view && !project.loadError && <Loading />}
       {settings === null && dir && view && (
+        <SelectedCaption.Provider value={{ selection: captionSelection, clear: () => setCaptionSelection(null) }}>
         <div className="flex min-h-0 flex-1">
           <TimelinePanel
             view={view}
@@ -316,12 +320,12 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
               const to = item + delta
               if (to >= 0 && to < count) {
                 project.edit((doc) => moveItem(doc, item, to))
-                setSelection(to)
+                select(to)
               }
             }}
             onRemove={(item) => {
               project.edit((doc) => removeItem(doc, item))
-              setSelection(null)
+              select(null)
             }}
             busy={busy}
             onRecord={(scene) => void engine.run({ kind: 'record', scenes: [scene] })}
@@ -335,11 +339,11 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             }}
             onAddCover={() => {
               project.edit((doc) => insertCover(doc, insertAt))
-              setSelection(insertAt)
+              select(insertAt)
             }}
             onAddScene={(scene) => {
               project.edit((doc) => insertScene(doc, insertAt, scene))
-              setSelection(insertAt)
+              select(insertAt)
             }}
           />
           <main className="flex min-w-0 flex-1 flex-col">
@@ -370,7 +374,14 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
                     }
                   })
                 }}
-                selectedTake={selectedSceneName ? files.takes[selectedSceneName] : undefined}
+                takes={files.takes}
+                onCaptionSelect={(target) => {
+                  if (target.item !== null) {
+                    select(target.item)
+                    setTab('properties')
+                  }
+                  setCaptionSelection(target)
+                }}
                 selectedFailure={selectedSceneName ? files.failures[selectedSceneName] : undefined}
                 onSceneTime={setScenePlayhead}
               />
@@ -413,6 +424,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             onExplore={explore}
           />
         </div>
+        </SelectedCaption.Provider>
       )}
       {engineRoot && (
         <NewProjectDialog

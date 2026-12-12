@@ -160,7 +160,7 @@ export const ko: Record<keyof typeof en, string> = {
   'timeStrip.captionTrack': '자막',
   'timeStrip.captionStart': '자막 {index} 시작',
   'timeStrip.captionEnd': '자막 {index} 끝',
-  'timeStrip.captionRanges': '자막 구간',
+  'timeStrip.length': '길이 {time}',
   'timeStrip.caption': '자막 {index}',
   'timeStrip.mark': '{name} · {time}',
   'timeStrip.overlap': '{time} 전환',
