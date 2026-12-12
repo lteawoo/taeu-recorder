@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { resolvePreviewMode, roundTenths, sortedTakeMarks } from '../src/lib/preview.ts'
+import { draftReviewState, resolvePreviewMode, roundTenths, sortedTakeMarks } from '../src/lib/preview.ts'
 
 describe('preview helpers', () => {
   it('rounds playback seconds cleanly to 0.1s and guards non-finite or negative values', () => {
@@ -28,5 +28,14 @@ describe('preview helpers', () => {
       { name: 'late', time: 8.5, kind: 'mark' },
       { name: 'end', time: 8.5, kind: 'end' },
     ])
+  })
+})
+
+describe('AI conversation approval', () => {
+  it('only offers approval for a complete proposed take', () => {
+    assert.equal(draftReviewState(undefined).canApply, false)
+    assert.equal(draftReviewState({ id: 'a', until: 3 }).canApply, false)
+    assert.deepEqual(draftReviewState({ id: 'a' }, 'a'), { original: true, canApply: false })
+    assert.deepEqual(draftReviewState({ id: 'b' }, 'a'), { original: false, canApply: true })
   })
 })

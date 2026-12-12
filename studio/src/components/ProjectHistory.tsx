@@ -1,5 +1,5 @@
 import { History, Camera, RotateCcw, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { changeSummary } from '@/lib/changeSummary'
@@ -13,11 +13,12 @@ interface Props {
   busy: boolean
   restored: () => void
   labels: Map<string, string>
+  preferred?: string
   open: boolean
   onOpen: (next: boolean) => void
 }
 
-export function ProjectHistory({ labels, dir, engineRoot, dirty, busy, restored, open, onOpen }: Props) {
+export function ProjectHistory({ preferred, labels, dir, engineRoot, dirty, busy, restored, open, onOpen }: Props) {
   const [entries, setEntries] = useState<string[]>([])
   const [id, setId] = useState('')
   const [diff, setDiff] = useState<Comparison>()
@@ -43,6 +44,9 @@ export function ProjectHistory({ labels, dir, engineRoot, dirty, busy, restored,
     setEntries(ids)
     await compare(preferred ?? ids[0] ?? '')
   }
+  useEffect(() => {
+    if (open && preferred) void run(() => refresh(preferred))
+  }, [open, preferred])
   const show = (next: boolean) => {
     if (working) return
     onOpen(next)

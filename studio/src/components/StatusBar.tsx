@@ -57,6 +57,7 @@ function progressPercent(engine: EngineState): number | null {
 
 function engineStatusText(engine: EngineState): string {
   const { job, progress } = engine
+  if (engine.trial) return t('review.run') + ' · ' + engine.trial.review.scene
   if (progress?.stage === 'record') {
     return t('status.recordingScene', { current: progress.current, total: progress.total, scene: progress.scene })
   }
@@ -105,7 +106,7 @@ export function StatusBar({ view, files, problems, engine, agent, logOpen, onTog
   }, [agent.running])
 
   const elapsed = useElapsed(engine.running ? engine.startedAt : agent.running ? agentStartedAt : null)
-  const percent = engine.running ? progressPercent(engine) : null
+  const percent = engine.running && !engine.trial ? progressPercent(engine) : null
   const currentModel = modelLabel(agent)
 
   const sceneNames = view ? [...new Set(view.timeline.filter((item) => item.kind === 'scene').map((item) => item.scene))] : []
@@ -130,7 +131,7 @@ export function StatusBar({ view, files, problems, engine, agent, logOpen, onTog
               </div>
             )}
             <span className="shrink-0 font-mono text-[11px]">{elapsed}</span>
-            <button
+            {!engine.trial && <button
               type="button"
               onClick={engine.stop}
               className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -138,7 +139,7 @@ export function StatusBar({ view, files, problems, engine, agent, logOpen, onTog
             >
               <Square className="size-2.5 fill-current" />
               {t('topbar.stop')}
-            </button>
+            </button>}
           </>
         ) : agent.running ? (
           <>
@@ -165,7 +166,7 @@ export function StatusBar({ view, files, problems, engine, agent, logOpen, onTog
               {env.progress || t('env.progress.starting')}
             </span>
           </>
-        ) : engine.lastResult ? (
+        ) : engine.lastResult && !(engine.lastResult.ok && engine.lastResult.job.kind === 'record' && engine.lastResult.job.review?.draftDir) ? (
           <>
             {engine.lastResult.stopped ? (
               <AlertTriangle className="size-3.5 shrink-0 text-amber-300" />

@@ -36,3 +36,8 @@ export function sortedTakeMarks(duration: number, marks: Record<string, number>)
     { name: 'end', time: safeDuration, kind: 'end' },
   ]
 }
+
+export function draftReviewState(review: { id: string; until?: number } | undefined, originalId?: string) {
+  const original = !!review && originalId === review.id
+  return { original, canApply: !!review && review.until === undefined && !original }
+}

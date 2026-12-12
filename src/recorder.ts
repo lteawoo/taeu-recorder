@@ -19,7 +19,7 @@ const FLUSH_INTERVAL_MS = 100
  * 화면 프레임을 받아 일정한 프레임 수로 장면 영상에 쓰는 녹화기
  * <p>멈춘 채로 시작하므로 resume()을 불러야 담기기 시작함
  */
-export async function startRecorder(page: Page, file: string, size: { width: number; height: number }, fps: number): Promise<Recorder> {
+export async function startRecorder(page: Page, file: string, size: { width: number; height: number }, fps: number, onPreview?: (data: Buffer) => void): Promise<Recorder> {
   const child = spawn(
     ffmpegPath(),
     ['-hide_banner', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(fps), '-i', 'pipe:0', '-an', '-r', String(fps)]
@@ -99,6 +99,7 @@ export async function startRecorder(page: Page, file: string, size: { width: num
       onFrame: async ({ data }) => {
         flush()
         last = data
+        if (!paused) onPreview?.(data)
         if (child.stdin.writable && !child.stdin.destroyed && child.stdin.writableLength > HIGH_WATER_BYTES) {
           await waitForDrain()
         }
@@ -126,6 +127,7 @@ export async function startRecorder(page: Page, file: string, size: { width: num
         last = await page.screenshot({ type: 'jpeg', quality: 92 })
       }
       paused = false
+      onPreview?.(last)
       lastAt = Date.now()
     },
     time() {

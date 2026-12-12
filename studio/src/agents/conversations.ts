@@ -6,7 +6,14 @@ import { joinPath } from '@/lib/paths'
 export type AgentMode = 'edit' | 'suggest'
 
 /** AI 탭의 대화 하나. 프로젝트 폴더의 .studio/sessions/<id>.json 에 둔다 */
+export interface EditRun {
+  request: string
+  status: 'done' | 'stopped' | 'failed'
+  draftId?: string
+  snapshot?: string
+}
 export interface Conversation {
+  lastEdit?: EditRun
   id: string
   /** 첫 요청 */
   title: string
@@ -54,12 +61,17 @@ export async function saveConversation(projectDir: string, conversation: Convers
 export async function loadConversation(projectDir: string, id: string): Promise<Conversation | null> {
   try {
     const raw = JSON.parse(await bridge.readText(joinPath(folder(projectDir), `${id}.json`))) as Partial<Conversation>
-    if (typeof raw.id !== 'string' || !Array.isArray(raw.entries)) {
+    if (raw.id !== id || !Array.isArray(raw.entries)) {
       return null
     }
     const now = new Date().toISOString()
     return {
       id: raw.id,
+      lastEdit: raw.lastEdit && typeof raw.lastEdit.request === 'string' &&
+        ['done', 'stopped', 'failed'].includes(raw.lastEdit.status) &&
+        (raw.lastEdit.draftId === undefined || typeof raw.lastEdit.draftId === 'string' && /^[0-9a-f-]{36}$/.test(raw.lastEdit.draftId)) &&
+        (raw.lastEdit.snapshot === undefined || typeof raw.lastEdit.snapshot === 'string' && /^\d{13}-agent-[a-f0-9-]{36}$/.test(raw.lastEdit.snapshot))
+        ? raw.lastEdit : undefined,
       title: typeof raw.title === 'string' ? raw.title : raw.id,
       createdAt: raw.createdAt ?? now,
       updatedAt: raw.updatedAt ?? now,

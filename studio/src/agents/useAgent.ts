@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { type AgentMode, type Conversation, type ConversationSummary, listConversations, loadConversation, newConversation, saveConversation, summarize } from '@/agents/conversations'
+import { type AgentMode, type Conversation, type EditRun, type ConversationSummary, listConversations, loadConversation, newConversation, saveConversation, summarize } from '@/agents/conversations'
 import { type AgentEvent, type AgentOption, type AgentProvider, DEFAULT_EFFORT, DEFAULT_MODEL, providers } from '@/agents/providers'
 import { type ProviderReadiness, pickDefaultProvider } from '@/agents/readiness'
 import type { AgentAccess } from '@/agents/prompts'
@@ -21,9 +21,10 @@ export interface AgentSettings {
 
 type Extra = { kind: 'prompt'; text: string; target: string | null } | { kind: 'suggestions'; target: AgentTarget; items: Suggestion[] }
 
-export type AgentEntry = { key: number } & (AgentEvent | Extra)
+export type AgentEntry = { key: number; draftResult?: boolean } & (AgentEvent | Extra)
 
 export interface AgentRequest {
+  draft?: { id: string; dir: string }
   /** 사용자가 적은 요청 그대로. 기록에 보인다 */
   request: string
   /** CLI에 넘길 전체 프롬프트 */
@@ -42,9 +43,9 @@ interface Options {
   /** 환경 점검에서 읽은 프로바이더별 설치·로그인 상태 */
   providerReadiness: Record<string, ProviderReadiness>
   /** 파일을 고치게 하기 전에 저장하지 않은 편집을 디스크에 맞춘다. false면 실행하지 않는다 */
-  prepare: (review?: boolean) => Promise<boolean>
+  prepare: (review?: boolean) => Promise<string | false>
   /** 파일을 고치는 실행이 끝났을 때 */
-  onFinished: (ok: boolean) => void
+  onFinished: (ok: boolean, stopped: boolean) => void
 }
 
 const STORAGE_KEY = 'studio.agent'
@@ -170,11 +171,11 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
     })
   }, [])
 
-  const push = useCallback((events: (AgentEvent | Extra)[]) => {
+  const push = useCallback((events: (AgentEvent | Extra)[], draftResult = false) => {
     if (events.length === 0) {
       return
     }
-    const keyed = events.map((event) => ({ ...event, key: nextKey.current++ }))
+    const keyed = events.map((event) => ({ ...event, key: nextKey.current++, ...(draftResult && event.kind === 'result' ? { draftResult: true } : {}) }))
     log.current = [...log.current, ...keyed].slice(-MAX_ENTRIES)
     setEntries(log.current)
   }, [])
@@ -220,7 +221,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
   )
 
   const run = useCallback(
-    async ({ request, prompt, target, targetLabel, timelineTarget, access, review }: AgentRequest) => {
+    async ({ request, prompt, target, targetLabel, timelineTarget, access, review, draft }: AgentRequest) => {
       if (!engineRoot || !projectDir || runner.running) {
         return
       }
@@ -232,11 +233,18 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         setConversationId(conversation.id)
       }
       push([{ kind: 'prompt', text: request, target: targetLabel }])
-      if (!suggest && !(await prepare(review))) {
+      const prepared = suggest || draft ? undefined : await prepare(review)
+      if (prepared === false) {
         push([{ kind: 'error', text: t('agent.saveFailedNotRun') }])
         return
       }
-      const resumed = conversation.providerId === provider.id ? conversation.sessions[mode] : null
+      const sameScope = suggest || conversation.lastEdit?.draftId === draft?.id
+      const resumed = sameScope && conversation.providerId === provider.id ? conversation.sessions[mode] : null
+      if (!sameScope) {
+        conversation.sessions.edit = null
+        conversation.sessionCost.edit = 0
+      }
+      const cwd = draft?.dir ?? projectDir
       const seen: { sessionId: string | null; stopped: boolean } = { sessionId: null, stopped: false }
       const carried = resumed && provider.cumulativeCost ? conversation.sessionCost[mode] : 0
       const charge = (event: AgentEvent): AgentEvent => {
@@ -257,7 +265,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         failed ||= events.some((event) => event.kind === 'result' && !event.ok)
         sawResult = sawResult || events.some((event) => event.kind === 'result')
         if (!suggest) {
-          push(events)
+          push(events, !!draft)
           return
         }
         // 답은 후보 목록(JSON)이라 글로 보여 주지 않고 고를 수 있는 카드로 바꾼다
@@ -273,8 +281,8 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
       }
       setRunningTarget(timelineTarget ?? null)
       try {
-        const command = provider.buildCommand({ mode, access: access ?? settings.access, prompt, model, effort: provider.efforts ? settings.effort : null, projectDir, engineRoot, sessionId: resumed })
-        const outcome = await runner.start({ ...command, cwd: projectDir }, (line) => {
+        const command = provider.buildCommand({ mode, access: access ?? settings.access, prompt, model, effort: provider.efforts ? settings.effort : null, projectDir: cwd, engineRoot, sessionId: resumed })
+        const outcome = await runner.start({ ...command, cwd }, (line) => {
           const events = parser.push(line)
           seen.sessionId = parser.sessionId() ?? seen.sessionId
           emit(events)
@@ -286,7 +294,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         seen.stopped = outcome.stopped
         if (outcome.stopped) {
           push([{ kind: 'info', text: t('run.stopped') }])
-        } else if (!sawResult) {
+        } else if (!sawResult && (!draft || !succeeded)) {
           push([{ kind: outcome.code === 0 ? 'info' : 'error', text: t('agent.finishedCode', { code: outcome.code ?? t('common.none') }) }])
         }
       } catch (error) {
@@ -311,6 +319,8 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         conversation.sessionCost[mode] = 0
         push([{ kind: 'error', text: t('agent.resumeFailed') }])
       }
+      const status: EditRun['status'] = seen.stopped ? 'stopped' : succeeded ? 'done' : 'failed'
+      if (!suggest) conversation.lastEdit = { status, request, draftId: draft?.id, snapshot: prepared }
       conversation.updatedAt = new Date().toISOString()
       conversation.entries = log.current
       try {
@@ -319,9 +329,8 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
       } catch (error) {
         push([{ kind: 'error', text: t('agent.saveConversationFailed', { error: error instanceof Error ? error.message : String(error) }) }])
       }
-      if (!suggest) {
-        onFinished(succeeded)
-      }
+      if (!suggest && !draft) onFinished(succeeded, seen.stopped)
+      return status
     },
     [engineRoot, projectDir, runner, provider, model, settings.effort, settings.access, push, prepare, onFinished],
   )
@@ -336,6 +345,21 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
     models,
     model,
     entries,
+    lastEdit: current?.lastEdit,
+    canResume: !!current && current.providerId === provider.id && !!current.sessions.edit,
+    async finishDraft(id: string, snapshot?: string) {
+      const conversation = active.current
+      if (!projectDir || !conversation || conversation.lastEdit?.draftId !== id) return
+      conversation.sessions.edit = null
+      conversation.sessionCost.edit = 0
+      if (snapshot) {
+        push([{ kind: 'info', text: t('draft.done') }])
+        conversation.entries = log.current
+      }
+      conversation.lastEdit = snapshot ? { request: conversation.lastEdit.request, status: 'done', snapshot } : undefined
+      await saveConversation(projectDir, conversation)
+      setSaved(await listConversations(projectDir))
+    },
     conversationId,
     conversations,
     running: runner.running,

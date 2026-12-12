@@ -6,9 +6,15 @@
 
 ## Studio
 
+Choose **+ Scene** to insert a draft after the selected item. Describe the scene in the AI panel and select **Write and test**. Turn off **Test record after editing** to inspect the script first. Generated code interacts with the site. Use a test environment. Discarding a draft cannot undo actions on a website.
+
+When the AI panel shows **Awaiting review**, watch the preview and choose **Add scene** or **Request changes** in the conversation. To edit actions directly, use **Edit actions** below the video. For an existing scene, compare the original and proposed takes before applying. Rows that share a script also share its recording. The arrow beside **+ Scene** lets you reuse an existing scene.
+
+Reopen an interrupted conversation in the AI panel. With a compatible session, choose **Continue draft**, check the request and send it. Version history restores files and excludes recordings. Project-wide requests edit the original files directly.
+
 Select a cover or scene in **Scene**. Edit the cover in **Properties**. For simple scene scripts, edit wait times and typed text in the action list. Open **Edit script** for other actions. Complex scripts open directly in the code editor. Save your changes before running a scene.
 
-**Run** performs real browser actions in the background. Use a test account if actions change data. The play button on a row runs through that step. Only a full run offers **Use take**. It opens the result in **Video** without replaying the scene. **Edit actions** discards the temporary recording. **Run again** repeats the browser actions. **Record all** updates takes directly.
+**Test recording** performs real browser actions in the background. Watch the live screen and current action in the scene editor. Switching to video editing keeps the recording running. If an action fails, check the last frame and highlighted action, then select **Edit actions**. Use a test account if actions change data. The play button on a row runs through that step. Only a full run offers **Use take**. It opens the result in **Video** without replaying the scene. **Edit actions** discards the temporary recording. **Record again** repeats the browser actions. **Record all** updates takes directly.
 
 Record the demo store and open **Video**. Choose **Split** inside a scene or **Mark range**, move within the same scene and choose **Remove range**. Both operations preserve the take. Double-click a visible caption to edit it and save. Studio reflects saved AI changes. Capture stays in the background. Check transitions and masks in the final render.
 

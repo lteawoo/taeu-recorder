@@ -1,3 +1,4 @@
+import { frameWriter } from './trialFrames.ts'
 import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -41,7 +42,7 @@ function version(project: Project, scene: string) {
 const files = ['take.mp4', 'take.json', 'store.json']
 const fingerprint = (dir: string) => digest(files.map(name => path.join(dir, name)))
 
-export async function previewScene(project: Project, scene: string, id: string, until?: number, expected?: string) {
+export async function previewScene(project: Project, scene: string, id: string, until?: number, expected?: string, live = false) {
   const { dir } = paths(project, scene, id)
   if (until !== undefined && (!Number.isSafeInteger(until) || until < 1)) throw Error('Invalid step')
   const input = await version(project, scene)
@@ -50,7 +51,7 @@ export async function previewScene(project: Project, scene: string, id: string, 
   }
   mkdirSync(dir)
   try {
-    await record(project, { only: [scene], headed: false, review: { dir, until },
+    await record(project, { only: [scene], headed: false, review: { dir, until, onFrame: live ? frameWriter(process.stdout) : undefined },
       onProgress: event => console.log(formatProgressLine(event)) })
     if (input !== await version(project, scene)) throw Error('Review is out of date')
     writeFileSync(path.join(dir, 'review.json'), JSON.stringify({ scene, input, until, output: await fingerprint(dir) }))
@@ -99,9 +100,9 @@ export async function useReview(project: Project, scene: string, id: string, dis
 }
 
 if (import.meta.main) {
-  const [, , action, root, scene, id, step, expected] = process.argv
+  const [, , action, root, scene, id, step, expected, flag] = process.argv
   const project = loadProject(root)
-  if (action === 'preview') await previewScene(project, scene, id, step ? Number(step) : undefined, expected)
+  if (action === 'preview') await previewScene(project, scene, id, step ? Number(step) : undefined, expected, flag === '--live')
   else if (action === 'adopt' || action === 'discard') await useReview(project, scene, id, action === 'discard')
   else throw Error('Invalid review command')
 }

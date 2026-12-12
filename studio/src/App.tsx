@@ -1,3 +1,5 @@
+import { useSceneDraft } from '@/agents/useSceneDraft'
+import { SceneDraftPanel } from '@/components/preview/SceneDraftPanel'
 import { Button } from '@/components/ui/button'
 import { Library } from '@/components/Library'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
@@ -122,6 +124,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const [exampleDir, setExampleDir] = useState<string | null>(null)
   const [exampleRendered, setExampleRendered] = useState(false)
   const [library, setLibrary] = useState<'export' | 'files' | 'storage' | null>(null)
+  const [historyTarget, setHistoryTarget] = useState<string>()
   const [historyOpen, setHistoryOpen] = useState(false)
   const [completion, setCompletion] = useState('')
   const [notify, setNotify] = useState(() => localStorage.getItem('studio.notify') === 'true')
@@ -197,7 +200,87 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     bridge.projectsDir().then(setProjectsDir, () => {})
   }, [])
 
-  const historyEnabled = Boolean(view && !settings && !creating)
+  const prepare = useCallback(async () => !project.dirty || (await project.save()), [project.dirty, project.save])
+
+  const announce = useCallback((message: string) => {
+    setCompletion(message)
+    if (notify && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      try { new Notification('taeu-recorder', { body: message }) } catch { return }
+    }
+  }, [notify])
+
+  const prepareAgent = useCallback(async (review = false) => {
+    if (!dir || !engineRoot || savingSnapshot || project.diskChanged) return false
+    setNotice(null)
+    setCompletion('')
+    setSavingSnapshot(true)
+    try {
+      if (!(await prepare())) return false
+      if (review) await engineJson(engineRoot, 'cli.ts', 'review', dir)
+      snapshotId.current = await historyCommand<string>(engineRoot, dir, 'agent')
+      return snapshotId.current
+    } catch (e) {
+      setNotice(t(review ? 'production.reviewError' : 'history.error') + ' ' + String(e))
+      return false
+    } finally {
+      setSavingSnapshot(false)
+    }
+  }, [dir, engineRoot, savingSnapshot, project.diskChanged, prepare])
+
+  const onEngineDone = useCallback((job: EngineJob, ok: boolean, stopped: boolean) => {
+    if (job.kind === 'record' && job.review) {
+      if (job.review.draftDir) return
+      if (ok) setReview(job.review.action === 'preview' ? job.review : undefined)
+      if (job.review.action !== 'discard') refreshFiles()
+      if (job.review.action === 'preview' && ok) announce(t('review.result'))
+      else if (stopped) setCompletion(t('run.stopped'))
+      else setCompletion('')
+      if (!ok && job.review.action === 'adopt') setNotice(t('review.stale'))
+      return
+    }
+    if (job.kind === 'record' || job.kind === 'render') announce(t(ok ? 'history.jobDone' : 'history.jobFailed'))
+    refreshFiles()
+    if (!ok) {
+      setLogOpen(true)
+      localStorage.setItem(LOG_OPEN_KEY, 'true')
+    }
+    if (job.kind === 'render' && (job.range || job.translation)) return
+    if (ok && (job.kind === 'record' || job.kind === 'render')) setExampleRendered(job.kind === 'render')
+    if (job.kind === 'render' && ok) {
+      setCaptionSelection(null)
+      refreshPreview()
+    }
+  }, [refreshFiles, announce])
+
+  const onAgentFinished = useCallback((ok: boolean, stopped: boolean) => {
+    void project.reload()
+    refreshFiles()
+    refreshPreview()
+    if (stopped) { setCompletion(t('run.stopped')); return }
+    if (dir && engineRoot && snapshotId.current) {
+      void historyCommand<number>(engineRoot, dir, 'count', snapshotId.current)
+        .then((result) => announce(t(ok ? 'history.aiDone' : 'history.aiFailed', { count: result })))
+        .catch(() => announce(t('history.error')))
+    }
+  }, [project.reload, refreshFiles, dir, engineRoot, announce])
+
+  const engine = useEngine({ engineRoot, projectDir: dir, prepare, onDone: onEngineDone })
+  const agent = useAgent({ engineRoot, projectDir: dir, providerReadiness, prepare: prepareAgent, onFinished: onAgentFinished })
+  const copier = useRunner()
+  const sceneDraft = useSceneDraft({
+    root: engineRoot, dir, agent, engine, prepare,
+    unsafe: () => project.diskChanged || !!project.recovery || drafts.size > 0,
+    focus: () => { setTab('agent'); setCompletion(''); setNotice(null); setFinalOpen(false) },
+    applied: async index => {
+      await project.reload()
+      refreshFiles()
+      refreshPreview()
+      select(index)
+      setCompletion(t('draft.done'))
+    },
+    compare: id => { setHistoryTarget(id); setHistoryOpen(true) },
+  })
+  const historyEnabled = Boolean(view && !settings && !creating && !sceneDraft.pending)
   const handleHistory = useCallback((direction: 'undo' | 'redo') => {
     if (!historyEnabled || !(direction === 'undo' ? project.canUndo : project.canRedo)) return
     setCaptionSelection(null)
@@ -219,75 +302,12 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     return () => window.removeEventListener('keydown', keyDown)
   }, [handleHistory, historyEnabled])
 
-  const prepare = useCallback(async () => !project.dirty || (await project.save()), [project.dirty, project.save])
-
-  const announce = useCallback((message: string) => {
-    setCompletion(message)
-    if (notify && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-      try { new Notification('taeu-recorder', { body: message }) } catch { return }
-    }
-  }, [notify])
-
-  const prepareAgent = useCallback(async (review = false) => {
-    if (!dir || !engineRoot || savingSnapshot || project.diskChanged) return false
-    setNotice(null)
-    setCompletion('')
-    setSavingSnapshot(true)
-    try {
-      if (!(await prepare())) return false
-      if (review) await engineJson(engineRoot, 'cli.ts', 'review', dir)
-      snapshotId.current = await historyCommand<string>(engineRoot, dir, 'agent')
-      return true
-    } catch (e) {
-      setNotice(t(review ? 'production.reviewError' : 'history.error') + ' ' + String(e))
-      return false
-    } finally {
-      setSavingSnapshot(false)
-    }
-  }, [dir, engineRoot, savingSnapshot, project.diskChanged, prepare])
-
-  const onEngineDone = useCallback((job: EngineJob, ok: boolean) => {
-    if (job.kind === 'record' && job.review) {
-      if (ok) setReview(job.review.action === 'preview' ? job.review : undefined)
-      if (job.review.action !== 'discard') refreshFiles()
-      if (job.review.action === 'preview') announce(t(ok ? 'review.result' : 'history.jobFailed'))
-      else setCompletion('')
-      if (!ok && job.review.action === 'adopt') setNotice(t('review.stale'))
-      return
-    }
-    if (job.kind === 'record' || job.kind === 'render') announce(t(ok ? 'history.jobDone' : 'history.jobFailed'))
-    refreshFiles()
-    if (!ok) {
-      setLogOpen(true)
-      localStorage.setItem(LOG_OPEN_KEY, 'true')
-    }
-    if (job.kind === 'render' && (job.range || job.translation)) return
-    if (ok && (job.kind === 'record' || job.kind === 'render')) setExampleRendered(job.kind === 'render')
-    if (job.kind === 'render' && ok) {
-      setCaptionSelection(null)
-      refreshPreview()
-    }
-  }, [refreshFiles, announce])
-
-  const onAgentFinished = useCallback((ok: boolean) => {
-    void project.reload()
-    refreshFiles()
-    refreshPreview()
-    if (dir && engineRoot && snapshotId.current) {
-      void historyCommand<number>(engineRoot, dir, 'count', snapshotId.current)
-        .then((result) => announce(t(ok ? 'history.aiDone' : 'history.aiFailed', { count: result })))
-        .catch(() => announce(t('history.error')))
-    }
-  }, [project.reload, refreshFiles, dir, engineRoot, announce])
-
-  const engine = useEngine({ engineRoot, projectDir: dir, prepare, onDone: onEngineDone })
-  const agent = useAgent({ engineRoot, projectDir: dir, providerReadiness, prepare: prepareAgent, onFinished: onAgentFinished })
-  const copier = useRunner()
-  const busy = savingSnapshot || engine.running || agent.running || copier.running
+  const busy = savingSnapshot || engine.running || agent.running || copier.running || !!sceneDraft.pending || sceneDraft.working
 
   useEffect(() => {
     const result = engine.lastResult
     if (!result || result.ok || result.stopped || engine.running) return
+    if (result.job.kind === 'record' && result.job.review?.action === 'preview') return
     const error = engine.lines.find((line) => line.tone === 'err' && line.text.trim())
     if (error) setNotice(t('project.jobFailed', { reason: error.text.slice(0, 240) }))
   }, [engine.lastResult, engine.running, engine.lines])
@@ -305,7 +325,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   }, [project.reload, scanFiles])
 
   useEffect(() => {
-    if (!agent.running || !dir) {
+    if (!agent.running || !dir || sceneDraft.pending) {
       return
     }
     const timer = window.setInterval(syncLiveTimeline, 1500)
@@ -313,7 +333,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   }, [agent.running, dir, syncLiveTimeline])
 
   useEffect(() => {
-    if (!agent.running || !dir || toolKey === null) {
+    if (!agent.running || !dir || sceneDraft.pending || toolKey === null) {
       return
     }
     const timer = window.setTimeout(syncLiveTimeline, 250)
@@ -482,7 +502,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             busy={busy} dirty={project.dirty || !!project.recovery} imported={show} />}
           {dir && engineRoot && <ProjectHistory key={'history-' + dir} dir={dir} engineRoot={engineRoot}
           labels={new Map(view?.timeline.flatMap(item => item.kind === 'scene' ? [[item.scene, item.section?.[1] || item.scene] as const] : []))}
-          dirty={project.dirty || !!project.recovery || drafts.size > 0} busy={busy || !!review} open={historyOpen} onOpen={setHistoryOpen}
+          dirty={project.dirty || !!project.recovery || drafts.size > 0} busy={busy || !!review} open={historyOpen} preferred={historyTarget} onOpen={open => { setHistoryTarget(undefined); setHistoryOpen(open) }}
           restored={() => {
             select(null)
             void project.reload()
@@ -563,6 +583,9 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
         <SelectedCaption.Provider value={{ selection: captionSelection, clear: () => setCaptionSelection(null) }}>
         <div className="flex min-h-0 flex-1">
           <TimelinePanel
+            pending={sceneDraft.pending}
+            onNewScene={() => { setAsked(null); agent.startNew(); sceneDraft.start({ index: insertAt, previous: '' }) }}
+            reviewOpen={!!review}
             key={dir}
             onCopy={project.copyItems}
             onPaste={(items) => {
@@ -618,6 +641,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             }}
           />
           <main className="flex min-w-0 flex-1 flex-col">
+            {sceneDraft.pending ? <SceneDraftPanel draft={sceneDraft} engine={engine} projectDir={dir}
+              hasTake={!!files.takes[sceneDraft.pending.previous]} /> : <>
             {designing && (
               <DesignPreview projectDir={dir} view={view} files={files} systems={systems} selection={selected} mode={designMode} onMode={setDesignMode} />
             )}
@@ -691,16 +716,18 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
                 selectedFailure={selectedSceneName ? files.failures[selectedSceneName] : undefined}
                 onSceneTime={setScenePlayhead}
               />
+            </>}
             {logOpen && !review && <LogPanel lines={engine.lines} running={engine.running} onClose={toggleLog} />}
           </main>
           <InspectorPanel
+            sceneDraft={sceneDraft}
             view={view}
             files={files}
             project={project}
             selection={selected}
             systems={systems}
             tab={tab}
-            onTab={(next) => { clearPendingSeek(); setTab(next) }}
+            onTab={(next) => { if (!sceneDraft.pending) { clearPendingSeek(); setTab(next) } }}
             onPreview={setDesignMode}
             scenePlayhead={scenePlayhead}
             target={target}
@@ -712,9 +739,9 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
                 setWholeProject(true)
               }
             }}
-            onApply={apply}
+            onApply={(to, suggestion) => { if (!sceneDraft.pending) apply(to, suggestion) }}
             agent={agent}
-            agentBlocked={engine.running || savingSnapshot}
+            agentBlocked={engine.running || savingSnapshot || sceneDraft.working || !!review}
             projectDir={dir}
             setup={setup}
             providerReadiness={providerReadiness}
