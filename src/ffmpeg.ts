@@ -26,7 +26,7 @@ export function ffmpeg(args: string[], options?: { onStdoutLine?: (line: string)
     const child = spawn(ffmpegPath(), fullArgs, { stdio: ['ignore', onStdoutLine ? 'pipe' : 'ignore', 'pipe'] })
     let stderr = ''
     child.stderr!.on('data', (chunk) => {
-      stderr += chunk
+      stderr = (stderr + chunk).slice(-8192)
     })
     if (onStdoutLine && child.stdout) {
       let pending = ''

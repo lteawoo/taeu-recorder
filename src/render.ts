@@ -152,7 +152,7 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
   const graph: string[] = []
   let inputCount = 0
   const still = (overlay: Overlay, seconds: number) => {
-    inputs.push('-loop', '1', '-framerate', String(fps), '-t', seconds.toFixed(3), '-i', pngOf.get(overlay) as string)
+    inputs.push('-threads', '1', '-loop', '1', '-framerate', String(fps), '-t', seconds.toFixed(3), '-i', pngOf.get(overlay) as string)
     return inputCount++
   }
 
@@ -169,7 +169,7 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
       graph.push(`[${still(segment.overlay, duration)}:v]fps=${fps},format=yuv420p,setsar=1${exactFrames(duration)}[s${i}]`)
       return
     }
-    inputs.push('-i', segment.file)
+    inputs.push('-threads', '2', '-i', segment.file)
     const video = inputCount++
     if (frame && backdrop && mask) {
       graph.push(...framedSceneFilters(video, still(backdrop, duration), still(mask, duration), frame, fps, `c${i}_0`, segment.filter))
@@ -234,7 +234,7 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
       lastPercent = 0
     }
     await ffmpeg(
-      [...inputs, '-filter_complex_script', graphFile, '-map', `[${joined}]`, '-an'].concat(['-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-y', stagedVideo]),
+      ['-filter_complex_threads', '4', ...inputs, '-filter_complex_script', graphFile, '-map', `[${joined}]`, '-an'].concat(['-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-y', stagedVideo]),
       report
         ? {
             onStdoutLine: (line) => {

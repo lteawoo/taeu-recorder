@@ -6,7 +6,7 @@ import { useAgent } from '@/agents/useAgent'
 import { bridge, isTauri } from '@/bridge'
 import { SelectedCaption, type CaptionSelection } from '@/components/inspector/CaptionSelection'
 import { Completion, ProjectHistory } from '@/components/ProjectHistory'
-import { engineJson, historyCommand, type Comparison } from '@/project/history'
+import { engineJson, historyCommand } from '@/project/history'
 import { InspectorPanel, type InspectorTab } from '@/components/inspector/InspectorPanel'
 import { NewProjectDialog } from '@/components/NewProjectDialog'
 import { SettingsPage, type SettingsTab } from '@/components/SettingsPage'
@@ -260,8 +260,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     refreshFiles()
     refreshPreview()
     if (dir && engineRoot && snapshotId.current) {
-      void historyCommand<Comparison>(engineRoot, dir, 'compare', snapshotId.current)
-        .then((result) => announce(t(ok ? 'history.aiDone' : 'history.aiFailed', { count: result.changes.length })))
+      void historyCommand<number>(engineRoot, dir, 'count', snapshotId.current)
+        .then((result) => announce(t(ok ? 'history.aiDone' : 'history.aiFailed', { count: result })))
         .catch(() => announce(t('history.error')))
     }
   }, [project.reload, refreshFiles, dir, engineRoot, announce])

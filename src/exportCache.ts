@@ -61,7 +61,7 @@ export async function cacheSegments(project: Project, inputs: string[], graph: s
   }
   inputs.length = graph.length = 0
   for (const [i, file] of files.entries()) {
-    inputs.push('-i', file)
+    inputs.push('-threads', '2', '-i', file)
     graph.push(`[${i}:v]fps=${project.fps},setsar=1[s${i}]`)
   }
   console.log(`Cache: ${hits}/${files.length}`)

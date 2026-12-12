@@ -87,6 +87,7 @@ if (import.meta.main) {
     switch (action) {
       case 'list': return readdirSync(history(dir)).filter((file) => file.endsWith('.json') && key.test(file.slice(0, -5))).map((file) => file.slice(0, -5)).sort().reverse()
       case 'manual': case 'agent': return snapshot(dir, action)
+      case 'count': return compare(dir, id).changes.length
       case 'compare': return compare(dir, id)
       case 'restore': return restore(dir, id, revision, names)
       default: throw new Error('Unknown snapshot action')
