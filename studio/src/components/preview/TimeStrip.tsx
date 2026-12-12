@@ -1,5 +1,4 @@
 import { type PointerEvent, type ReactNode, type Ref, useMemo } from 'react'
-import { CaptionRanges } from '@/components/preview/CaptionRanges'
 import { t } from '@/i18n'
 import { formatCaptionRange, formatSeconds } from '@/lib/format'
 import { type CaptionDraft, type CaptionRange, captionTracks, clampTime, keyTime, rulerTicks, timeAt, timePercent } from '@/lib/timeStrip'
@@ -18,7 +17,7 @@ interface Props {
   captionTrackRef?: Ref<HTMLDivElement>
   captionDraft?: CaptionDraft | null
   selectedCaption?: number | null
-  onCaptionSelect?: (index: number) => void
+  onCaptionSelect: (index: number) => void
   renderCaptionHandles?: (caption: CaptionRange, displayed: CaptionRange) => ReactNode
   children?: ReactNode
 }
@@ -35,8 +34,10 @@ export function TimeStrip({
     if (captionDraft?.index !== caption.index) return caption
     return captionDraft.edge === 'start' ? { ...caption, from: captionDraft.time } : { ...caption, to: captionDraft.time }
   }
+  const selectedBar = captions.find((caption) => caption.index === selectedCaption)
+  const details = selectedBar && displayedRange(selectedBar)
   const selectCaption = (index: number, time: number) => {
-    onCaptionSelect?.(index)
+    onCaptionSelect(index)
     onSeek(time)
   }
   const seekFromRuler = (event: PointerEvent<HTMLDivElement>) => {
@@ -44,9 +45,14 @@ export function TimeStrip({
   }
 
   return (
-    <section aria-label={title} data-testid={testId} className="flex h-[min(17.5rem,45%)] shrink-0 flex-col gap-2 border-t bg-background px-4 py-2">
-      <div className="flex shrink-0 items-center justify-between gap-2 text-xs text-muted-foreground">
+    <section aria-label={title} data-testid={testId} className="flex h-[min(10.75rem,45%)] shrink-0 flex-col gap-2 border-t bg-background px-4 py-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <span>{title}</span>
+        {details && (
+          <span data-testid="caption-timing" className="order-last font-mono text-teal-200 tabular-nums" title={details.text}>
+            {formatCaptionRange(details.from, details.to)} · {t('timeStrip.length', { time: formatSeconds(Math.max(0, details.to - details.from), 3) })}
+          </span>
+        )}
         <span data-testid={playheadTestId} className="font-mono text-sky-400 tabular-nums">{formatSeconds(playhead)} / {formatSeconds(duration)}</span>
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
@@ -60,7 +66,7 @@ export function TimeStrip({
             aria-valuenow={playhead}
             aria-valuetext={formatSeconds(playhead)}
             data-testid={rulerTestId}
-            className="relative col-start-2 row-start-1 h-6 touch-none cursor-ew-resize rounded-sm border-b border-border bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-400"
+            className="sticky top-0 z-20 col-start-2 row-start-1 h-6 touch-none cursor-ew-resize rounded-sm border-b border-border bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-400"
             onPointerDown={(event) => {
               if (event.button === 0) {
                 event.currentTarget.setPointerCapture(event.pointerId)
@@ -108,26 +114,25 @@ export function TimeStrip({
                         title={`${text} · ${formatCaptionRange(from, to)}`}
                         aria-label={`${text} · ${formatCaptionRange(from, to)}`}
                         aria-current={playhead >= from && playhead < to ? 'time' : undefined}
-                        aria-pressed={onCaptionSelect ? selected : undefined}
+                        aria-pressed={selected}
                         data-testid={`caption-bar-${caption.index}`}
-                        className={cn('absolute inset-y-0 min-w-px truncate rounded-sm border border-sky-500/55 bg-sky-500/20 px-2 text-left text-[11px] text-sky-100 focus-visible:outline-2 focus-visible:-outline-offset-2',
-                          selected && 'border-sky-200 bg-sky-500/45',
+                        className={cn('absolute inset-y-0 min-w-px overflow-hidden rounded-sm border border-teal-500/55 bg-teal-500/20 text-left text-[11px] text-teal-100 hover:bg-teal-500/35 aria-[current=time]:bg-teal-600 focus-visible:outline-2 focus-visible:-outline-offset-2',
+                          selected && 'border-white',
                           renderCaptionHandles && to - from < 0.2 - 1e-9 && 'border-dashed')}
                         style={{ left: `${left}%`, width: `${Math.max(0, timePercent(to, duration) - left)}%` }}
                         onClick={() => selectCaption(caption.index, from)}
-                      >{text}</button>
-                      {renderCaptionHandles?.(caption, displayed)}
+                      ><span className="block truncate px-2">{text}</span></button>
+                      {selected && renderCaptionHandles?.(caption, displayed)}
                     </div>
                   )
                 })}
               </div>
             ))}
           </div>
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 col-start-2 row-start-1 row-end-4">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-30 col-start-2 row-start-1 row-end-4">
             <div data-testid="timeline-playhead" className="absolute inset-y-0 w-px bg-sky-300" style={{ left: `min(${timePercent(playhead, duration)}%, calc(100% - 1px))` }} />
           </div>
         </div>
-        <CaptionRanges ranges={captions.map(displayedRange)} seconds={playhead} onSelect={selectCaption} />
         {children}
       </div>
     </section>

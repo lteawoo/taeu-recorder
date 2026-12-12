@@ -9,12 +9,14 @@ interface Props {
   overview: RenderedTimeline
   indices: readonly (number | null)[]
   captions: readonly CaptionRange[]
+  selectedCaption: number | null
+  onCaptionSelect: (index: number) => void
   selection: number | null
   seconds: number
   onSeek: (time: number, index: number | null) => void
 }
 
-export function ProjectTimeStrip({ overview, indices, captions, selection, seconds, onSeek }: Props) {
+export function ProjectTimeStrip({ overview, indices, captions, selectedCaption, onCaptionSelect, selection, seconds, onSeek }: Props) {
   const { segments, duration } = overview
   const active = segments.findLastIndex((segment) => segment.start <= seconds)
   return (
@@ -23,6 +25,8 @@ export function ProjectTimeStrip({ overview, indices, captions, selection, secon
       duration={duration}
       seconds={seconds}
       captions={captions}
+      selectedCaption={selectedCaption}
+      onCaptionSelect={onCaptionSelect}
       onSeek={(time) => onSeek(time, null)}
       testId="project-time-strip"
       rulerTestId="project-time-ruler"
@@ -43,7 +47,7 @@ export function ProjectTimeStrip({ overview, indices, captions, selection, secon
             data-testid={`rendered-segment-${index}`}
             className={cn('absolute inset-y-0 min-w-px overflow-hidden rounded-sm border px-1 text-left text-xs focus-visible:outline-2 focus-visible:-outline-offset-2',
               segment.kind === 'cover' ? 'border-indigo-400/65 bg-indigo-900 text-indigo-100' : 'border-sky-400/65 bg-sky-900 text-sky-100',
-              (active === index || selected) && 'border-white')}
+              active === index && 'brightness-125', selected && 'border-white')}
             style={{ left: `${timePercent(segment.start, duration)}%`, width: `${timePercent(segment.duration, duration)}%` }}
             onClick={() => onSeek(segment.start, indices[index])}
           >

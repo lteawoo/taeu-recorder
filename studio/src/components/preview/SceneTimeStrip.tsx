@@ -11,6 +11,8 @@ interface Props {
   scene: string
   take: Take
   captions: readonly Caption[]
+  selected: number | null
+  onCaptionSelect: (index: number) => void
   playhead: number
   onSeek: (time: number) => void
   onEdit: (index: number, change: CaptionEdgeChange) => void
@@ -25,7 +27,7 @@ interface Drag {
   origin: DOMRect
 }
 
-export function SceneTimeStrip({ scene, take, captions, playhead, onSeek, onEdit }: Props) {
+export function SceneTimeStrip({ scene, take, captions, selected, onCaptionSelect, playhead, onSeek, onEdit }: Props) {
   const { duration } = take
   const { bars, missing } = useMemo(() => captionBars(captions, take), [captions, take])
   const ranges = useMemo(() => bars.map((bar) => ({
@@ -33,7 +35,6 @@ export function SceneTimeStrip({ scene, take, captions, playhead, onSeek, onEdit
     text: captions[bar.index]?.text || t('timeStrip.caption', { index: bar.index + 1 }),
   })), [bars, captions])
   const marks = useMemo(() => sortedTakeMarks(duration, take.marks).filter((point) => point.kind === 'mark'), [duration, take.marks])
-  const [selected, setSelected] = useState<number | null>(null)
   const [draft, setDraft] = useState<CaptionDraft | null>(null)
   const drag = useRef<Drag | null>(null)
   const captionTrack = useRef<HTMLDivElement>(null)
@@ -62,7 +63,7 @@ export function SceneTimeStrip({ scene, take, captions, playhead, onSeek, onEdit
       aria-valuenow={time}
       aria-valuetext={formatSeconds(time)}
       data-testid={`caption-${bar.index}-${edge}`}
-      className="absolute inset-y-0 z-10 w-3 touch-none cursor-ew-resize rounded-sm border border-sky-500/70 bg-sky-200/85 hover:bg-white focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-sky-400"
+      className="absolute inset-y-0 z-10 w-3 touch-none cursor-ew-resize rounded-sm border border-teal-500/70 bg-teal-200/85 hover:bg-white focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-sky-400"
       style={{
         left: edge === 'start'
           ? `clamp(0px, calc(${timePercent(time, duration)}% - 10px), calc(100% - 24px))`
@@ -77,7 +78,6 @@ export function SceneTimeStrip({ scene, take, captions, playhead, onSeek, onEdit
           caption: captions[bar.index], bar, edge, pointer: event.pointerId, startX: event.clientX,
           origin: captionTrack.current.getBoundingClientRect(),
         }
-        setSelected(bar.index)
       }}
       onPointerMove={(event) => {
         const active = drag.current
@@ -102,7 +102,6 @@ export function SceneTimeStrip({ scene, take, captions, playhead, onSeek, onEdit
         const next = keyTime(event.key, time, duration)
         if (next !== null) {
           event.preventDefault()
-          setSelected(bar.index)
           editEdge(bar, edge, next)
         }
       }}
@@ -122,7 +121,7 @@ export function SceneTimeStrip({ scene, take, captions, playhead, onSeek, onEdit
       captionTrackRef={captionTrack}
       captionDraft={draft}
       selectedCaption={selected}
-      onCaptionSelect={setSelected}
+      onCaptionSelect={onCaptionSelect}
       renderCaptionHandles={(bar, { from, to }) => <>{handle(bar, 'start', from)}{handle(bar, 'end', to)}</>}
       videoTrack={
         <>

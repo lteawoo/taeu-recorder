@@ -1,5 +1,6 @@
 import { type CaptionTiming, MIN_CAPTION_SECONDS, captionIntervals, resolveTimeReference } from '../../../src/captionTiming.ts'
 import type { RenderedSegment, TimelineIdentity } from '../../../src/renderedTimeline.ts'
+import type { TimelineItem } from '../project/document.ts'
 import type { Take } from '../project/useProjectFiles.ts'
 
 export type CaptionEdge = 'start' | 'end'
@@ -149,4 +150,34 @@ export function renderedCaptionRanges(text: string): CaptionRange[] {
     const content = normalized.slice(header.index + header[0].length, headers[index + 1]?.index).trim()
     return content && Number.isFinite(from) && Number.isFinite(to) && to > from ? [{ index, from, to, text: content }] : []
   })
+}
+
+// SRT times are rounded to milliseconds. During transitions multiple scenes can own the same instant.
+export function captionSource(
+  cue: CaptionRange,
+  segments: readonly RenderedSegment[],
+  indices: readonly (number | null)[],
+  items: readonly TimelineItem[],
+  takes: Record<string, Take>,
+) {
+  const matches = segments.flatMap((segment, position) => {
+    const item = indices[position]
+    if (item == null || segment.kind !== 'scene' || cue.from < segment.start - 0.001 ||
+        cue.to > segment.start + segment.duration + 0.001) return []
+    const scene = items[item]
+    if (scene?.kind !== 'scene') return []
+    const take = takes[scene.scene]
+    const intervals = take ? captionIntervals(scene.captions, take) : []
+    return scene.captions.flatMap((caption, index) => {
+      if (caption.text.replace(/\r\n?/g, '\n').trim() !== cue.text) return []
+      const span = intervals[index]
+      const exact = span?.kind === 'interval' &&
+        Math.round((segment.start + span.from) * 1000) === Math.round(cue.from * 1000) &&
+        Math.round((segment.start + Math.min(span.to, segment.duration)) * 1000) === Math.round(cue.to * 1000)
+      return [{ item, index, exact }]
+    })
+  })
+  const exact = matches.filter((match) => match.exact)
+  if (exact.length === 1) return exact[0]
+  return matches.length === 1 ? matches[0] : null
 }

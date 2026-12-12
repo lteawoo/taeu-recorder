@@ -1,8 +1,9 @@
 import { type FileStamp, type RenderedTimeline, readRenderedTimeline, renderedTimelineName } from '@engine/renderedTimeline'
 import { AlertTriangle, Clapperboard, Copy, FileText, Film, FolderOpen } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { bridge } from '@/bridge'
 import { ActionMenu, copyText } from '@/components/ActionMenu'
+import { SelectedCaption, type CaptionSelection } from '@/components/inspector/CaptionSelection'
 import { ProjectTimeStrip } from '@/components/preview/ProjectTimeStrip'
 import { SceneTimeStrip } from '@/components/preview/SceneTimeStrip'
 import { Button } from '@/components/ui/button'
@@ -11,7 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { t } from '@/i18n'
 import { joinPath } from '@/lib/paths'
 import { type PreviewSource, resolvePreviewMode, roundTenths } from '@/lib/preview'
-import { type CaptionEdgeChange, type CaptionRange, renderedCaptionRanges, renderedItemIndices } from '@/lib/timeStrip'
+import { type CaptionEdgeChange, type CaptionRange, captionSource, renderedCaptionRanges, renderedItemIndices } from '@/lib/timeStrip'
 import type { TimelineItem } from '@/project/document'
 import type { SceneFailure, Take } from '@/project/useProjectFiles'
 
@@ -33,7 +34,8 @@ interface Props {
   pendingSeek: number | null
   onSeekHandled: () => void
   onCaptionEdit: (index: number, change: CaptionEdgeChange) => void
-  selectedTake: Take | undefined
+  takes: Record<string, Take>
+  onCaptionSelect: (target: CaptionSelection) => void
   selectedFailure: SceneFailure | undefined
   onSceneTime: (playhead: ScenePlayhead | null) => void
 }
@@ -44,7 +46,7 @@ const cacheBusted = (file: string, version: number) => {
 }
 
 export function PreviewPanel({
-  projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, selectedTake, selectedFailure, onSceneTime,
+  projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, takes, onCaptionSelect, selectedFailure, onSceneTime,
 }: Props) {
   const finalFile = joinPath(projectDir, 'out', `${name}.mp4`)
   const timelineFile = joinPath(projectDir, 'out', renderedTimelineName(name))
@@ -64,6 +66,8 @@ export function PreviewPanel({
   const [snapshotState, setSnapshotState] = useState<{ key: string; open: boolean; text: string | null }>({ key: '', open: false, text: null })
   const takeVideoRef = useRef<HTMLVideoElement>(null)
 
+  const selectedTake = selectedScene ? takes[selectedScene] : undefined
+  const { selection: captionSelection } = useContext(SelectedCaption)
   const hasTake = Boolean(selectedScene && selectedTake)
   const hasFailure = Boolean(selectedScene && selectedFailure && (selectedFailure.hasImage || selectedFailure.hasSnapshot))
   const mode = resolvePreviewMode(requestedMode, hasTake, hasFailure)
@@ -250,7 +254,21 @@ export function PreviewPanel({
             )}
           </div>
           {finalAsset?.overview
-            ? <ProjectTimeStrip overview={finalAsset.overview} indices={indices} captions={finalAsset.captions} selection={selection} seconds={finalSeconds} onSeek={seekFinal} />
+            ? <ProjectTimeStrip
+                overview={finalAsset.overview}
+                indices={indices}
+                captions={finalAsset.captions}
+                selection={selection}
+                seconds={finalSeconds}
+                onSeek={seekFinal}
+                selectedCaption={captionSelection?.cue ?? null}
+                onCaptionSelect={(cue) => {
+                  const range = finalAsset.captions.find((caption) => caption.index === cue)
+                  if (!range || !renderedSegments) return
+                  const source = captionSource(range, renderedSegments, indices, timeline, takes)
+                  onCaptionSelect({ item: source?.item ?? null, index: source?.index ?? null, cue })
+                }}
+              />
             : finalAsset?.stamp && <p className="border-t bg-background px-4 py-2 text-xs text-muted-foreground">{t('timeStrip.rerender')}</p>}
         </div>
       )}
@@ -283,6 +301,8 @@ export function PreviewPanel({
               scene={selectedItem.scene}
               take={selectedTake}
               captions={selectedItem.captions}
+              selected={captionSelection?.item === selection ? captionSelection.index : null}
+              onCaptionSelect={(index) => onCaptionSelect({ item: selection, index, cue: null })}
               playhead={takeSeconds}
               onSeek={seekTake}
               onEdit={onCaptionEdit}

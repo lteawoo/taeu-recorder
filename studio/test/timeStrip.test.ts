@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { type RenderedTimeline, readRenderedTimeline } from '../../src/renderedTimeline.ts'
-import { captionBars, captionEdgeChange, captionEdgeTime, captionTracks, renderedCaptionRanges, renderedItemIndices, rulerTicks } from '../src/lib/timeStrip.ts'
+import { captionSource, captionBars, captionEdgeChange, captionEdgeTime, captionTracks, renderedCaptionRanges, renderedItemIndices, rulerTicks } from '../src/lib/timeStrip.ts'
 
 const take = { duration: 6, marks: { hero: 2.35 }, recordedAt: '' }
 
@@ -79,6 +79,17 @@ describe('rendered time strip', () => {
       { index: 1, from: 7.067, to: 9.1, text: 'Second caption' },
     ])
     assert.deepEqual(renderedCaptionRanges(''), [])
+  })
+
+  it('matches overlapping repeated captions by scene time and skips ambiguous edits', () => {
+    const scenes = ['search', 'checkout'].map((scene) => ({
+      kind: 'scene' as const, scene, section: null, captions: [{ at: 0, until: 0.5, text: 'Next' }],
+    }))
+    const cue = { index: 2, from: 5, to: 5.5, text: 'Next' }
+    const match = () => captionSource(cue, overview.segments, [null, 0, 1], scenes, { search: take, checkout: take })
+    assert.equal(match()?.item, 1)
+    scenes[0].captions[0] = { at: 3.5, until: 4, text: 'Next' }
+    assert.equal(match(), null)
   })
 
   it('tracks moved items and avoids selecting an unrelated item after edits', () => {
