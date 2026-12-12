@@ -241,3 +241,9 @@ theme:
 - New windows (`window.open`) are not recorded. Cut that part out with `s.cut()`.
 - The browser is found in this order: installed Edge → Chrome → Playwright Chromium. To choose, set `TVR_BROWSER` to a channel (`chrome`, `msedge`, `chromium`) or an executable path.
 - The bundled ffmpeg is used. To use another one, set `TVR_FFMPEG` to its path.
+
+## Review AI changes
+
+Pause on a scene in Edit or Take and choose **Ask AI here**. The request includes the timeline item and time in the original recording. Choose the position again if the target changes. Studio saves a local snapshot before an AI file edit. Open **Project history** in the top bar to compare saved files, create a snapshot or restore checked files. Restoring removes selected files added since that snapshot. Studio backs up the current files first. Reopen history if a file changed during review.
+
+Snapshots in `.studio/snapshots` contain project.yml, scene scripts, session.ts and site.md. Keep secrets out of those files. Recordings, authentication storage and conversations are excluded. Studio reports completion in the app. Enable desktop alerts in history for background work on supported systems.

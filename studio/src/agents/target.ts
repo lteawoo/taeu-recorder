@@ -5,7 +5,7 @@ import { type ThemeField, fieldProblem, themeGroups, themeValue, unitText } from
 
 /** AI에게 맡길 범위. item은 파일을 직접 고치게 하고, 나머지는 값 후보만 받아 사용자가 골라 넣는다 */
 export type AgentTarget =
-  | { kind: 'item'; item: number }
+  | { kind: 'item'; item: number; playhead?: { scene: string; seconds: number; hash?: string } }
   | { kind: 'cover'; item: number; field: 'title' | 'sub' }
   | { kind: 'caption'; item: number; caption: number }
   /** group이 null이면 디자인 전체 */
@@ -32,7 +32,9 @@ export function targetLabel(view: ProjectView, target: AgentTarget): string | nu
     return null
   }
   if (target.kind === 'item') {
-    return itemName(item, target.item)
+    const at = target.playhead
+    if (at && (item.kind !== 'scene' || item.scene !== at.scene || item.itemHash !== at.hash)) return null
+    return itemName(item, target.item) + (at ? ' · ' + at.seconds.toFixed(2) + ' s' : '')
   }
   if (target.kind === 'cover') {
     return item.kind === 'cover' ? `${itemName(item, target.item)} · ${target.field === 'title' ? t('target.title') : t('target.sub')}` : null
@@ -51,6 +53,7 @@ export function editPrompt(view: ProjectView, target: AgentTarget | null, reques
   const where = item.kind === 'scene' ? `scene "${item.scene}" (its actions are in scenes/${item.scene}.ts)` : 'a cover'
   return [
     `[Target] item ${target.item + 1} of timeline in project.yml: ${where}`,
+    ...(target.playhead ? [`Source take time: ${target.playhead.seconds.toFixed(3)} seconds before trimming or speed changes.`] : []),
     `Current content: ${JSON.stringify(item)}`,
     'Change only this target. Leave other items alone unless the request asks for them.',
     '',

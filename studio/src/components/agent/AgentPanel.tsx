@@ -43,7 +43,8 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
   const scroller = useRef<HTMLDivElement>(null)
   const label = target ? targetLabel(view, target) : null
   const scoped = label === null ? null : target
-  const canRun = !blocked && !agent.running && provider.enabled && prompt.trim() !== '' && agent.model !== ''
+  const lostPlayhead = !!(target?.kind === 'item' && target.playhead && !label)
+  const canRun = !lostPlayhead && !blocked && !agent.running && provider.enabled && prompt.trim() !== '' && agent.model !== ''
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight })
@@ -186,9 +187,9 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
       <div className="grid shrink-0 gap-2 border-t p-3">
         <div data-testid="agent-target" className="flex min-h-6 items-center gap-1.5 text-xs">
           <Target className="size-3.5 shrink-0 text-sky-300" />
-          {scoped ? (
+          {scoped || lostPlayhead ? (
             <>
-              <span className="min-w-0 truncate rounded-md bg-accent px-2 py-0.5 font-medium">{label}</span>
+              <span className="min-w-0 truncate rounded-md bg-accent px-2 py-0.5 font-medium">{label ?? t('agent.targetGone')}</span>
               <span className="min-w-0 flex-1 truncate text-muted-foreground">{isSuggest(scoped) ? t('agent.scope.suggest') : t('agent.scope.item')}</span>
               <Button variant="ghost" size="icon-xs" aria-label={t('agent.clearTarget')} title={t('agent.clearTarget')} onClick={onClearTarget}>
                 <X />

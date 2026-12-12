@@ -4,6 +4,8 @@ import type { AgentTarget, Suggestion } from '@/agents/target'
 import { useAgent } from '@/agents/useAgent'
 import { bridge, isTauri } from '@/bridge'
 import { SelectedCaption, type CaptionSelection } from '@/components/inspector/CaptionSelection'
+import { Completion, ProjectHistory } from '@/components/ProjectHistory'
+import { historyCommand, type Comparison } from '@/project/history'
 import { InspectorPanel, type InspectorTab } from '@/components/inspector/InspectorPanel'
 import { NewProjectDialog } from '@/components/NewProjectDialog'
 import { SettingsPage, type SettingsTab } from '@/components/SettingsPage'
@@ -116,6 +118,11 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   })
   const [exampleDir, setExampleDir] = useState<string | null>(null)
   const [exampleRendered, setExampleRendered] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [completion, setCompletion] = useState('')
+  const [notify, setNotify] = useState(() => localStorage.getItem('studio.notify') === 'true')
+  const snapshotId = useRef('')
+  const [savingSnapshot, setSavingSnapshot] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [tab, setTab] = useState<InspectorTab>('properties')
   const [designMode, setDesignMode] = useState<PreviewMode>('scene')
@@ -207,7 +214,30 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
 
   const prepare = useCallback(async () => !project.dirty || (await project.save()), [project.dirty, project.save])
 
+  const announce = useCallback((message: string) => {
+    setCompletion(message)
+    if (notify && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      try { new Notification('taeu-recorder', { body: message }) } catch { return }
+    }
+  }, [notify])
+
+  const prepareAgent = useCallback(async () => {
+    if (!dir || !engineRoot || savingSnapshot || project.diskChanged) return false
+    setSavingSnapshot(true)
+    try {
+      if (!(await prepare())) return false
+      snapshotId.current = await historyCommand<string>(engineRoot, dir, 'agent')
+      return true
+    } catch (e) {
+      setNotice(t('history.error') + ' ' + String(e))
+      return false
+    } finally {
+      setSavingSnapshot(false)
+    }
+  }, [dir, engineRoot, savingSnapshot, project.diskChanged, prepare])
+
   const onEngineDone = useCallback((job: EngineJob, ok: boolean) => {
+    if (job.kind === 'record' || job.kind === 'render') announce(t(ok ? 'history.jobDone' : 'history.jobFailed'))
     refreshFiles()
     if (!ok) {
       setLogOpen(true)
@@ -218,18 +248,23 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
       setCaptionSelection(null)
       refreshPreview()
     }
-  }, [refreshFiles])
+  }, [refreshFiles, announce])
 
-  const onAgentFinished = useCallback(() => {
+  const onAgentFinished = useCallback((ok: boolean) => {
     void project.reload()
     refreshFiles()
     refreshPreview()
-  }, [project.reload, refreshFiles])
+    if (dir && engineRoot && snapshotId.current) {
+      void historyCommand<Comparison>(engineRoot, dir, 'compare', snapshotId.current)
+        .then((result) => announce(t(ok ? 'history.aiDone' : 'history.aiFailed', { count: result.changes.length })))
+        .catch(() => announce(t('history.error')))
+    }
+  }, [project.reload, refreshFiles, dir, engineRoot, announce])
 
   const engine = useEngine({ engineRoot, projectDir: dir, prepare, onDone: onEngineDone })
-  const agent = useAgent({ engineRoot, projectDir: dir, providerReadiness, prepare, onFinished: onAgentFinished })
+  const agent = useAgent({ engineRoot, projectDir: dir, providerReadiness, prepare: prepareAgent, onFinished: onAgentFinished })
   const copier = useRunner()
-  const busy = engine.running || agent.running || copier.running
+  const busy = savingSnapshot || engine.running || agent.running || copier.running
 
   useEffect(() => {
     const result = engine.lastResult
@@ -278,6 +313,9 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const keepEdits = () => project.dirty && !window.confirm(t('app.confirmDiscard'))
 
   const show = (next: string) => {
+    setHistoryOpen(false)
+    setCompletion('')
+    snapshotId.current = ''
     setExampleDir(null)
     setNotice(null)
     setSettings(null)
@@ -410,6 +448,19 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   return (
       <div className="flex h-screen flex-col overflow-hidden">
       <TopBar
+        history={dir && engineRoot && <ProjectHistory key={dir} dir={dir} engineRoot={engineRoot}
+          dirty={project.dirty || !!project.recovery} busy={busy} open={historyOpen} onOpen={setHistoryOpen}
+          notify={notify} onNotify={(enabled) => {
+            setNotify(enabled)
+            localStorage.setItem('studio.notify', String(enabled))
+          }}
+          restored={() => {
+            select(null)
+            void project.reload()
+            refreshFiles()
+            refreshPreview()
+            setCompletion('')
+          }} />}
         recent={recent}
         onRecent={(folder) => void openProject(folder)}
         onDuplicate={() => void duplicateProject()}
@@ -446,6 +497,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
         }}
         onStop={engine.stop}
       />
+      {completion && <Completion message={completion} onDismiss={() => setCompletion('')} />}
       <Notices onClose={() => setNotice(null)} project={project} extra={notice} onSelect={select} />
       {settings !== null && engineRoot && (
         <SettingsPage tab={settingsTab} onTab={setSettingsTab} onBack={() => setSettings(null)} onOpenLink={openLink} />
@@ -532,6 +584,12 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
                 projectDir={dir}
                 editing={{
                   view, busy,
+                  onAskAt: (index, time) => {
+                    const item = view.timeline[index]
+                    if (item.kind !== 'scene') return
+                    select(index)
+                    ask({ kind: 'item', item: index, playhead: { scene: item.scene, seconds: time, hash: item.itemHash } })
+                  },
                   onCut: (item, cut) => {
                     project.edit((doc) => cutItem(doc, item, cut))
                     select(item + Number(cut.left !== null && cut.right !== null))
@@ -596,7 +654,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             }}
             onApply={apply}
             agent={agent}
-            agentBlocked={engine.running}
+            agentBlocked={engine.running || savingSnapshot}
             projectDir={dir}
             setup={setup}
             providerReadiness={providerReadiness}
