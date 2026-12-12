@@ -250,7 +250,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     if (job.kind === 'record' && job.review) {
       if (ok) setReview(job.review.action === 'preview' ? job.review : undefined)
       if (job.review.action !== 'discard') refreshFiles()
-      if (job.review.action === 'preview') announce(t(ok ? 'history.jobDone' : 'history.jobFailed'))
+      if (job.review.action === 'preview') announce(t(ok ? 'review.result' : 'history.jobFailed'))
+      else setCompletion('')
       if (!ok && job.review.action === 'adopt') setNotice(t('review.stale'))
       return
     }
@@ -526,7 +527,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
         }}
         onStop={engine.stop}
       />
-      {completion && <Completion message={completion} onDismiss={() => setCompletion('')} />}
+      {completion && !engine.running && !review && <Completion message={completion} onDismiss={() => setCompletion('')} />}
       <Notices onClose={() => setNotice(null)} project={project} extra={notice} onSelect={select} />
       {settings !== null && engineRoot && (
         <SettingsPage general={<div className="mt-5 grid justify-items-start gap-4">
