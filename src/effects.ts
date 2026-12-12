@@ -43,6 +43,10 @@ export function annotation(e: Effect, stage: FrameSize & { x: number; y: number 
   return `<div style="${position}font:bold 2vw sans-serif;color:white;padding:.4em;background:${color};${style}">${escape(e.text || (numbered ? '1' : '…'))}</div>`
 }
 
+export function effectWindow(from: number, to: number) {
+  return `gte(t,${from})*lt(t,${to})`
+}
+
 // Mask the source before moving the camera, so the masked area follows the pan.
 export function effectFilters(effects: Effect[], size: FrameSize, index: number) {
   const masks = effects.filter((e) => e.kind === 'blur' || e.kind === 'mosaic')
@@ -60,6 +64,6 @@ export function effectFilters(effects: Effect[], size: FrameSize, index: number)
       filter = `crop=iw/${z}:ih/${z}:${offset('iw-ow', e.x, e.endX)}:${offset('ih-oh', e.y, e.endY)},scale=${size.width}:${size.height}`
     }
     const at = e.kind === 'zoom' ? '0:0' : x + ':' + y
-    return `split[${id}b][${id}e];[${id}e]${filter}[${id}p];[${id}b][${id}p]overlay=${at}:enable='gte(t,${e.from})*lt(t,${e.to})',`
+    return `split[${id}b][${id}e];[${id}e]${filter}[${id}p];[${id}b][${id}p]overlay=${at}:enable='${effectWindow(e.from, e.to)}',`
   }).join('')
 }

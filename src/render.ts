@@ -1,4 +1,4 @@
-import { annotation, brandHtml, effectFilters } from './effects.ts'
+import { annotation, brandHtml, effectFilters, effectWindow } from './effects.ts'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { MIN_CAPTION_SECONDS, captionIntervals, outputInterval, sceneWindow } from './captionTiming.ts'
@@ -17,6 +17,7 @@ interface Layer {
   to: number
   fadeIn: number
   fadeOut: number
+  annotation?: boolean
   text?: string
 }
 
@@ -117,7 +118,7 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
       const html = annotation(e, stageRect(project.size, project.theme), project.brand?.color)
       const from = (Math.max(e.from, start) - start) / rate
       const to = (Math.min(e.to, end) - start) / rate
-      if (html && from < to) layers.unshift({ overlay: { html, opaque: false }, from, to, fadeIn: 0, fadeOut: 0 })
+      if (html && from < to) layers.unshift({ annotation: true, overlay: { html, opaque: false }, from, to, fadeIn: 0, fadeOut: 0 })
     }
     if (badge) layers.push({ overlay: { html: badge, opaque: false }, from: 0, to: duration, fadeIn: 0, fadeOut: 0 })
     if (item.section) {
@@ -176,7 +177,10 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
         (layer.fadeIn ? `,fade=t=in:st=${layer.from.toFixed(3)}:d=${layer.fadeIn.toFixed(3)}:alpha=1` : '') +
         (layer.fadeOut ? `,fade=t=out:st=${(layer.to - layer.fadeOut).toFixed(3)}:d=${layer.fadeOut.toFixed(3)}:alpha=1` : '')
       graph.push(`[${still(layer.overlay, duration)}:v]format=rgba${fades}[o${i}_${k}]`)
-      graph.push(`[c${i}_${k}][o${i}_${k}]overlay=0:0:enable='between(t,${layer.from.toFixed(3)},${layer.to.toFixed(3)})'[c${i}_${k + 1}]`)
+      const enabled = layer.annotation
+        ? effectWindow(layer.from, layer.to)
+        : `between(t,${layer.from.toFixed(3)},${layer.to.toFixed(3)})`
+      graph.push(`[c${i}_${k}][o${i}_${k}]overlay=0:0:enable='${enabled}'[c${i}_${k + 1}]`)
     })
     graph.push(`[c${i}_${segment.layers.length}]format=yuv420p${exactFrames(duration)}[s${i}]`)
   })
