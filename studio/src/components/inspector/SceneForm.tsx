@@ -1,4 +1,4 @@
-import { sceneWindow } from '@engine/captionTiming'
+import { captionIntervals, sceneWindow } from '@engine/captionTiming'
 import { NumberField } from '@/components/form/NumberField'
 import { Plus } from 'lucide-react'
 import { Field } from '@/components/form/Field'
@@ -12,6 +12,7 @@ import { formatDateTime, formatSeconds } from '@/lib/format'
 import {
   type SceneItem,
   addCaption,
+  duplicateCaption,
   moveCaption,
   removeCaption,
   setCaptionAt,
@@ -98,6 +99,12 @@ export function SceneForm({ projectDir, item, index, take, takeTime, sceneFileEx
       <div className="grid gap-2">
         <div className="flex items-center">
           <span className="flex-1 text-xs text-muted-foreground">{t('scene.captionCount', { count: item.captions.length })}</span>
+          {take && takeTime !== null && (
+            <Button size="xs" variant="ghost" disabled={takeTime >= take.duration} onClick={() => {
+              const before = captionIntervals(item.captions, take).findIndex((span) => span.kind === 'interval' && span.from > takeTime)
+              edit((doc) => addCaption(doc, index, takeTime, before < 0 ? undefined : before))
+            }}>{t('edit.insert')}</Button>
+          )}
           <Button variant="outline" size="xs" onClick={() => edit((doc) => addCaption(doc, index))}>
             <Plus />
             {t('scene.addCaption')}
@@ -117,6 +124,16 @@ export function SceneForm({ projectDir, item, index, take, takeTime, sceneFileEx
             onPosition={(position) => edit((doc) => setCaptionPosition(doc, index, captionIndex, position))}
             onText={(text) => edit((doc) => setCaptionText(doc, index, captionIndex, text))}
             onMove={(delta) => edit((doc) => moveCaption(doc, index, captionIndex, captionIndex + delta))}
+            onDuplicate={() => edit((doc) => {
+              duplicateCaption(doc, index, captionIndex)
+              const span = take && captionIntervals(item.captions, take)[captionIndex]
+              if (span?.kind === 'interval' && span.to - span.from >= 0.4) {
+                const middle = (span.from + span.to) / 2
+                setCaptionUntil(doc, index, captionIndex, middle)
+                setCaptionAt(doc, index, captionIndex + 1, middle)
+                setCaptionOffset(doc, index, captionIndex + 1, undefined)
+              }
+            })}
             onRemove={() => edit((doc) => removeCaption(doc, index, captionIndex))}
             onAsk={() => onAskCaption(captionIndex)}
           />

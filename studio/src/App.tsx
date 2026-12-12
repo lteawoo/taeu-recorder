@@ -20,7 +20,7 @@ import { t, useLanguage } from '@/i18n'
 import { activeRecordingScene, inferAgentActivity } from '@/lib/liveTimeline'
 import { joinPath } from '@/lib/paths'
 import { prepareExample } from '@/project/example'
-import { type ProjectView, insertCover, insertScene, moveItem, removeItem, setCaptionAt, setCaptionOffset, setCaptionText, setCaptionUntil, setCoverSub, setCoverTitle, setThemeValue } from '@/project/document'
+import { type ProjectView, duplicateItem, insertCover, insertScene, moveItem, removeItem, setCaptionAt, setCaptionOffset, setCaptionText, setCaptionUntil, setCoverSub, setCoverTitle, setThemeValue } from '@/project/document'
 import { type PreviewMode, themeGroups } from '@/project/themeFields'
 import { useProject } from '@/project/useProject'
 import { useProjectFiles } from '@/project/useProjectFiles'
@@ -386,6 +386,10 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
               if (!designing) {
                 setPendingSeek(item)
               }
+            }}
+            onDuplicate={(index) => {
+              project.edit((doc) => duplicateItem(doc, index))
+              select(index + 1)
             }}
             onMove={(item, delta) => {
               const to = item + delta

@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clapperboard, LoaderCircle, RectangleHorizontal, Sparkles, Trash2, Video } from 'lucide-react'
+import { AlertTriangle, ArrowDown, ArrowUp, Copy, GripVertical, ChevronDown, ChevronUp, Clapperboard, LoaderCircle, RectangleHorizontal, Sparkles, Trash2, Video } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { bridge } from '@/bridge'
 import { joinPath } from '@/lib/paths'
@@ -25,6 +25,10 @@ interface Props {
   invalid: boolean
   activity?: RowActivity | null
   onSelect: () => void
+  onDuplicate: () => void
+  dropTarget: boolean
+  onDragOver: (index: number | null) => void
+  onDrop: (index: number | null) => void
   onMove: (delta: number) => void
   onRemove: () => void
   /** 이 장면만 찍는다. 촬영할 수 없는 상태면 null */
@@ -78,7 +82,7 @@ function Thumbnail({ file, take }: { file: string; take: Take }) {
   return <canvas ref={canvas} data-testid="scene-thumbnail" aria-hidden="true" width={144} height={81} className="w-14 shrink-0 rounded border bg-muted @[280px]:w-16" />
 }
 
-export function TimelineRow({ projectDir, item, index, count, take, hasFailure, fileMissing, selected, playing, invalid, activity = null, onSelect, onMove, onRemove, onRecord, onAsk }: Props) {
+export function TimelineRow({ projectDir, item, index, count, take, hasFailure, fileMissing, selected, playing, invalid, activity = null, onSelect, onDuplicate, dropTarget, onDragOver, onDrop, onMove, onRemove, onRecord, onAsk }: Props) {
   const isCover = item.kind === 'cover'
   const Icon = isCover ? RectangleHorizontal : Clapperboard
   const title = isCover ? item.title || t('timeline.untitledCover') : item.scene
@@ -86,6 +90,7 @@ export function TimelineRow({ projectDir, item, index, count, take, hasFailure, 
     ...(isCover ? [] : [{ label: t('menu.recordScene'), icon: <Video />, disabled: onRecord === null, onSelect: onRecord ?? undefined }]),
     { label: isCover ? t('menu.refineTitle') : t('menu.askAi'), icon: <Sparkles />, onSelect: onAsk },
     'separator',
+    { label: t('edit.duplicate'), icon: <Copy />, onSelect: onDuplicate },
     { label: t('common.moveUp'), icon: <ArrowUp />, disabled: index === 0, onSelect: () => onMove(-1) },
     { label: t('common.moveDown'), icon: <ArrowDown />, disabled: index === count - 1, onSelect: () => onMove(1) },
     'separator',
@@ -97,6 +102,7 @@ export function TimelineRow({ projectDir, item, index, count, take, hasFailure, 
     <div
       role="button"
       tabIndex={0}
+      data-row={index}
       aria-pressed={selected}
       aria-current={playing ? 'time' : undefined}
       data-testid={`timeline-item-${index}`}
@@ -114,9 +120,30 @@ export function TimelineRow({ projectDir, item, index, count, take, hasFailure, 
         activity === 'recording' && 'border-sky-400/40 bg-sky-400/8',
         activity === 'working' && 'border-sky-400/30 bg-sky-400/5',
         selected && activity && 'bg-accent',
+        dropTarget && 'border-sky-400 bg-sky-400/15',
       )}
     >
-      <span className="w-4 shrink-0 text-right text-xs text-muted-foreground tabular-nums">{index + 1}</span>
+      <span data-testid={`reorder-${index}`} title={t('edit.reorder')}
+        className="w-4 shrink-0 touch-none cursor-grab text-right text-xs text-muted-foreground tabular-nums active:cursor-grabbing"
+        onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => {
+          if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId)
+        }}
+        onPointerMove={(event) => {
+          if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+          const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-row]')
+          onDragOver(row ? Number(row.dataset.row) : null)
+        }}
+        onPointerCancel={() => onDrop(null)}
+        onPointerUp={(event) => {
+          if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+          const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-row]')
+          if (Number(row?.dataset.row) === index) onSelect()
+          onDrop(row ? Number(row.dataset.row) : null)
+        }}>
+        <span className="group-hover:hidden">{index + 1}</span>
+        <GripVertical className="hidden size-4 group-hover:block" />
+      </span>
       {activity ? (
         <LoaderCircle className="size-4 shrink-0 animate-spin text-sky-300" aria-label={activity === 'recording' ? t('timeline.recording') : t('timeline.working')} />
       ) : take && item.kind === 'scene' ? (

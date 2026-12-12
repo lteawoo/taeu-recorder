@@ -1,3 +1,4 @@
+import { sceneWindow } from '@engine/captionTiming'
 import { type FileStamp, type RenderedTimeline, readRenderedTimeline, renderedTimelineName } from '@engine/renderedTimeline'
 import { AlertTriangle, Clapperboard, Copy, FileText, Film, FolderOpen, Maximize, Repeat } from 'lucide-react'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
@@ -236,6 +237,11 @@ export function PreviewPanel({
     return () => window.removeEventListener('keydown', onKey)
   }, [hidden, mode])
 
+  const [previewEdit, setPreviewEdit] = useState(false)
+  const scene = selectedItem?.kind === 'scene' ? selectedItem : undefined
+  const clip = sceneWindow(scene ?? {}, selectedTake?.duration ?? 0)
+  const previewing = mode === 'take' && previewEdit && clip.duration > 0 && clip.rate >= 0.25 && clip.rate <= 4 && clip.start >= 0
+  const liveBars = useMemo(() => scene && selectedTake ? captionBars(scene.captions, selectedTake).bars : [], [scene, selectedTake])
   const [looping, setLooping] = useState(false)
   const selectedSegment = selection === null ? -1 : indices.indexOf(selection)
   const [loopSegment, setLoopSegment] = useState(-1)
@@ -244,15 +250,16 @@ export function PreviewPanel({
   const cue = mode === 'final'
     ? finalAsset?.captions.find((entry) => entry.index === captionSelection?.cue)
     : selectedTake && selectedItem?.kind === 'scene'
-      ? captionBars(selectedItem.captions, selectedTake).bars.find((bar) => bar.index === captionSelection?.index)
+      ? liveBars.find((bar) => bar.index === captionSelection?.index)
       : undefined
-  const from = cue?.from ?? (mode === 'final' ? segment?.start : 0) ?? 0
+  const from = previewing ? clip.start : cue?.from ?? (mode === 'final' ? segment?.start : 0) ?? 0
   const sceneEnd = segment ? segment.start + segment.duration : 0
-  const to = cue?.to ?? (mode === 'final' ? sceneEnd : selectedTake?.duration ?? 0)
+  const to = previewing ? clip.end : cue?.to ?? (mode === 'final' ? sceneEnd : selectedTake?.duration ?? 0)
   const currentVideo = mode === 'final' ? finalVideoRef : takeVideoRef
   useEffect(() => {
     const video = currentVideo.current
-    if (!looping || hidden || !video) return
+    if ((!looping && !previewing) || hidden || !video) return
+    if (previewing) video.playbackRate = clip.rate
     if (to <= from) {
       setLooping(false)
       return
@@ -260,7 +267,12 @@ export function PreviewPanel({
     let frame = 0
     const check = () => {
       if (!video.paused && !video.seeking && (video.currentTime >= to || video.currentTime < from - 0.001)) {
-        video.currentTime = from
+        if (!looping && video.currentTime >= to) {
+          video.pause()
+          video.currentTime = to
+        } else {
+          video.currentTime = from
+        }
       }
       frame = requestAnimationFrame(check)
     }
@@ -268,13 +280,14 @@ export function PreviewPanel({
       video.currentTime = from
       void video.play().catch(() => setLooping(false))
     }
-    video.addEventListener('ended', restart)
+    if (looping) video.addEventListener('ended', restart)
     check()
     return () => {
+      if (previewing) video.playbackRate = 1
       cancelAnimationFrame(frame)
       video.removeEventListener('ended', restart)
     }
-  }, [looping, hidden, currentVideo, from, to, finalAsset, sceneKey, mode])
+  }, [looping, previewing, clip.rate, hidden, currentVideo, from, to, finalAsset, sceneKey, mode])
 
   const headerFile =
     mode === 'take' && selectedScene
@@ -312,7 +325,7 @@ export function PreviewPanel({
           </div>
         )}
         {(hasTake || hasFailure) && (
-          <Tabs value={mode} onValueChange={(next) => { setLooping(false); setRequestedMode(next as PreviewSource) }}>
+          <Tabs value={mode} onValueChange={(next) => { setPreviewEdit(false); setLooping(false); setRequestedMode(next as PreviewSource) }}>
             <TabsList className="h-7">
               <TabsTrigger value="final">{t('preview.tabFinal')}</TabsTrigger>
               {hasTake && (
@@ -393,7 +406,20 @@ export function PreviewPanel({
 
       {mode === 'take' && takeFile && selectedTake && (
         <div className="flex min-h-0 flex-1 flex-col bg-black/40">
-          <div className="flex min-h-0 flex-1 items-center justify-center p-4">
+          <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1 text-xs">
+            <button type="button" data-testid="preview-edit" aria-pressed={previewing}
+              disabled={clip.duration <= 0 || clip.start < 0 || clip.rate < 0.25 || clip.rate > 4}
+              className="rounded border px-2 py-1 aria-pressed:border-sky-400 aria-pressed:text-sky-300 disabled:opacity-40"
+              onClick={() => {
+                setPreviewEdit(!previewing)
+                if (!previewing) {
+                  seekTake(clip.start)
+                  void takeVideoRef.current?.play().catch(() => setPreviewEdit(false))
+                }
+              }}>{t('edit.preview')}</button>
+            <span className="font-mono text-muted-foreground">{clip.start.toFixed(2)} – {clip.end.toFixed(2)} s · {clip.rate}×</span>
+          </div>
+          <div className="relative flex min-h-0 flex-1 items-center justify-center p-4">
             <ActionMenu
               entries={[
                 { label: t('common.showInFolder'), icon: <FolderOpen />, onSelect: () => void bridge.reveal(takeFile).catch(() => {}) },
@@ -407,15 +433,27 @@ export function PreviewPanel({
                 controls
                 src={cacheBusted(takeFile, filesVersion)}
                 onLoadedMetadata={() => seekTake(takeSeconds)}
+                onPlay={(event) => {
+                  if (previewing && event.currentTarget.currentTime >= clip.end - 0.001) seekTake(clip.start)
+                }}
                 onTimeUpdate={(event) => updateTakeSeconds(event.currentTarget.currentTime)}
                 onSeeked={(event) => updateTakeSeconds(event.currentTarget.currentTime)}
                 className="max-h-full max-w-full rounded-lg bg-black shadow-lg"
               />
             </ActionMenu>
+            {previewing && (
+              <div data-testid="live-captions" className="pointer-events-none absolute inset-x-4 bottom-[20%] grid justify-items-center gap-1 text-center">
+                {liveBars.filter((bar) => takeSeconds >= bar.from && takeSeconds < bar.to).map((bar) => (
+                  <span key={bar.index} className="max-w-full rounded bg-black/80 px-3 py-1 text-sm whitespace-pre-wrap text-white">{scene?.captions[bar.index].text}</span>
+                ))}
+              </div>
+            )}
           </div>
           {selectedItem?.kind === 'scene' && Number.isFinite(selectedTake.duration) && selectedTake.duration > 0 && (
             <SceneTimeStrip
               key={`${selection}:${sceneKey}`}
+              trimStart={clip.start}
+              trimEnd={clip.end}
               scene={selectedItem.scene}
               take={selectedTake}
               captions={selectedItem.captions}

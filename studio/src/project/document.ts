@@ -314,6 +314,20 @@ export function moveItem(doc: Document, from: number, to: number) {
   respace(seq)
 }
 
+export function duplicateItem(doc: Document, index: number) {
+  const seq = timeline(doc)
+  const item = seq.items[index]
+  if (!isMap(item)) return
+  seq.items.splice(index + 1, 0, item.clone())
+  respace(seq)
+}
+
+export function duplicateCaption(doc: Document, item: number, index: number) {
+  const seq = captions(doc, item)
+  const caption = seq.items[index]
+  if (isMap(caption)) seq.items.splice(index + 1, 0, caption.clone())
+}
+
 export function removeItem(doc: Document, index: number) {
   const seq = timeline(doc)
   seq.items.splice(index, 1)
@@ -346,10 +360,11 @@ export function setSection(doc: Document, item: number, section: [string, string
   setField(doc, itemPath(item), 'section', node, SCENE_KEYS)
 }
 
-export function addCaption(doc: Document, item: number) {
-  const node = doc.createNode({ at: 'start', text: '' }) as YAMLMap
+export function addCaption(doc: Document, item: number, at: TimeRef = 'start', before?: number) {
+  const node = doc.createNode({ at, text: '' }) as YAMLMap
   node.flow = true
-  captions(doc, item).items.push(node)
+  const seq = captions(doc, item)
+  seq.items.splice(before ?? seq.items.length, 0, node)
 }
 
 export function removeCaption(doc: Document, item: number, caption: number) {

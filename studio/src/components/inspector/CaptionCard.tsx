@@ -1,5 +1,5 @@
 import { CAPTION_POSITIONS, type CaptionPosition } from '@engine/theme'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Copy, Clock, Sparkles, Trash2 } from 'lucide-react'
 import { useContext, useEffect, useRef } from 'react'
 import { SelectedCaption } from '@/components/inspector/CaptionSelection'
 import { ActionMenu } from '@/components/ActionMenu'
@@ -37,11 +37,12 @@ interface Props {
   onPosition: (position: CaptionPosition | undefined) => void
   onText: (text: string) => void
   onMove: (delta: number) => void
+  onDuplicate: () => void
   onRemove: () => void
   onAsk: () => void
 }
 
-export function CaptionCard({ caption, index, count, marks, takeTime, onAt, onUntil, onOffset, onPosition, onText, onMove: move, onRemove: remove, onAsk }: Props) {
+export function CaptionCard({ caption, index, count, marks, takeTime, onAt, onUntil, onOffset, onPosition, onText, onMove: move, onDuplicate, onRemove: remove, onAsk }: Props) {
   const { selection, clear } = useContext(SelectedCaption)
   const onMove = (delta: number) => {
     clear()
@@ -62,6 +63,7 @@ export function CaptionCard({ caption, index, count, marks, takeTime, onAt, onUn
       entries={[
         { label: t('menu.refine'), icon: <Sparkles />, onSelect: onAsk },
         'separator',
+        { label: t('edit.duplicate'), icon: <Copy />, onSelect: onDuplicate },
         { label: t('common.moveUp'), icon: <ArrowUp />, disabled: index === 0, onSelect: () => onMove(-1) },
         { label: t('common.moveDown'), icon: <ArrowDown />, disabled: index === count - 1, onSelect: () => onMove(1) },
         'separator',
@@ -80,6 +82,7 @@ export function CaptionCard({ caption, index, count, marks, takeTime, onAt, onUn
         <Button variant="ghost" size="icon-xs" aria-label={t('caption.down')} title={t('timeline.down')} disabled={index === count - 1} onClick={() => onMove(1)}>
           <ChevronDown />
         </Button>
+        <Button variant="ghost" size="icon-xs" aria-label={t('edit.duplicate')} title={t('edit.duplicate')} onClick={onDuplicate}><Copy /></Button>
         <Button variant="ghost" size="icon-xs" aria-label={t('caption.delete')} title={t('common.delete')} onClick={onRemove}>
           <Trash2 />
         </Button>

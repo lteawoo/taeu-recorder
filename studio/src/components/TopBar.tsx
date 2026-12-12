@@ -1,8 +1,9 @@
-import { Clapperboard, Copy, Film, FolderOpen, FolderPlus, Image, LoaderCircle, Save, Settings, Square, Redo2, RotateCcw, Undo2, Video } from 'lucide-react'
+import { Clapperboard, Copy, Film, FolderOpen, FolderPlus, Image, Keyboard, LoaderCircle, Save, Settings, Square, Redo2, RotateCcw, Undo2, Video } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { APP_VERSION, REPO_URL } from '@/about'
 import { ActionMenu, copyText } from '@/components/ActionMenu'
 import { GitHubMark } from '@/components/GitHubMark'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
@@ -67,6 +68,21 @@ export function TopBar({ projectDir, ready, dirty, busy, job, selectedScene, onO
         ) : (
           <span className="min-w-0 flex-1 truncate text-center font-mono text-xs text-muted-foreground">{t('topbar.noProject')}</span>
         )}
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label={t('edit.shortcuts')} title={t('edit.shortcuts')}><Keyboard /></Button>
+          </DialogTrigger>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>{t('edit.shortcuts')}</DialogTitle>
+            {[
+              [t('edit.play'), 'Space'], [t('edit.seek'), '← → / Shift + ← →'],
+              [t('edit.snap'), 'Alt / Option'], [t('topbar.undo'), 'Ctrl / ⌘ + Z'],
+              [t('topbar.redo'), 'Ctrl / ⌘ + Shift + Z'],
+            ].map(([label, keys]) => (
+              <div key={label} className="flex justify-between gap-3 text-sm"><span>{label}</span><kbd>{keys}</kbd></div>
+            ))}
+          </DialogContent>
+        </Dialog>
         <Button variant="ghost" size="icon-sm" title={t('topbar.settings')} aria-label={t('topbar.settings')} onClick={() => onSettings('general')}>
           <Settings />
         </Button>

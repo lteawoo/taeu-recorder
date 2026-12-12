@@ -1,4 +1,5 @@
 import { sceneWindow } from '@engine/captionTiming'
+import { useState } from 'react'
 import { usePanelSize } from '@/components/PanelResize'
 import { AlertTriangle, Clapperboard, FileCode2, LoaderCircle, Plus, RectangleHorizontal, Settings2 } from 'lucide-react'
 import { ActionMenu } from '@/components/ActionMenu'
@@ -22,6 +23,7 @@ interface Props {
   selection: number | null
   playingItem: number | null
   onSelect: (item: number | null) => void
+  onDuplicate: (index: number) => void
   onMove: (item: number, delta: number) => void
   onRemove: (item: number) => void
   onAddCover: () => void
@@ -46,6 +48,7 @@ export function TimelinePanel({
   selection,
   playingItem,
   onSelect,
+  onDuplicate,
   onMove,
   onRemove,
   onAddCover,
@@ -62,6 +65,7 @@ export function TimelinePanel({
     draftScenes.some((scene) => scene === recordingScene || (agentActivity.active && agentActivity.sceneName === scene)) ||
     (agentActivity.active && agentActivity.itemIndex === null && agentActivity.sceneName === null)
 
+  const [dropIndex, setDropIndex] = useState<number | null>(null)
   const panel = usePanelSize('left')
   return (
     <aside style={{ width: `min(${panel.size}px, calc(45vw - 185px))` }} className="@container relative flex shrink-0 flex-col border-r">
@@ -112,6 +116,13 @@ export function TimelinePanel({
             invalid={invalidItems.has(index)}
             activity={timelineRowActivity(item, index, recordingScene, agentActivity)}
             onSelect={() => onSelect(index)}
+            onDuplicate={() => onDuplicate(index)}
+            dropTarget={dropIndex === index}
+            onDragOver={setDropIndex}
+            onDrop={(to) => {
+              setDropIndex(null)
+              if (to !== null && to !== index) onMove(index, to - index)
+            }}
             onMove={(delta) => onMove(index, delta)}
             onRemove={() => onRemove(index)}
             onRecord={item.kind === 'scene' && !busy && files.sceneFiles.includes(item.scene) ? () => onRecord(item.scene) : null}

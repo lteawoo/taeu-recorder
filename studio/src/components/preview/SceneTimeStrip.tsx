@@ -8,6 +8,8 @@ import type { Caption } from '@/project/document'
 import type { Take } from '@/project/useProjectFiles'
 
 interface Props {
+  trimStart: number
+  trimEnd: number
   scene: string
   take: Take
   captions: readonly Caption[]
@@ -25,7 +27,7 @@ interface Drag {
   origin: DOMRect
 }
 
-export function SceneTimeStrip({ scene, take, captions, selected, onCaptionSelect, playhead, onSeek, onEdit }: Props) {
+export function SceneTimeStrip({ trimStart, trimEnd, scene, take, captions, selected, onCaptionSelect, playhead, onSeek, onEdit }: Props) {
   const { duration } = take
   const { bars, missing } = useMemo(() => captionBars(captions, take), [captions, take])
   const ranges = useMemo(() => bars.map((bar) => ({
@@ -149,6 +151,8 @@ export function SceneTimeStrip({ scene, take, captions, selected, onCaptionSelec
           >
             <span className="block truncate">{scene}</span>
           </button>
+          <span data-testid="trim-start" className="pointer-events-none absolute inset-y-0 left-0 border-r border-amber-300 bg-black/70" style={{ width: `${timePercent(trimStart, duration)}%` }} />
+          <span data-testid="trim-end" className="pointer-events-none absolute inset-y-0 right-0 border-l border-amber-300 bg-black/70" style={{ width: `${100 - timePercent(trimEnd, duration)}%` }} />
           {marks.map(({ name, time }) => (
             <button
               key={name}
