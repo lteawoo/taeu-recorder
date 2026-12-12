@@ -6,6 +6,12 @@
 
 ## Studio
 
+Record the demo store and open **Edit preview**. Choose **Split** inside a scene or **Mark range**, move within the same scene and choose **Remove range**. Both operations preserve the take. Double-click a visible caption to edit it and save. Studio reflects saved AI changes. Capture stays in the background. Check transitions and masks in the final render.
+
+Choose **Select multiple items**, check the rows you need and use **Copy** and **Paste** in the sequence.
+
+New English examples include a Korean dictionary. Try **Render translation · ko** in the project menu. Studio leaves previously copied examples intact.
+
 | Task | Where to work |
 |---|---|
 | Reorder scenes | Drag a row number in **Sequence** on the left. Right-click a scene to duplicate it. Both entries share the same take. |

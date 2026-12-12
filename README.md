@@ -17,6 +17,11 @@ Each scene is a script of browser actions such as clicks, typing and zooms. When
 
 ## Features
 
+- **Edit preview** follows saved AI changes and lets you split scenes, remove ranges and double-click captions to edit them.
+- **AI review** helps plan shots and request changes at the playhead. Compare and restore individual files in Project history.
+- **Post-production** adds camera motion, masks, annotations, brand cards, portrait output and localized captions.
+- **Project tools** package a project or template and queue full or partial exports.
+
 - **Record** pointer movement, click ripples, zooms and highlights. AI can explore the site and write scene scripts for you.
 - **Arrange** covers and scenes in the sequence. Trim each scene and set its playback speed.
 - **Time captions** on the source take and check their positions on the final video timeline.
@@ -50,9 +55,11 @@ npm install
 npm run dist      # Windows → bundle/nsis/*_x64-setup.exe, macOS → bundle/dmg/*_<arch>.dmg
 ```
 
-The installer carries its own Node runtime and FFmpeg, so the PC needs nothing else installed. Builds are not code-signed yet:
-- On Windows, choose **More info → Run anyway** on the SmartScreen warning.
-- On macOS, drag **taeu-recorder** to Applications and clear quarantine once (`xattr -cr /Applications/taeu-recorder.app`) or allow it in **System Settings → Privacy & Security**.
+Installers include Node and FFmpeg. Operating systems may warn about builds without a verified publisher. Compare the download checksum with the official release SHA-256.
+
+### Updating
+
+Back up project folders and quit Studio. Run the new Windows installer or replace the app in Applications on macOS. For Homebrew use `brew upgrade --cask lteawoo/tap/taeu-recorder`. Existing takes can be reused. Keep a copy of the original project because older versions may reject new editing fields.
 
 ## Quick start
 

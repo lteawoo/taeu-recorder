@@ -20,3 +20,17 @@ timeline:
       - { at: done, text: The order is accepted right away }
 
   - cover: { title: Demo Store, sub: The end, seconds: 1.8 }
+
+translations:
+  ko:
+    Demo Store: 데모 상점
+    From search to order: 검색부터 주문까지
+    Store: 상점
+    Find a product: 상품 찾기
+    Search for what you need: 필요한 물건을 검색합니다
+    Pick the right product and add it: 맞는 상품을 골라 담습니다
+    Placing the order: 주문서 작성
+    Order: 주문
+    Enter the recipient and place the order: 받는 사람을 적고 주문합니다
+    The order is accepted right away: 주문이 바로 접수됩니다
+    The end: 끝

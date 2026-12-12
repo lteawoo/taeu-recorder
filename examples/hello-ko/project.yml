@@ -20,3 +20,17 @@ timeline:
       - { at: done, text: 주문이 바로 접수됩니다 }
 
   - cover: { title: 데모 상점, sub: 끝, seconds: 1.8 }
+
+translations:
+  en:
+    데모 상점: Demo Store
+    검색부터 주문까지: From search to order
+    상점: Store
+    상품 찾기: Find a product
+    필요한 물건을 검색합니다: Search for what you need
+    맞는 상품을 골라 담습니다: Pick the right product and add it
+    주문서 작성: Placing the order
+    주문: Order
+    받는 사람을 적고 주문합니다: Enter the recipient and place the order
+    주문이 바로 접수됩니다: The order is accepted right away
+    끝: The end
