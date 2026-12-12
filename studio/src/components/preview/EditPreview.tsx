@@ -37,6 +37,10 @@ interface Props extends EditActions {
 
 type Cue = EditPlan['captions'][number]
 
+function sceneEntry(clip?: EditClip) {
+  return clip ? clip.start + clip.overlap : 0
+}
+
 function transitionStyle(clip: EditClip, time: number): CSSProperties {
   if (time < clip.start) return { visibility: 'hidden' }
   if (!clip.overlap || time >= clip.start + clip.overlap) return {}
@@ -133,7 +137,7 @@ export function EditPreview({ view, projectDir, takes, hidden, selection, pendin
   onPlayingItem, onCaption, onCut, onText, onAskAt, busy }: Props) {
   const plan = useMemo(() => editPlan(view, takes), [view, takes])
   const { duration, segments, captions } = plan
-  const [position, setPosition] = useState(0)
+  const [position, setPosition] = useState(() => sceneEntry(segments.find(s => s.index === selection)))
   const [playing, setPlaying] = useState(false)
   const [mark, setMark] = useState<{ plan: EditPlan; index: number; time: number }>()
   const [draft, setDraft] = useState<{ cue: Cue; text: string }>()
@@ -153,7 +157,7 @@ export function EditPreview({ view, projectDir, takes, hidden, selection, pendin
   useEffect(() => {
     if (pendingSeek === null) return
     const next = segments.find((s) => s.index === pendingSeek)
-    if (next) seek(next.start)
+    if (next) seek(sceneEntry(next))
     onSeekHandled()
   }, [pendingSeek, segments, onSeekHandled, seek])
   useEffect(() => {
@@ -254,7 +258,7 @@ export function EditPreview({ view, projectDir, takes, hidden, selection, pendin
           className="absolute inset-y-0 truncate rounded border border-sky-300/40 bg-sky-950 px-2 text-left text-xs aria-pressed:border-white aria-current:bg-sky-700"
           aria-current={s === clip ? 'time' : undefined}
           style={{ left: timePercent(s.start, duration) + '%', width: timePercent(s.duration, duration) + '%' }}
-          onClick={() => { onSelect(s.index); seek(s.start) }}>{s.item.kind === 'scene' ? s.item.scene : s.item.title}</button>
+          onClick={() => { onSelect(s.index); seek(sceneEntry(s)) }}>{s.item.kind === 'scene' ? s.item.scene : s.item.title}</button>
       ))} />
   </div>
 }

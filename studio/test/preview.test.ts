@@ -11,11 +11,11 @@ describe('preview helpers', () => {
     assert.equal(roundTenths(3.46), 3.5)
   })
 
-  it('falls back to final when requested take or failure mode is unavailable', () => {
+  it('returns to scene editing when requested take or failure mode is unavailable', () => {
     assert.equal(resolvePreviewMode('take', true, false), 'take')
-    assert.equal(resolvePreviewMode('take', false, true), 'final')
+    assert.equal(resolvePreviewMode('take', false, true), 'scene')
     assert.equal(resolvePreviewMode('failure', false, true), 'failure')
-    assert.equal(resolvePreviewMode('failure', true, false), 'final')
+    assert.equal(resolvePreviewMode('failure', true, false), 'scene')
     assert.equal(resolvePreviewMode('final', true, true), 'final')
   })
 

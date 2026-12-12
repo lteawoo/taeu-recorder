@@ -14,7 +14,7 @@ import { formatProgressLine, parseFfmpegProgressLine } from '../src/progress.ts'
 import type { Recorder } from '../src/recorder.ts'
 import { captionLayers, framedSceneFilters, gifFilter, sceneBaseFilter, srtTime } from '../src/render.ts'
 import { createStage } from '../src/stage.ts'
-import { captionHtml, frameBackdropHtml, frameGeometry, overlayCss, resolveTheme, stageRect } from '../src/theme.ts'
+import { captionHtml, coverBackground, frameBackdropHtml, frameGeometry, overlayCss, resolveTheme, stageRect } from '../src/theme.ts'
 import { planTimeline } from '../src/timeline.ts'
 
 describe('loadProject', () => {
@@ -75,6 +75,13 @@ describe('parseSpeed', () => {
 })
 
 describe('render helpers', () => {
+  it('uses the same cover background for thumbnails and video overlays', () => {
+    const theme = resolveTheme({ cover: { background: '#123456', glowA: '#aabbcc', glowB: '#ddeeff' } })
+    const background = coverBackground(theme.cover)
+    for (const color of ['#123456', '#aabbcc', '#ddeeff']) assert.ok(background.includes(color))
+    assert.ok(overlayCss(theme).includes('background:' + background))
+  })
+
   const take: Take = {
     duration: 10,
     marks: { mid: 4.5, late: 9.9 },

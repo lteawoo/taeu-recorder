@@ -17,7 +17,7 @@ Each scene is a script of browser actions such as clicks, typing and zooms. When
 
 ## Features
 
-- **Edit preview** follows saved AI changes and lets you split scenes, remove ranges and double-click captions to edit them.
+- **Video** follows saved AI changes and lets you split scenes, remove ranges and double-click captions to edit them.
 - **AI review** helps plan shots and request changes at the playhead. Compare and restore individual files in Project history.
 - **Post-production** adds camera motion, masks, annotations, brand cards, portrait output and localized captions.
 - **Project tools** package a project or template and queue full or partial exports.
@@ -66,9 +66,9 @@ Back up project folders and quit Studio. Run the new Windows installer or replac
 ### Make your first video with the demo store
 
 1. Choose **Open the example**. If a project is already open, use **Manage projects → Open the example** at the top right. Studio reuses your existing copy, including saved edits.
-2. Click **Record all**. When you see **Recording complete**, select `search` in the sequence on the left and open **Scene take** to watch the search.
-3. Click **Render**. When you see **Render complete**, open **Final video**. Look for a cover between the search and order scenes and a caption track below the video.
-4. Click a caption bar to jump to its start. Edit the text in **Properties** on the right and click **Render** again.
+2. Click **Record all**. When you see **Recording complete**, select `search` in the sequence on the left and choose **View take** in **Scene** to watch the search.
+3. Open **Export**. Keep **Full video** selected and click **Export**. After it finishes, close the dialog and choose **View last export** from the arrow next to **Export**. Look for a cover between the search and order scenes and a caption track below the video.
+4. Click a caption bar to jump to its start. Edit the text in **Properties** on the right and export the MP4 and subtitles again.
 5. Right-click the final video and choose **Show in folder**. The English example produces `out/hello.mp4` and `out/hello.srt`.
 
 ![Start screen with Open the example, New project and Open project](docs/images/welcome.png)
@@ -79,7 +79,7 @@ See the [Studio guide](docs/guide.md#studio) for caption timing, trimming, expor
 
 1. Choose **New project** and enter a name and site URL. Use a test account for actions that change data.
 2. In **Setup**, sign in through the browser if needed, then click **Explore with AI**.
-3. In **AI**, choose **Explore and record too** and describe the scene. Review the take and click **Render**.
+3. In **AI**, choose **Explore and record too** and describe the scene. Review the take and use **Export** to create the MP4 and subtitles.
 
    > Zoom into the to-do input, add "Buy groceries", then mark the first item as done. Add captions.
 

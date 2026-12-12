@@ -1,4 +1,8 @@
-import { Code2, Save, Undo2 } from 'lucide-react'
+import type { EngineState } from '@/run/useEngine'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { actionLines, changeAction, arrange, additions, sceneTargets, addStep } from '@/lib/actionLines'
+import { Code2, ListOrdered, Save, Undo2, Play, Ellipsis, Plus, Hourglass, MousePointerClick, Type, ZoomIn, ZoomOut, Flag, Scan, ScanLine, MousePointer2, Hand, MoveVertical } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useState } from 'react'
 import { bridge } from '@/bridge'
 import { Badge } from '@/components/ui/badge'
@@ -7,11 +11,20 @@ import { Textarea } from '@/components/ui/textarea'
 import { t } from '@/i18n'
 import { joinPath } from '@/lib/paths'
 
+const icons = { wait: Hourglass, click: MousePointerClick, type: Type, zoom: ZoomIn, zoomOut: ZoomOut,
+  mark: Flag, spot: Scan, spotOff: ScanLine, point: MousePointer2, press: Hand, scroll: MoveVertical }
+
+export type ScriptDrafts = Map<string, EditorState>
+
 interface Props {
+  drafts: ScriptDrafts
   projectDir: string
   scene: string
   fileExists: boolean
   filesVersion: number
+  engine: EngineState
+  onRecord: (code: string, until?: number) => void
+  busy: boolean
   onSaved: () => void
 }
 
@@ -33,56 +46,36 @@ interface EditorState {
 
 const EMPTY: EditorState = { path: '', loaded: false, saved: '', draft: '', saving: false, error: null }
 
-export function SceneScriptEditor({ projectDir, scene, fileExists, filesVersion, onSaved }: Props) {
+export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, scene, fileExists, filesVersion, onSaved }: Props) {
   const filePath = joinPath(projectDir, 'scenes', `${scene}.ts`)
-  const [open, setOpen] = useState(false)
-  const [state, setState] = useState<EditorState>(EMPTY)
+  const [source, setSource] = useState(false)
+  const [state, setState] = useState<EditorState>(() => drafts.get(filePath) ?? EMPTY)
 
   const current = state.path === filePath ? state : EMPTY
   const dirty = current.loaded && (current.draft !== current.saved || !fileExists)
 
   useEffect(() => {
-    if (!open) {
-      return
-    }
+    if (dirty) drafts.set(filePath, { ...current, saving: false })
+    else drafts.delete(filePath)
+  }, [current, dirty, drafts, filePath])
+
+  useEffect(() => {
     let stale = false
-    if (!fileExists) {
-      setState((prev) =>
-        prev.path === filePath && prev.loaded
-          ? prev
-          : { path: filePath, loaded: true, saved: '', draft: STARTER_SCRIPT, saving: false, error: null },
-      )
-      return
+    async function load() {
+      const exists = fileExists || await bridge.exists(filePath)
+      const text = exists ? await bridge.readText(filePath) : ''
+      if (stale) return
+      setState(prev => prev.loaded && prev.draft !== prev.saved ? prev : {
+        path: filePath, loaded: true, saved: text, draft: exists ? text : STARTER_SCRIPT, saving: false, error: null,
+      })
     }
-    bridge.readText(filePath).then(
-      (text) => {
-        if (stale) {
-          return
-        }
-        setState((prev) => {
-          if (prev.path === filePath && prev.loaded && prev.draft !== prev.saved) {
-            return prev
-          }
-          return { path: filePath, loaded: true, saved: text, draft: text, saving: false, error: null }
-        })
-      },
-      (error) => {
-        if (!stale) {
-          setState({
-            path: filePath,
-            loaded: true,
-            saved: '',
-            draft: '',
-            saving: false,
-            error: error instanceof Error ? error.message : String(error),
-          })
-        }
-      },
-    )
+    void load().catch(error => {
+      if (!stale) setState(prev => ({ ...prev, path: filePath, error: String(error) }))
+    })
     return () => {
       stale = true
     }
-  }, [open, filePath, fileExists, filesVersion])
+  }, [filePath, fileExists, filesVersion])
 
   const save = async () => {
     if (!current.loaded || current.saving) {
@@ -92,7 +85,9 @@ export function SceneScriptEditor({ projectDir, scene, fileExists, filesVersion,
     const content = current.draft
     setState((prev) => (prev.path === targetPath ? { ...prev, saving: true, error: null } : prev))
     try {
+      if (fileExists ? await bridge.readText(targetPath) !== current.saved : await bridge.exists(targetPath)) throw Error(t('workspace.conflict'))
       await bridge.writeText(targetPath, content)
+      drafts.delete(targetPath)
       setState((prev) => (prev.path === targetPath ? { ...prev, saved: content, saving: false, error: null } : prev))
       onSaved()
     } catch (error) {
@@ -125,53 +120,125 @@ export function SceneScriptEditor({ projectDir, scene, fileExists, filesVersion,
     }
   }
 
+  const [adding, setAdding] = useState(false)
+  const [target, setTarget] = useState('')
+  const targets = adding ? sceneTargets(current.draft) : []
+  const steps = actionLines(current.draft)
+  const running = engine.job?.kind === 'record' && engine.job.review?.scene === scene && engine.job.review.action === 'preview'
+  const last = engine.lastResult
+  const failed = !engine.running && last && !last.ok && !last.stopped && last.job.kind === 'record' && last.job.review?.scene === scene && last.job.review.action === 'preview'
+  const active = running || failed ? Number(engine.lines.findLast(l => l.text.startsWith('@step '))?.text.slice(6)) : 0
+  const ready = !dirty && current.loaded && !current.saving && !busy
+  useEffect(() => {
+    if (running && active) document.querySelector('[data-step-active=true]')?.scrollIntoView({ block: 'nearest' })
+  }, [running, active])
+  const showCode = source || !steps.length
   return (
-    <div className="grid gap-2">
+    <section className="flex h-full min-h-0 flex-col gap-3 p-3">
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate font-mono text-sm">scenes/{scene}.ts</span>
+        <span className="min-w-0 flex-1 truncate text-base font-semibold">{scene}</span>
         {dirty && <Badge variant="destructive">{t('topbar.unsaved')}</Badge>}
-        <Button variant="outline" size="xs" data-testid="toggle-scene-script" onClick={() => setOpen((prev) => !prev)}>
-          <Code2 />
-          {open ? t('scene.scriptHide') : t('scene.scriptShow')}
+        {steps.length > 0 && <Button variant="ghost" size="xs" data-testid="toggle-scene-script" onClick={() => setSource(!source)}>
+          {source ? <ListOrdered /> : <Code2 />}
+          {source ? t('workspace.actions') : t('scene.scriptShow')}
+        </Button>}
+      </div>
+      {current.error && <p role="alert" className="text-xs text-destructive">{current.error}</p>}
+      {showCode ? (
+        <Textarea
+          data-testid="scene-script-editor"
+          aria-label={`scenes/${scene}.ts`}
+          rows={12}
+          spellCheck={false}
+          disabled={!current.loaded || current.saving || busy}
+          className="min-h-0 flex-1 resize-none overflow-auto font-mono text-xs leading-5"
+          value={current.draft}
+          onKeyDown={onKeyDown}
+          onChange={(event) => setState((prev) => (prev.path === filePath ? { ...prev, draft: event.target.value } : prev))}
+        />
+      ) : (
+        <ol className="min-h-0 flex-1 space-y-2 overflow-auto">
+          {steps.map((step, index) => {
+            const Icon = icons[step.kind]
+            const label = index === 0 ? t('review.first') : t('review.until', { n: index + 1 })
+            const choices = { up: t('common.moveUp'), down: t('common.moveDown'), duplicate: t('review.duplicate'), wait: t('review.wait'), delete: t('common.delete') }
+            return (
+              <li key={step.line} data-step-active={active === index + 1} className={`flex min-h-12 items-center gap-2 rounded-lg border bg-card px-2 text-sm ${failed ? 'data-[step-active=true]:border-red-400' : 'data-[step-active=true]:border-teal-300'}`}>
+                <span className="font-mono text-xs text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>
+                <Icon className="size-4 shrink-0 text-teal-300" />
+                <span className="shrink-0 font-medium">{t(`action.${step.kind}`)}</span>
+                {step.field ? <>
+                  {step.kind === 'type' && <code className="truncate text-xs text-muted-foreground">{step.args.split(',')[0]}</code>}
+                  <input className="min-w-0 flex-1 rounded border bg-background px-2 py-1" disabled={current.saving || busy}
+                    aria-label={t(`action.${step.kind}`) + ' ' + (index + 1)} value={step.field.value}
+                    onChange={event => setState({ ...current, draft: changeAction(current.draft, step, event.target.value) })}/>
+                  {step.field.type === 'ms' && <span className="text-xs text-muted-foreground">ms</span>}
+                </> : <code className="truncate text-xs text-muted-foreground" title={step.args}>{step.args}</code>}
+                  <div className="ml-auto flex shrink-0">
+                    <Button size="icon-xs" variant="ghost" className="text-teal-300" aria-label={label} title={label}
+                      disabled={!ready} onClick={() => onRecord(current.saved, index + 1)}><Play /></Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild><Button size="icon-xs" variant="ghost" disabled={busy || current.saving}
+                        title={t('review.options')} aria-label={t('review.options')}><Ellipsis /></Button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {(Object.keys(choices) as (keyof typeof choices)[]).map(choice =>
+                          <DropdownMenuItem key={choice} disabled={arrange(current.draft, index, choice) === current.draft}
+                            onSelect={() => setState({ ...current, draft: arrange(current.draft, index, choice) })}>{choices[choice]}</DropdownMenuItem>)}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </li>
+            )
+          })}
+        </ol>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button size="xs" disabled={!dirty || current.saving || busy} onClick={() => void save()}>
+          <Save />
+          {fileExists ? t('topbar.save') : t('scene.scriptCreate')}
+        </Button>
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={!dirty || current.saving || busy}
+          onClick={() =>
+            setState((prev) =>
+              prev.path === filePath ? { ...prev, draft: fileExists ? prev.saved : STARTER_SCRIPT, error: null } : prev,
+            )
+          }
+        >
+          <Undo2 />
+          {t('scene.scriptRevert')}
+        </Button>
+        {!showCode && <Button size="xs" variant="ghost" disabled={busy || current.saving}
+          onClick={() => { setTarget(sceneTargets(current.draft)[0] ?? ''); setAdding(true) }}>
+          <Plus />{t('review.add')}
+        </Button>}
+        <Dialog open={adding} onOpenChange={setAdding}>
+          <DialogContent aria-describedby={undefined} className="sm:max-w-md">
+            <DialogTitle>{t('review.add')}</DialogTitle>
+            {targets.length > 0 && <label className="flex items-center gap-3 text-sm">
+              {t('review.target')}
+              <select className="flex-1 rounded border bg-background p-2" value={target} onChange={e => setTarget(e.target.value)}>
+                {targets.map(name => <option key={name}>{name}</option>)}
+              </select>
+            </label>}
+            <div className="grid grid-cols-3 gap-2">
+              {additions.map(kind => {
+                const Icon = icons[kind]
+                const draft = addStep(current.draft, kind, target)
+                return <Button key={kind} variant="outline" className="h-16 flex-col" disabled={draft === current.draft}
+                  onClick={() => { setState({ ...current, draft }); setAdding(false) }}>
+                  <Icon className="text-teal-300" />{t(`action.${kind}`)}
+                </Button>
+              })}
+            </div>
+          </DialogContent>
+        </Dialog>
+        <Button className="ml-auto bg-teal-300 text-zinc-950 hover:bg-teal-200" size="sm" data-testid="run-scene" disabled={!ready} onClick={() => onRecord(current.saved)}>
+          <Play />{t(running ? 'review.working' : 'review.run')}
         </Button>
       </div>
-
-      {open && (
-        <div className="grid gap-2 rounded-lg border bg-card/60 p-2.5">
-          {current.error && <p className="text-xs text-destructive">{current.error}</p>}
-          <Textarea
-            data-testid="scene-script-editor"
-            aria-label={`scenes/${scene}.ts`}
-            rows={12}
-            spellCheck={false}
-            disabled={!current.loaded || current.saving}
-            className="min-h-56 resize-y font-mono text-xs leading-5"
-            value={current.draft}
-            onKeyDown={onKeyDown}
-            onChange={(event) => setState((prev) => (prev.path === filePath ? { ...prev, draft: event.target.value } : prev))}
-          />
-          <div className="flex items-center gap-1.5">
-            <Button size="xs" disabled={!dirty || current.saving} onClick={() => void save()}>
-              <Save />
-              {fileExists ? t('topbar.save') : t('scene.scriptCreate')}
-            </Button>
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={!dirty || current.saving}
-              onClick={() =>
-                setState((prev) =>
-                  prev.path === filePath ? { ...prev, draft: fileExists ? prev.saved : STARTER_SCRIPT, error: null } : prev,
-                )
-              }
-            >
-              <Undo2 />
-              {t('scene.scriptRevert')}
-            </Button>
-            <span className="ml-auto text-xs text-muted-foreground">{t('scene.scriptHint')}</span>
-          </div>
-        </div>
-      )}
-    </div>
+    </section>
   )
 }

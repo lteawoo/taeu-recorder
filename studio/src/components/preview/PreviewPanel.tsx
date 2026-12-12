@@ -1,7 +1,8 @@
+import type { Review, EngineState } from '@/run/useEngine'
 import { cacheBusted } from './media'
 import { sceneWindow } from '@engine/captionTiming'
 import { type FileStamp, type RenderedTimeline, readRenderedTimeline, renderedTimelineName } from '@engine/renderedTimeline'
-import { AlertTriangle, Clapperboard, Copy, FileText, Film, FolderOpen, Maximize, Repeat } from 'lucide-react'
+import { X, Layers, PanelsTopLeft, AlertTriangle, Clapperboard, Copy, FileText, Film, FolderOpen, Maximize, Repeat } from 'lucide-react'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { bridge } from '@/bridge'
 import { ActionMenu, copyText } from '@/components/ActionMenu'
@@ -25,6 +26,12 @@ export interface ScenePlayhead {
 }
 
 interface Props {
+  review?: Review
+  engine: EngineState
+  sceneEditor: React.ReactNode
+  editItem: number | null
+  finalOpen: boolean
+  closeFinal: () => void
   editing: EditActions
   hidden: boolean
   onPlayingItem: (index: number | null) => void
@@ -49,7 +56,7 @@ interface Props {
 }
 
 export function PreviewPanel({
-  editing, hidden, onPlayingItem, projectHash, savedHash, projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, takes, onCaptionSelect, selectedFailure, onSceneTime,
+  review, engine, sceneEditor, editItem, finalOpen, closeFinal, editing, hidden, onPlayingItem, projectHash, savedHash, projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, takes, onCaptionSelect, selectedFailure, onSceneTime,
 }: Props) {
   const finalFile = joinPath(projectDir, 'out', `${name}.mp4`)
   const timelineFile = joinPath(projectDir, 'out', renderedTimelineName(name))
@@ -66,7 +73,19 @@ export function PreviewPanel({
   const finalSeconds = finalPosition?.key === finalFile ? finalPosition.seconds : 0
   const selectedItem = selection === null ? undefined : timeline[selection]
   const selectedScene = selectedItem?.kind === 'scene' ? selectedItem.scene : null
-  const [requestedMode, setRequestedMode] = useState<PreviewSource>('final')
+  const [workspace, setWorkspace] = useState<'scene' | 'edit'>('scene')
+  const [detail, setDetail] = useState<'take' | 'failure' | null>(null)
+  useEffect(() => { setDetail(null) }, [selection])
+  const [adopting, setAdopting] = useState<{ scene: string; at?: string }>()
+  useEffect(() => {
+    if (!adopting || review || !takes[adopting.scene] || takes[adopting.scene].recordedAt === adopting.at) return
+    const index = selectedScene === adopting.scene ? selection : timeline.findIndex(i => i.kind === 'scene' && i.scene === adopting.scene)
+    if (index !== null && index >= 0) onSelect(index)
+    setDetail(null)
+    setWorkspace('edit')
+    setAdopting(undefined)
+  }, [adopting, review, takes, selectedScene, selection, timeline, onSelect])
+  const requestedMode: PreviewSource = finalOpen ? 'final' : detail ?? workspace
   const [positions, setPositions] = useState<Record<string, number>>({})
   const [legacy, setLegacy] = useState<{ stamp: FileStamp; hash?: string }>()
   const [snapshotState, setSnapshotState] = useState<{ key: string; open: boolean; text: string | null }>({ key: '', open: false, text: null })
@@ -290,22 +309,78 @@ export function PreviewPanel({
     }
   }, [looping, previewing, clip.rate, hidden, currentVideo, from, to, finalAsset, sceneKey, mode])
 
-  const headerFile = mode === 'edit' ? '' :
-    mode === 'take' && selectedScene
-      ? `.takes/${selectedScene}/take.mp4`
-      : mode === 'failure' && selectedScene
-        ? `.takes/${selectedScene}/${selectedFailure?.hasImage ? 'failed.png' : 'failed.yml'}`
-        : `out/${name}.mp4`
+  useEffect(() => {
+    setLooping(false)
+    setPreviewEdit(false)
+  }, [mode])
 
+  if (review && !hidden) {
+    const job = { kind: 'record' as const, scenes: [review.scene] }
+    const blocked = engine.running || editing.busy
+    const dismiss = async () => {
+      const result = await engine.run({ ...job, review: { ...review, action: 'discard' } })
+      if (result?.ok) {
+        const sceneIndex = timeline.findIndex(item => item.kind === 'scene' && item.scene === review.scene)
+        if (sceneIndex >= 0 && selectedScene !== review.scene) onSelect(sceneIndex)
+        setWorkspace('scene')
+        setDetail(null)
+      }
+      return result
+    }
+    return <section data-testid="review" className="flex min-h-0 flex-1 flex-col">
+      <div className="flex h-11 shrink-0 items-center justify-between border-b px-4 text-sm">
+        <b>{review.until ? t('review.partial', { n: review.until }) : t('review.result')}</b>
+        <span className="truncate text-muted-foreground">{review.scene}</span>
+      </div>
+      <div className="flex min-h-0 flex-1 items-center justify-center bg-black/40 p-3">
+        <video key={review.id} className="max-h-full max-w-full rounded-lg" autoPlay muted controls playsInline
+          src={bridge.fileUrl(joinPath(projectDir, '.cache', 'reviews', review.id, 'take.mp4'))}/>
+      </div>
+      <footer className="flex flex-wrap items-center gap-2 border-t p-3">
+        <Button size="sm" variant="outline" disabled={blocked} onClick={() => void dismiss()}>{t('review.back')}</Button>
+        <Button size="sm" variant="outline" disabled={blocked} onClick={async () => {
+          const result = await dismiss()
+          if (result?.ok) await engine.run({ ...job, review: { ...review, id: crypto.randomUUID(), action: 'preview' } })
+        }}>{t('review.again')}</Button>
+        {!review.until && <Button size="sm" className="ml-auto bg-teal-300 text-zinc-950 hover:bg-teal-200" disabled={blocked}
+          data-testid="adopt" onClick={async () => {
+            setAdopting({ scene: review.scene, at: takes[review.scene]?.recordedAt })
+            const result = await engine.run({ ...job, review: { ...review, action: 'adopt' } })
+            if (!result?.ok) setAdopting(undefined)
+          }}>{t('review.apply')}</Button>}
+      </footer>
+    </section>
+  }
   return (
     <section className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
-      <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b px-2 text-sm">
-        <Film className="size-4 text-muted-foreground" />
-        <span>{t('preview.title')}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{headerFile}</span>
-        {needsRender && (
-          <span data-testid="render-needed" className="shrink-0 rounded bg-amber-400/10 px-1.5 py-0.5 text-xs text-amber-300">{t('preview.outdated')}</span>
-        )}
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b px-2 text-sm">
+        {mode === 'scene' || mode === 'edit' ? <>
+          <Tabs value={workspace} onValueChange={(next) => {
+            if (next === 'scene' && editItem !== null && editItem !== selection) onSelect(editItem)
+            setDetail(null)
+            setWorkspace(next === 'edit' ? 'edit' : 'scene')
+          }}>
+            <TabsList aria-label={t('workspace.tabs')}>
+              <TabsTrigger value="scene" data-testid="tab-scene"><PanelsTopLeft />{t('workspace.scene')}</TabsTrigger>
+              <TabsTrigger value="edit" data-testid="preview-tab-edit"><Layers />{t('workspace.video')}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <span className="flex-1" />
+          {mode === 'scene' && hasFailure &&
+            <Button size="icon-sm" variant="ghost" data-testid="preview-tab-failure" aria-label={t('preview.tabFailure')}
+              title={t('preview.tabFailure')} onClick={() => setDetail('failure')}><AlertTriangle className="text-amber-300" /></Button>}
+          {mode === 'scene' && hasTake &&
+            <Button size="sm" variant="outline" data-testid="preview-tab-take" onClick={() => setDetail('take')}>
+              <Clapperboard />{t('workspace.take')}
+            </Button>}
+        </> : <>
+          <Button size="icon-sm" variant="ghost" aria-label={t('common.close')} title={t('common.close')}
+            onClick={() => finalOpen ? closeFinal() : setDetail(null)}><X /></Button>
+          <span className="truncate">{t(mode === 'final' ? 'preview.tabFinal' : mode === 'take' ? 'preview.tabTake' : 'preview.tabFailure')}</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{mode === 'final' ? name + '.mp4' : selectedScene}</span>
+          {mode === 'final' && needsRender &&
+            <span data-testid="render-needed" className="rounded bg-amber-400/10 px-2 text-xs text-amber-300">{t('preview.outdated')}</span>}
+        </>}
         {(mode === 'take' || (mode === 'final' && finalAsset?.stamp)) && (
           <div className="flex shrink-0">
             <Button size="icon-xs" variant="ghost" aria-label={t('preview.loop')} aria-pressed={looping} disabled={to <= from}
@@ -325,29 +400,8 @@ export function PreviewPanel({
               onClick={() => void currentVideo.current?.requestFullscreen()}><Maximize /></Button>
           </div>
         )}
-        <Tabs value={mode} onValueChange={(next) => { setPreviewEdit(false); setLooping(false); setRequestedMode(next as PreviewSource) }}>
-          <TabsList className="h-7">
-            <TabsTrigger value="edit" data-testid="preview-tab-edit">{t('live.tab')}</TabsTrigger>
-            <TabsTrigger value="final">{t('preview.tabFinal')}</TabsTrigger>
-            {hasTake && (
-              <TabsTrigger value="take" data-testid="preview-tab-take">
-                <Clapperboard className="size-3.5" />
-                {t('preview.tabTake')}
-              </TabsTrigger>
-            )}
-            {hasFailure && (
-              <TabsTrigger
-                value="failure"
-                data-testid="preview-tab-failure"
-                className="text-amber-300 dark:text-amber-300 data-active:text-amber-200 dark:data-active:text-amber-200"
-              >
-                <AlertTriangle className="size-3.5" />
-                {t('preview.tabFailure')}
-              </TabsTrigger>
-            )}
-          </TabsList>
-        </Tabs>
       </div>
+      <div className={mode === 'scene' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>{sceneEditor}</div>
       {mode === 'edit' && <EditPreview {...editing} projectDir={projectDir} takes={takes} hidden={hidden}
         selection={selection} pendingSeek={pendingSeek} onSeekHandled={onSeekHandled} onSelect={onSelect}
         onPlayingItem={onPlayingItem} onCaption={(item, index) => onCaptionSelect({ item, index, cue: null })} />}

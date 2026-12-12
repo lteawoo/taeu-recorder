@@ -4,7 +4,8 @@ import { joinPath } from '@/lib/paths'
 import { type EngineProgress, parseProgressLine } from '@/run/progress'
 import { useRunner } from '@/run/useRunner'
 
-export type EngineJob = { kind: 'record'; scenes: string[]; retries?: number } | { kind: 'render'; gif?: boolean; translation?: string; range?: string; cache?: boolean } | { kind: 'login' }
+export type Review = { id: string; scene: string; until?: number; expected?: string }
+export type EngineJob = { kind: 'record'; scenes: string[]; retries?: number; review?: Review & { action: 'preview' | 'adopt' | 'discard' } } | { kind: 'render'; gif?: boolean; translation?: string; range?: string; cache?: boolean } | { kind: 'login' }
 
 export interface EngineResult {
   job: EngineJob
@@ -45,7 +46,7 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
 
   const run = useCallback(
     async (next: EngineJob) => {
-      if (!engineRoot || !projectDir || runner.running || !(await prepare())) {
+      if (!engineRoot || !projectDir || runner.running || (!(next.kind === 'record' && next.review?.action === 'discard') && !(await prepare()))) {
         return
       }
       const args =
@@ -62,10 +63,15 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
       if (next.kind === 'record' || next.kind === 'render') {
         cliArgs.push('--progress')
       }
+      if (next.kind === 'record' && next.review) {
+        const { action, scene, id, until, expected } = next.review
+        cliArgs.splice(0, cliArgs.length, joinPath(engineRoot, 'src', 'sceneReview.ts'), action, projectDir, scene, id)
+        if (action === 'preview') cliArgs.push(until?.toString() ?? '', expected ?? '')
+      }
       setLines([])
       setProgress(null)
       setStartedAt(Date.now())
-      append(`$ node src/cli.ts ${args.join(' ')}`, 'info')
+      append('$ node ' + cliArgs.join(' '), 'info')
       setJob(next)
       let ok = false
       let stopped = false
@@ -102,7 +108,8 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
     [engineRoot, projectDir, runner, prepare, onDone, append],
   )
 
-  return { job, lines, progress, startedAt, lastResult, run, stop: runner.stop, running: runner.running }
+  const applying = job?.kind === 'record' && job.review && job.review.action !== 'preview'
+  return { job, lines, progress, startedAt, lastResult, run, stop: applying ? () => {} : runner.stop, running: runner.running }
 }
 
 export type EngineState = ReturnType<typeof useEngine>

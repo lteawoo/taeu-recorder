@@ -6,7 +6,11 @@
 
 ## Studio
 
-Record the demo store and open **Edit preview**. Choose **Split** inside a scene or **Mark range**, move within the same scene and choose **Remove range**. Both operations preserve the take. Double-click a visible caption to edit it and save. Studio reflects saved AI changes. Capture stays in the background. Check transitions and masks in the final render.
+Select a cover or scene in **Scene**. Edit the cover in **Properties**. For simple scene scripts, edit wait times and typed text in the action list. Open **Edit script** for other actions. Complex scripts open directly in the code editor. Save your changes before running a scene.
+
+**Run** performs real browser actions in the background. Use a test account if actions change data. The play button on a row runs through that step. Only a full run offers **Use take**. It opens the result in **Video** without replaying the scene. **Edit actions** discards the temporary recording. **Run again** repeats the browser actions. **Record all** updates takes directly.
+
+Record the demo store and open **Video**. Choose **Split** inside a scene or **Mark range**, move within the same scene and choose **Remove range**. Both operations preserve the take. Double-click a visible caption to edit it and save. Studio reflects saved AI changes. Capture stays in the background. Check transitions and masks in the final render.
 
 Choose **Select multiple items**, check the rows you need and use **Copy** and **Paste** in the sequence.
 
@@ -15,14 +19,14 @@ New English examples include a Korean dictionary. Try **Render translation · ko
 | Task | Where to work |
 |---|---|
 | Reorder scenes | Drag a row number in **Sequence** on the left. Right-click a scene to duplicate it. Both entries share the same take. |
-| Find a scene | In **Final video**, click a sequence item or a block on the **Video timeline** to jump to its start in the last render. |
+| Find a scene | Open the arrow next to **Export** and choose **View last export**. Click a sequence item or a block on the **Video timeline** to jump to its start in the last render. |
 | Check caption timing | Hover over a bar for the text and start and end times. Click it to seek to the start and see its duration. Linked captions open in **Properties**. |
-| Adjust caption timing | Select a scene and open **Scene take**. Drag the middle of a caption bar to move it or either edge to resize it. |
+| Adjust caption timing | Select a scene and choose **View take** in **Scene**. Drag the middle of a caption bar to move it or either edge to resize it. |
 | Change styles | Preview frames, captions and covers in **Design**. Render again to check final styling and transitions. |
 
 ### Edit before rendering
 
-Open **Edit preview** and press play to review the available takes and covers in sequence. The preview follows valid AI edits and new recordings in the background. A count shows how many items lack a playable range. The preview approximates transitions. Check **Final video** for the exact effect.
+Open **Video** and press play to review the available takes and covers in sequence. The preview follows valid AI edits and new recordings in the background. A count shows how many items lack a playable range. The preview approximates transitions. Check **Final video** for the exact effect.
 
 - Click the ruler inside a scene and choose **Split**. To remove a range, choose **Mark range**, move to a second point in the same scene and choose **Remove range**. Both operations preserve the take.
 - The second part uses `cutBefore: true` to avoid an extra overlap. Clear the checkbox in **Properties** to use the project transition. Open projects with this field in v0.7.0 or later.
@@ -250,9 +254,9 @@ theme:
 
 ## Review AI changes
 
-Pause on a scene in Edit or Take and choose **Ask AI here**. The request includes the timeline item and time in the original recording. Choose the position again if the target changes. Studio saves a local snapshot before an AI file edit. Open **Project history** in the top bar to compare saved files, create a snapshot or restore checked files. Restoring removes selected files added since that snapshot. Studio backs up the current files first. Reopen history if a file changed during review.
+Pause on a scene in Edit or Take and choose **Ask AI here**. The request includes the timeline item and time in the original recording. Choose the position again if the target changes. Studio saves a local snapshot before an AI file edit. Open **Version history** in the top bar to compare saved files, create a snapshot or restore checked files. Restoring removes selected files added since that snapshot. Studio backs up the current files first. Reopen history if a file changed during review.
 
-Snapshots in `.studio/snapshots` contain project.yml, scene scripts, session.ts and site.md. Keep secrets out of those files. Recordings, authentication storage and conversations are excluded. Studio reports completion in the app. Enable desktop alerts in history for background work on supported systems.
+Snapshots in `.studio/snapshots` contain project.yml, scene scripts, session.ts and site.md. Keep secrets out of those files. Recordings, authentication storage and conversations are excluded. Studio reports completion in the app. Enable desktop alerts in **Settings**, under **General**, for background work on supported systems.
 
 ## Scene effects and portrait video
 
@@ -279,10 +283,10 @@ translations:
 
 ## Packages, exports and storage
 
-Open **Packages, exports and storage** from the toolbar. Save the project first. Save a package to a new folder under the chosen destination or save a reusable template without takes. To import either one, select the folder containing project.tvr and then a destination. Each import creates a new project. Import only trusted files. Scene and session scripts run when recording. A checksum detects damage and does not authenticate the author.
+Save the project and open **Project files** under **Manage projects**. Save a package to a new folder under the chosen destination or save a reusable template without takes. To import either one, select the folder containing project.tvr and then a destination. Each import creates a new project. Import only trusted files. Scene and session scripts run when recording. A checksum detects damage and does not authenticate the author.
 
 Packages contain project.yml, site.md, session.ts, scene scripts, supported web files in site/ and assets/ (HTML, styles, JS, fonts, images and video), and optionally take.mp4 and take.json. Login storage, dependencies, external resources, AI history, cache, failure captures and exports stay behind. Check scripts, URLs, notes, assets and recordings for secrets before sharing. Restore custom dependencies and sign in again as needed.
 
-Add full or partial exports, then start the queue. Timeline numbers include covers and start at 1. For example, `tvr render demo --range 2-4 --cache` writes .part-2-4.mp4 and corresponding subtitles with a new time origin. Existing outputs with matching names are replaced. Stop pauses the remaining queue. Switching projects or quitting clears it.
+In **Export**, choose **Full video** or **Select range**. To export several files, choose **Add to list** for each one and export the list. Timeline numbers include covers and start at 1. For example, `tvr render demo --range 2-4 --cache` writes .part-2-4.mp4 and corresponding subtitles with a new time origin. Existing outputs with matching names are replaced. Stop pauses the remaining queue. Switching projects or quitting clears it.
 
-Caching stores lossless intermediate video and can take considerable space. Unchanged segments are reused on subsequent cached runs. Check disk usage in the same dialog. Clear cache removes generated segments, overlays and the filter graph. It keeps takes, snapshots, scripts and final videos.
+Caching stores lossless intermediate video and can take considerable space. Unchanged segments are reused on subsequent cached runs. Open **Storage** in **Settings** under **General** to check disk usage. Clear cache removes generated segments, overlays and the filter graph. It keeps takes, snapshots, scripts and final videos.

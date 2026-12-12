@@ -57,7 +57,10 @@ export function TimelinePanel({
   onRecord,
   onAsk,
 }: Props) {
-  const duration = useMemo(() => editPlan(view, files.takes).duration, [view, files.takes])
+  const { duration, clips } = useMemo(() => {
+    const plan = editPlan(view, files.takes)
+    return { duration: plan.duration, clips: new Map(plan.segments.map(clip => [clip.index, clip])) }
+  }, [view, files.takes])
   const invalidItems = new Set(problems.map((problem) => problem.item))
   const draftScenes = unregisteredSceneFiles(view.timeline, files.sceneFiles)
   const draftsActive =
@@ -130,6 +133,9 @@ export function TimelinePanel({
             projectDir={projectDir}
             key={index}
             item={item}
+            theme={view.theme}
+            size={view.size}
+            clip={clips.get(index)}
             index={index}
             count={view.timeline.length}
             take={item.kind === 'scene' ? files.takes[item.scene] : undefined}

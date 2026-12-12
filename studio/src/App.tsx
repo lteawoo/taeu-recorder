@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button'
 import { Library } from '@/components/Library'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { explorePrompt } from '@/agents/prompts'
@@ -16,6 +17,7 @@ import { LogPanel } from '@/components/preview/LogPanel'
 import { PreviewPanel, type ScenePlayhead } from '@/components/preview/PreviewPanel'
 import { TimelinePanel } from '@/components/timeline/TimelinePanel'
 import { StatusBar } from '@/components/StatusBar'
+import { SceneScriptEditor, type ScriptDrafts } from '@/components/inspector/SceneScriptEditor'
 import { TopBar } from '@/components/TopBar'
 import { Welcome } from '@/components/Welcome'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -119,6 +121,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   })
   const [exampleDir, setExampleDir] = useState<string | null>(null)
   const [exampleRendered, setExampleRendered] = useState(false)
+  const [library, setLibrary] = useState<'export' | 'files' | 'storage' | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [completion, setCompletion] = useState('')
   const [notify, setNotify] = useState(() => localStorage.getItem('studio.notify') === 'true')
@@ -133,8 +136,11 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const [projectsDir, setProjectsDir] = useState('')
   const [asked, setAsked] = useState<AgentTarget | null>(null)
   const [wholeProject, setWholeProject] = useState(false)
-  const [logOpen, setLogOpen] = useState(() => localStorage.getItem(LOG_OPEN_KEY) !== 'false')
+  const [logOpen, setLogOpen] = useState(() => localStorage.getItem(LOG_OPEN_KEY) === 'true')
   const [filesKey, bumpFiles] = useReducer(increment, 0)
+  const drafts = useMemo<ScriptDrafts>(() => new Map(), [dir])
+  const [review, setReview] = useState<import('@/run/useEngine').Review>()
+  const [finalOpen, setFinalOpen] = useState(false)
   const [previewKey, refreshPreview] = useReducer(increment, 0)
   const [pendingSeek, setPendingSeek] = useState<number | null>(null)
   const clearPendingSeek = useCallback(() => setPendingSeek(null), [])
@@ -241,6 +247,14 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   }, [dir, engineRoot, savingSnapshot, project.diskChanged, prepare])
 
   const onEngineDone = useCallback((job: EngineJob, ok: boolean) => {
+    if (job.kind === 'record' && job.review) {
+      if (ok) setReview(job.review.action === 'preview' ? job.review : undefined)
+      if (job.review.action !== 'discard') refreshFiles()
+      if (job.review.action === 'preview') announce(t(ok ? 'review.result' : 'history.jobFailed'))
+      else setCompletion('')
+      if (!ok && job.review.action === 'adopt') setNotice(t('review.stale'))
+      return
+    }
     if (job.kind === 'record' || job.kind === 'render') announce(t(ok ? 'history.jobDone' : 'history.jobFailed'))
     refreshFiles()
     if (!ok) {
@@ -326,6 +340,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     setSettings(null)
     localStorage.setItem(DIR_KEY, next)
     select(null)
+    setReview(undefined)
+    setFinalOpen(false)
     setDir(next)
   }
 
@@ -453,16 +469,20 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   return (
       <div className="flex h-screen flex-col overflow-hidden">
       <TopBar
+        onExport={() => setLibrary('export')}
+        onFiles={() => setLibrary('files')}
+        onFinal={() => { setTab('properties'); setFinalOpen(true) }}
+        onOutput={() => {
+          if (dir && view) bridge.reveal(joinPath(dir, 'out', view.name + '.mp4')).catch(error => setNotice(t('app.revealFailed', { error: String(error) })))
+        }}
         languages={view?.languages ?? []}
         history={<>
           {engineRoot && <Library key={'library-' + dir} root={engineRoot} dir={dir} view={view} engine={engine}
+            panel={library} close={() => setLibrary(null)}
             busy={busy} dirty={project.dirty || !!project.recovery} imported={show} />}
           {dir && engineRoot && <ProjectHistory key={'history-' + dir} dir={dir} engineRoot={engineRoot}
-          dirty={project.dirty || !!project.recovery} busy={busy} open={historyOpen} onOpen={setHistoryOpen}
-          notify={notify} onNotify={(enabled) => {
-            setNotify(enabled)
-            localStorage.setItem('studio.notify', String(enabled))
-          }}
+          labels={new Map(view?.timeline.flatMap(item => item.kind === 'scene' ? [[item.scene, item.section?.[1] || item.scene] as const] : []))}
+          dirty={project.dirty || !!project.recovery || drafts.size > 0} busy={busy || !!review} open={historyOpen} onOpen={setHistoryOpen}
           restored={() => {
             select(null)
             void project.reload()
@@ -476,7 +496,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
         onDuplicate={() => void duplicateProject()}
         onCheck={() => void checkFiles()}
         projectDir={dir}
-        ready={project.ready}
+        ready={project.ready && !review}
         dirty={project.dirty}
         busy={busy}
         job={engine.job}
@@ -507,10 +527,22 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
         }}
         onStop={engine.stop}
       />
-      {completion && <Completion message={completion} onDismiss={() => setCompletion('')} />}
+      {completion && !engine.running && !review && <Completion message={completion} onDismiss={() => setCompletion('')} />}
       <Notices onClose={() => setNotice(null)} project={project} extra={notice} onSelect={select} />
       {settings !== null && engineRoot && (
-        <SettingsPage tab={settingsTab} onTab={setSettingsTab} onBack={() => setSettings(null)} onOpenLink={openLink} />
+        <SettingsPage general={<div className="mt-5 grid justify-items-start gap-4">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={notify} onChange={async e => {
+              const enabled = e.target.checked
+              if (enabled && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission().catch(() => {})
+              setNotify(enabled)
+              localStorage.setItem('studio.notify', String(enabled))
+            }}/>
+            {t('history.notify')}
+          </label>
+          {notify && (!('Notification' in window) || Notification.permission !== 'granted') && <p className="text-xs">{t('history.fallback')}</p>}
+          {dir && <Button size="sm" variant="outline" disabled={busy} onClick={() => setLibrary('storage')}>{t('export.storage')}</Button>}
+        </div>} tab={settingsTab} onTab={setSettingsTab} onBack={() => setSettings(null)} onOpenLink={openLink} />
       )}
       {settings === null && !dir && engineRoot && (
         <Welcome
@@ -592,6 +624,24 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
               <PreviewPanel
                 key={dir}
                 projectDir={dir}
+                review={review}
+                engine={engine}
+                finalOpen={finalOpen}
+                closeFinal={() => setFinalOpen(false)}
+                editItem={playingItem}
+                sceneEditor={selectedSceneName ?
+                  <SceneScriptEditor key={selectedSceneName} drafts={drafts} projectDir={dir} scene={selectedSceneName}
+                    fileExists={files.sceneFiles.includes(selectedSceneName)} filesVersion={filesKey} onSaved={refreshFiles}
+                    busy={busy || !!review} engine={engine} onRecord={async (code, until) => {
+                      const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))
+                      const expected = Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('')
+                      void engine.run({ kind: 'record', scenes: [selectedSceneName], review: {
+                        action: 'preview', scene: selectedSceneName, id: crypto.randomUUID(), until, expected,
+                      } })
+                    }} />
+                  : selectedItem?.kind === 'cover' ?
+                    <DesignPreview projectDir={dir} view={view} files={files} systems={systems} selection={selected} mode="cover" />
+                  : <div className="m-auto text-sm text-muted-foreground">{t('workspace.select')}</div>}
                 editing={{
                   view, busy,
                   onAskAt: (index, time) => {
@@ -641,7 +691,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
                 selectedFailure={selectedSceneName ? files.failures[selectedSceneName] : undefined}
                 onSceneTime={setScenePlayhead}
               />
-            {logOpen && <LogPanel lines={engine.lines} running={engine.running} onClose={toggleLog} />}
+            {logOpen && !review && <LogPanel lines={engine.lines} running={engine.running} onClose={toggleLog} />}
           </main>
           <InspectorPanel
             view={view}
@@ -670,7 +720,6 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             providerReadiness={providerReadiness}
             busy={busy}
             filesVersion={filesKey}
-            onSavedScript={refreshFiles}
             onOpenEnvironment={() => {
               setSettingsTab('environment')
               setSettings('environment')

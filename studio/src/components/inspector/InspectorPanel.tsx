@@ -43,7 +43,6 @@ interface Props {
   busy: boolean
   /** 실행이 끝날 때마다 바뀌는 값 */
   filesVersion: number
-  onSavedScript: () => void
   onOpenEnvironment: () => void
   onLogin: () => void
   onExplore: () => void
@@ -52,17 +51,14 @@ interface Props {
 export type InspectorTab = 'setup' | 'properties' | 'design' | 'agent'
 
 function Properties({
-  projectDir,
   view,
   files,
-  filesVersion,
-  onSavedScript,
   project,
   selection,
   systems,
   scenePlayhead,
   onAsk,
-}: Pick<Props, 'projectDir' | 'view' | 'files' | 'filesVersion' | 'onSavedScript' | 'project' | 'selection' | 'systems' | 'scenePlayhead' | 'onAsk'>) {
+}: Pick<Props, 'view' | 'files' | 'project' | 'selection' | 'systems' | 'scenePlayhead' | 'onAsk'>) {
   const problems = project.problems.filter((problem) => problem.item === selection && !problem.themePath).map((problem) => problem.message)
   const item = selection === null ? undefined : view.timeline[selection]
   if (selection === null || !item) {
@@ -73,14 +69,10 @@ function Properties({
   }
   return (
     <SceneForm
-      projectDir={projectDir}
       item={item}
       index={selection}
       take={files.takes[item.scene]}
       takeTime={scenePlayhead?.scene === item.scene ? scenePlayhead.time : null}
-      sceneFileExists={files.sceneFiles.includes(item.scene)}
-      filesVersion={filesVersion}
-      onSavedScript={onSavedScript}
       systems={[...new Set([...Object.keys(view.systems), ...systems])]}
       problems={problems}
       edit={project.edit}
@@ -91,7 +83,7 @@ function Properties({
 
 export function InspectorPanel(props: Props) {
   const { view, files, project, selection, systems, tab, onTab, onPreview, scenePlayhead, target, onAsk, onClearTarget, onApply, agent, agentBlocked } = props
-  const { projectDir, setup, providerReadiness, busy, filesVersion, onSavedScript, onOpenEnvironment, onLogin, onExplore } = props
+  const { projectDir, setup, providerReadiness, busy, filesVersion, onOpenEnvironment, onLogin, onExplore } = props
   const themeProblems = project.problems.filter((problem) => problem.themePath).map((problem) => problem.message)
 
   const panel = usePanelSize('right')
@@ -136,11 +128,8 @@ export function InspectorPanel(props: Props) {
       </TabsContent>
       <TabsContent value="properties" className="min-h-0 flex-1 overflow-y-auto p-3">
         <Properties
-          projectDir={projectDir}
           view={view}
           files={files}
-          filesVersion={filesVersion}
-          onSavedScript={onSavedScript}
           project={project}
           selection={selection}
           systems={systems}
