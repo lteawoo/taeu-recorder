@@ -43,7 +43,7 @@ interface Options {
   /** 파일을 고치게 하기 전에 저장하지 않은 편집을 디스크에 맞춘다. false면 실행하지 않는다 */
   prepare: () => Promise<boolean>
   /** 파일을 고치는 실행이 끝났을 때 */
-  onFinished: () => void
+  onFinished: (ok: boolean) => void
 }
 
 const STORAGE_KEY = 'studio.agent'
@@ -247,10 +247,13 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         conversation.costUsd += spent
         return { ...event, costUsd: spent }
       }
+      let succeeded = false
+      let failed = false
       let sawResult = false
       const parser = provider.createParser()
       const emit = (rawEvents: AgentEvent[]) => {
         const events = rawEvents.map(charge)
+        failed ||= events.some((event) => event.kind === 'result' && !event.ok)
         sawResult = sawResult || events.some((event) => event.kind === 'result')
         if (!suggest) {
           push(events)
@@ -278,6 +281,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         if (parser.flush) {
           emit(parser.flush())
         }
+        succeeded = outcome.code === 0 && !outcome.stopped && !failed
         seen.stopped = outcome.stopped
         if (outcome.stopped) {
           push([{ kind: 'info', text: t('run.stopped') }])
@@ -315,7 +319,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         push([{ kind: 'error', text: t('agent.saveConversationFailed', { error: error instanceof Error ? error.message : String(error) }) }])
       }
       if (!suggest) {
-        onFinished()
+        onFinished(succeeded)
       }
     },
     [engineRoot, projectDir, runner, provider, model, settings.effort, settings.access, push, prepare, onFinished],

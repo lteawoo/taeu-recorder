@@ -94,7 +94,7 @@ if (import.meta.main) {
   }
   try {
     const output = JSON.stringify(execute())
-    for (const part of output.match(/.{1,8000}/gu) ?? []) console.log(part)
+    for (const part of output.match(/.{1,8000}/gsu) ?? []) console.log(part)
   } catch (error) {
     console.error((error as Error).message)
     process.exitCode = 1

@@ -16,6 +16,7 @@ import { TimeStrip } from './TimeStrip'
 export interface EditActions {
   view: ProjectView
   busy: boolean
+  onAskAt: (index: number, time: number) => void
   onCut: (item: number, cut: NonNullable<ReturnType<typeof cutRange>>) => void
   onText: (item: number, caption: number, text: string) => void
 }
@@ -112,7 +113,7 @@ function Layer({ clip, view, dir, time, playing, cues, edit, systems }: {
 }
 
 export function EditPreview({ view, projectDir, takes, hidden, selection, pendingSeek, onSeekHandled, onSelect,
-  onPlayingItem, onCaption, onCut, onText, busy }: Props) {
+  onPlayingItem, onCaption, onCut, onText, onAskAt, busy }: Props) {
   const plan = useMemo(() => editPlan(view, takes), [view, takes])
   const { duration, segments, captions } = plan
   const [position, setPosition] = useState(0)
@@ -219,6 +220,11 @@ export function EditPreview({ view, projectDir, takes, hidden, selection, pendin
         onClick={() => { setPlaying(false); if (cut && marked !== undefined) { onCut(clip.index, cut); seek(Math.min(time, marked)) } }}>
         <Trash2 />{t('live.remove')}
       </Button>
+      <Button size="xs" variant="ghost" data-testid="edit-ask" disabled={busy || !clip?.window}
+        onClick={() => {
+          setPlaying(false)
+          if (clip.window) onAskAt(clip.index, Math.min(clip.window.end, clip.window.start + (time - clip.start) * clip.window.rate))
+        }}>{t('history.ask')}</Button>
       {!!plan.skipped && <span className="text-amber-300">{t('live.skipped', { count: plan.skipped })}</span>}
     </div>
     <TimeStrip title={t('live.tab')} testId="edit-strip" rulerTestId="edit-ruler" duration={duration} seconds={time}

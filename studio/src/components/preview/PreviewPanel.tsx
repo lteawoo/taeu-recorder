@@ -420,6 +420,10 @@ export function PreviewPanel({
                   void takeVideoRef.current?.play().catch(() => setPreviewEdit(false))
                 }
               }}>{t('edit.preview')}</button>
+            <Button size="xs" variant="ghost" disabled={editing.busy} data-testid="take-ask" onClick={() => {
+              takeVideoRef.current?.pause()
+              if (selection !== null) editing.onAskAt(selection, takeVideoRef.current?.currentTime ?? takeSeconds)
+            }}>{t('history.ask')}</Button>
             <span className="font-mono text-muted-foreground">{clip.start.toFixed(2)} – {clip.end.toFixed(2)} s · {clip.rate}×</span>
           </div>
           <div className="relative flex min-h-0 flex-1 items-center justify-center p-4">

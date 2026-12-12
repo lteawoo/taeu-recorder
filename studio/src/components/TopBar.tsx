@@ -11,6 +11,7 @@ import { t } from '@/i18n'
 import type { EngineJob } from '@/run/useEngine'
 
 interface Props {
+  history: ReactNode
   recent: string[]
   onRecent: (dir: string) => void
   onDuplicate: () => void
@@ -44,7 +45,7 @@ function RunIcon({ active, children }: { active: boolean; children: ReactNode })
 
 const Divider = () => <div className="mx-1.5 h-5 w-px bg-border" />
 
-export function TopBar({ recent, onRecent, onDuplicate, onCheck, projectDir, ready, dirty, busy, job, selectedScene, onOpen, onExample, onNew, onSettings, onOpenLink, onReveal, canUndo, canRedo, onHistory, onSave, onDiscard, onRun, onStop }: Props) {
+export function TopBar({ history, recent, onRecent, onDuplicate, onCheck, projectDir, ready, dirty, busy, job, selectedScene, onOpen, onExample, onNew, onSettings, onOpenLink, onReveal, canUndo, canRedo, onHistory, onSave, onDiscard, onRun, onStop }: Props) {
   const recordingAll = job?.kind === 'record' && job.scenes.length === 0
   const recordingScene = job?.kind === 'record' && job.scenes.length > 0
   const blocked = !ready || busy
@@ -132,6 +133,7 @@ export function TopBar({ recent, onRecent, onDuplicate, onCheck, projectDir, rea
         <Button variant="ghost" size="icon-sm" disabled={!canRedo} onClick={() => onHistory('redo')} title={t('topbar.redo')} aria-label={t('topbar.redo')}>
           <Redo2 />
         </Button>
+        {history}
         {ready && <Badge variant={dirty ? 'destructive' : 'outline'}>{dirty ? t('topbar.unsaved') : t('topbar.saved')}</Badge>}
 
         <div className="flex-1" />
