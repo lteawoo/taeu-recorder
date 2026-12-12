@@ -171,7 +171,7 @@ theme:
 
 Select a recorded scene and open **Scene take** to scrub the seconds ruler, jump to a mark, or drag a caption edge. Edges snap to 0.1 seconds. Moving a caption that starts at a mark changes its offset and keeps the mark reference. Save the project to write the changes to `project.yml`.
 
-**Final video** shows the timeline from the last render, including any overlapping transitions. Click either a block below the video or its item in the sequence on the left to jump to the rendered start time. The caption intervals below each timeline show the start and end in seconds. The matching `out/<name>.timeline.json` file is created alongside the MP4. Render older videos again to add the timeline.
+The **Video timeline** in the **Final video** tab shows the last render, including any overlapping transitions. Click either a block below the video or its item in the sequence on the left to jump to the rendered start time. The caption intervals below each timeline show the start and end in seconds. The matching `out/<name>.timeline.json` file is created alongside the MP4. Render older videos again to add the timeline.
 
 ## Good to know
 
