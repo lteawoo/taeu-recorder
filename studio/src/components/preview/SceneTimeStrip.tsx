@@ -1,14 +1,14 @@
-import { type KeyboardEvent, type PointerEvent, useMemo, useRef, useState } from 'react'
-import { CaptionRanges } from '@/components/preview/CaptionRanges'
+import { useMemo, useRef, useState } from 'react'
+import { TimeStrip } from '@/components/preview/TimeStrip'
 import { t } from '@/i18n'
 import { formatSeconds } from '@/lib/format'
 import { sortedTakeMarks } from '@/lib/preview'
-import { type CaptionBar, type CaptionEdge, type CaptionEdgeChange, captionBars, captionEdgeChange, captionEdgeTime, captionTracks, clampTime, rulerTicks, timePercent } from '@/lib/timeStrip'
-import { cn } from '@/lib/utils'
+import { type CaptionBar, type CaptionDraft, type CaptionEdge, type CaptionEdgeChange, captionBars, captionEdgeChange, captionEdgeTime, keyTime, timeAt, timePercent } from '@/lib/timeStrip'
 import type { Caption } from '@/project/document'
 import type { Take } from '@/project/useProjectFiles'
 
 interface Props {
+  scene: string
   take: Take
   captions: readonly Caption[]
   playhead: number
@@ -25,47 +25,18 @@ interface Drag {
   origin: DOMRect
 }
 
-function keyTime(event: KeyboardEvent, time: number, duration: number): number | null {
-  switch (event.key) {
-    case 'ArrowLeft':
-    case 'ArrowDown':
-      return time - 0.1
-    case 'ArrowRight':
-    case 'ArrowUp':
-      return time + 0.1
-    case 'Home':
-      return 0
-    case 'End':
-      return duration
-    default:
-      return null
-  }
-}
-
-function timeAt(x: number, rect: DOMRect, duration: number) {
-  return clampTime((x - rect.left) / Math.max(1, rect.width) * duration, duration)
-}
-
-export function SceneTimeStrip({ take, captions, playhead, onSeek, onEdit }: Props) {
+export function SceneTimeStrip({ scene, take, captions, playhead, onSeek, onEdit }: Props) {
   const { duration } = take
   const { bars, missing } = useMemo(() => captionBars(captions, take), [captions, take])
-  const tracks = useMemo(() => captionTracks(bars), [bars])
+  const ranges = useMemo(() => bars.map((bar) => ({
+    ...bar,
+    text: captions[bar.index]?.text || t('timeStrip.caption', { index: bar.index + 1 }),
+  })), [bars, captions])
   const marks = useMemo(() => sortedTakeMarks(duration, take.marks).filter((point) => point.kind === 'mark'), [duration, take.marks])
   const [selected, setSelected] = useState<number | null>(null)
-  const [draft, setDraft] = useState<{ index: number; edge: CaptionEdge; time: number } | null>(null)
+  const [draft, setDraft] = useState<CaptionDraft | null>(null)
   const drag = useRef<Drag | null>(null)
-  const grid = useRef<HTMLDivElement>(null)
-  const safePlayhead = clampTime(playhead, duration)
-
-  const displayedSpan = (bar: CaptionBar) => ({
-    from: draft?.index === bar.index && draft.edge === 'start' ? draft.time : bar.from,
-    to: draft?.index === bar.index && draft.edge === 'end' ? draft.time : bar.to,
-  })
-  const captionTitle = (index: number) => captions[index]?.text || t('timeStrip.caption', { index: index + 1 })
-
-  const seekFromRuler = (event: PointerEvent<HTMLDivElement>) => {
-    onSeek(timeAt(event.clientX, event.currentTarget.getBoundingClientRect(), duration))
-  }
+  const captionTrack = useRef<HTMLDivElement>(null)
 
   const stopDrag = () => {
     drag.current = null
@@ -98,13 +69,13 @@ export function SceneTimeStrip({ take, captions, playhead, onSeek, onEdit }: Pro
           : `clamp(12px, calc(${timePercent(time, duration)}% - 2px), calc(100% - 12px))`,
       }}
       onPointerDown={(event) => {
-        if (event.button !== 0 || !grid.current || drag.current) {
+        if (event.button !== 0 || !captionTrack.current || drag.current) {
           return
         }
         event.currentTarget.setPointerCapture(event.pointerId)
         drag.current = {
           caption: captions[bar.index], bar, edge, pointer: event.pointerId, startX: event.clientX,
-          origin: grid.current.getBoundingClientRect(),
+          origin: captionTrack.current.getBoundingClientRect(),
         }
         setSelected(bar.index)
       }}
@@ -128,7 +99,7 @@ export function SceneTimeStrip({ take, captions, playhead, onSeek, onEdit }: Pro
       onLostPointerCapture={stopDrag}
       onPointerCancel={stopDrag}
       onKeyDown={(event) => {
-        const next = keyTime(event, time, duration)
+        const next = keyTime(event.key, time, duration)
         if (next !== null) {
           event.preventDefault()
           setSelected(bar.index)
@@ -139,101 +110,45 @@ export function SceneTimeStrip({ take, captions, playhead, onSeek, onEdit }: Pro
   )
 
   return (
-    <div data-testid="scene-time-strip" className="flex shrink-0 flex-col gap-2 border-t bg-background px-4 py-2">
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>{t('timeStrip.scene')}</span>
-        <span className="font-mono text-sky-400 tabular-nums" data-testid="take-playhead">{t('preview.playhead', { time: formatSeconds(safePlayhead) })}</span>
-      </div>
-      <div ref={grid} className="relative mx-1">
-        <div
-          role="slider"
-          tabIndex={0}
-          aria-label={t('timeStrip.seek')}
-          aria-valuemin={0}
-          aria-valuemax={duration}
-          aria-valuenow={safePlayhead}
-          aria-valuetext={formatSeconds(safePlayhead)}
-          data-testid="scene-time-ruler"
-          className="relative h-6 touch-none cursor-ew-resize rounded-sm border-b border-border bg-muted/40 focus-visible:outline-2 focus-visible:outline-sky-400"
-          onPointerDown={(event) => {
-            if (event.button === 0) {
-              event.currentTarget.setPointerCapture(event.pointerId)
-              seekFromRuler(event)
-            }
-          }}
-          onPointerMove={(event) => {
-            if (event.currentTarget.hasPointerCapture(event.pointerId)) seekFromRuler(event)
-          }}
-          onKeyDown={(event) => {
-            const next = keyTime(event, safePlayhead, duration)
-            if (next !== null) {
-              event.preventDefault()
-              onSeek(clampTime(next, duration))
-            }
-          }}
-        >
-          {rulerTicks(duration).map((tick) => (
-            <span
-              key={tick}
-              className={cn('pointer-events-none absolute bottom-0 border-l border-border pt-1 pl-1 font-mono text-[10px] whitespace-nowrap text-muted-foreground',
-                tick === duration && '-translate-x-full border-r border-l-0 pr-1 pl-0')}
-              style={{ left: `${timePercent(tick, duration)}%` }}
-            >{t('format.seconds', { value: Number(tick.toFixed(duration < 1 ? 2 : 1)) })}</span>
+    <TimeStrip
+      title={t('timeStrip.scene')}
+      duration={duration}
+      seconds={playhead}
+      captions={ranges}
+      onSeek={onSeek}
+      testId="scene-time-strip"
+      rulerTestId="scene-time-ruler"
+      playheadTestId="take-playhead"
+      captionTrackRef={captionTrack}
+      captionDraft={draft}
+      selectedCaption={selected}
+      onCaptionSelect={setSelected}
+      renderCaptionHandles={(bar, { from, to }) => <>{handle(bar, 'start', from)}{handle(bar, 'end', to)}</>}
+      videoTrack={
+        <>
+          <button
+            type="button"
+            data-testid="scene-video-clip"
+            className="absolute inset-0 overflow-hidden rounded-sm border border-white bg-sky-900 px-1 text-left text-xs text-sky-100 focus-visible:outline-2 focus-visible:-outline-offset-2"
+            onClick={() => onSeek(0)}
+          >
+            <span className="block truncate">{scene}</span>
+          </button>
+          {marks.map(({ name, time }) => (
+            <button
+              key={name}
+              type="button"
+              aria-label={t('timeStrip.mark', { name, time: formatSeconds(time) })}
+              title={`${name} · ${formatSeconds(time)}`}
+              className="absolute -bottom-0.5 z-10 flex size-4 -translate-x-1/2 items-center justify-center rounded-sm text-amber-300 hover:bg-amber-500/20 focus:z-20 focus-visible:outline-2"
+              style={{ left: `clamp(8px, ${timePercent(time, duration)}%, calc(100% - 8px))` }}
+              onClick={() => onSeek(time)}
+            ><span className="size-2 rotate-45 rounded-[1px] bg-current" aria-hidden="true" /></button>
           ))}
-        </div>
-        {marks.length > 0 && (
-          <div className="relative h-5">
-            {marks.map(({ name, time }) => (
-              <button
-                key={name}
-                type="button"
-                aria-label={t('timeStrip.mark', { name, time: formatSeconds(time) })}
-                title={`${name} · ${formatSeconds(time)}`}
-                className="absolute top-0 z-10 flex size-5 -translate-x-1/2 items-center justify-center rounded-sm text-amber-300 hover:bg-amber-500/20 focus:z-20 focus-visible:outline-2"
-                style={{ left: `${timePercent(time, duration)}%` }}
-                onClick={() => onSeek(time)}
-              ><span className="size-2 rotate-45 rounded-[1px] bg-current" aria-hidden="true" /></button>
-            ))}
-          </div>
-        )}
-        <div className="max-h-24 space-y-1 overflow-x-hidden overflow-y-auto py-1">
-          {tracks.map((track, index) => (
-            <div className="relative h-6 rounded-sm bg-muted/40" key={index}>
-              {track.map((bar) => {
-                const { from, to } = displayedSpan(bar)
-                const title = captionTitle(bar.index)
-                return (
-                  <div key={bar.index}>
-                    <button
-                      type="button"
-                      title={`${title} · ${formatSeconds(from)} – ${formatSeconds(to)}`}
-                      aria-pressed={selected === bar.index}
-                      className={cn('absolute inset-y-0 min-w-px truncate rounded-sm border border-sky-500/55 bg-sky-500/20 px-2 text-left text-[11px] text-sky-100 focus-visible:outline-2',
-                        selected === bar.index && 'border-sky-200 bg-sky-500/45',
-                        to - from < 0.2 - 1e-9 && 'border-dashed')}
-                      style={{ left: `${timePercent(from, duration)}%`, width: `${timePercent(Math.max(0, to - from), duration)}%` }}
-                      onClick={() => { setSelected(bar.index); onSeek(from) }}
-                    >{title}</button>
-                    {handle(bar, 'start', from)}
-                    {handle(bar, 'end', to)}
-                  </div>
-                )
-              })}
-            </div>
-          ))}
-        </div>
-        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 z-20 w-px bg-sky-300" style={{ left: `${timePercent(safePlayhead, duration)}%` }} />
-      </div>
-      <CaptionRanges
-        ranges={bars.map((bar) => ({
-          ...bar,
-          ...displayedSpan(bar),
-          text: captionTitle(bar.index),
-        }))}
-        seconds={safePlayhead}
-        onSelect={(index, time) => { setSelected(index); onSeek(time) }}
-      />
+        </>
+      }
+    >
       {missing.length > 0 && <p className="text-xs text-amber-400">{t('timeStrip.missingMarks', { count: missing.length })}</p>}
-    </div>
+    </TimeStrip>
   )
 }

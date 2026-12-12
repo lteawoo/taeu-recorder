@@ -13,8 +13,12 @@ function dateTime() {
   return formatter
 }
 
-export function formatSeconds(seconds: number) {
-  return t('format.seconds', { value: Number(seconds.toFixed(1)) })
+export function formatSeconds(seconds: number, precision = 1) {
+  return t('format.seconds', { value: Number(seconds.toFixed(precision)) })
+}
+
+export function formatCaptionRange(from: number, to: number) {
+  return `${formatSeconds(from, 3)} – ${formatSeconds(to, 3)}`
 }
 
 export function formatDateTime(iso: string) {
