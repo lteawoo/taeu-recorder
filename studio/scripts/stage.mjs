@@ -16,7 +16,7 @@ rmSync(binaries, { recursive: true, force: true })
 mkdirSync(bin, { recursive: true })
 mkdirSync(binaries, { recursive: true })
 
-for (const item of ['src', 'docs/guide.md', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'package.json', 'package-lock.json']) {
+for (const item of ['src', 'docs/guide.md', 'docs/guide.ko.md', 'README.md', 'README.ko.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'package.json', 'package-lock.json']) {
   cpSync(path.join(repo, item), path.join(engine, item), { recursive: true })
 }
 // 찍어 둔 영상과 결과물은 빼고 예제의 원본만 넣는다

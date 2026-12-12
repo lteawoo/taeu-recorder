@@ -1,0 +1,44 @@
+name: Installer checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - package.json
+      - studio/scripts/**
+      - studio/src-tauri/tauri*.json
+      - .github/workflows/installer-check.yml
+      - .github/workflows/release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Fresh install and upgrade (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: studio/src-tauri
+      - working-directory: studio
+        run: |
+          npm ci
+          npm run dist
+      - name: Verify installer and bundled runtime
+        env:
+          CHECK_RUNNER: ${{ runner.environment }}
+          GH_TOKEN: ${{ github.token }}
+        run: node studio/scripts/check-install.mjs
