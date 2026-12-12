@@ -5,7 +5,9 @@ export interface FileStamp {
   modifiedMs: number
 }
 
-export type TimelineIdentity = { kind: 'scene'; scene: string } | { kind: 'cover'; title: string; sub: string }
+export type TimelineIdentity = ({ kind: 'scene'; scene: string } | { kind: 'cover'; title: string; sub: string }) & {
+  itemHash?: string
+}
 
 export type RenderedSegment = TimelineIdentity & Pick<SegmentTiming, 'start' | 'duration' | 'overlap'>
 
@@ -38,7 +40,8 @@ function finiteTime(value: unknown): value is number {
 }
 
 function isSegment(value: unknown): value is RenderedSegment {
-  if (!isRecord(value) || !finiteTime(value.start) || !finiteTime(value.duration) || !finiteTime(value.overlap) ||
+  if (!isRecord(value) || (value.itemHash !== undefined && typeof value.itemHash !== 'string') ||
+      !finiteTime(value.start) || !finiteTime(value.duration) || !finiteTime(value.overlap) ||
       value.duration === 0 || value.overlap > value.duration) {
     return false
   }

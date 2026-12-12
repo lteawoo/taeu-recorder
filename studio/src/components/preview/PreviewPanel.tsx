@@ -61,7 +61,9 @@ export function PreviewPanel({
   const finalAsset = result?.key === finalKey ? result : undefined
   const finalVideoRef = useRef<HTMLVideoElement>(null)
   const renderedSegments = finalAsset?.overview?.segments
-  const indices = useMemo(() => renderedSegments ? renderedItemIndices(renderedSegments, timeline) : [], [renderedSegments, timeline])
+  const projectChanged = finalAsset?.overview?.projectHash !== projectHash
+  const indices = useMemo(() => renderedSegments ? renderedItemIndices(renderedSegments, timeline, projectChanged) : [],
+    [renderedSegments, timeline, projectChanged])
   const [finalPosition, setFinalPosition] = useState<{ key: string; seconds: number }>()
   const finalSeconds = finalPosition?.key === finalFile ? finalPosition.seconds : 0
   const selectedItem = selection === null ? undefined : timeline[selection]

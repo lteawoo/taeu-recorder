@@ -121,8 +121,13 @@ const schema = z.strictObject({
   timeline: z.array(z.union([cover, scene])).min(1),
 })
 
-export type Project = Omit<z.infer<typeof schema>, 'theme'> & { theme: Theme; dir: string; projectHash?: string }
-export type TimelineItem = Project['timeline'][number]
+export type Project = Omit<z.infer<typeof schema>, 'theme' | 'timeline'> & {
+  theme: Theme
+  dir: string
+  projectHash?: string
+  timeline: TimelineItem[]
+}
+export type TimelineItem = (SceneItem | CoverItem) & { itemHash?: string }
 export type SceneItem = z.infer<typeof scene>
 export type CoverItem = z.infer<typeof cover>
 export type Caption = z.infer<typeof caption>
@@ -137,7 +142,8 @@ export function loadProject(dir: string): Project {
   if (!result.success) {
     throw new Error('project.yml\n' + z.prettifyError(result.error))
   }
-  return { ...result.data, theme: resolveTheme(result.data.theme), dir: root, projectHash: projectHash(raw) }
+  const timeline = result.data.timeline.map((item, index) => ({ ...item, itemHash: projectHash(raw.timeline[index]) }))
+  return { ...result.data, timeline, theme: resolveTheme(result.data.theme), dir: root, projectHash: projectHash(raw) }
 }
 
 export const takeDir = (project: Project, sceneName: string) => path.join(project.dir, '.takes', sceneName)

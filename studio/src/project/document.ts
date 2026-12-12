@@ -1,3 +1,4 @@
+import { projectHash } from '@engine/renderedTimeline'
 import type { SceneEdit } from '@engine/captionTiming'
 import { type CaptionPosition, type Theme, resolveTheme } from '@engine/theme'
 import { type Document, type Pair, Scalar, type YAMLMap, YAMLSeq, isMap, isNode, isScalar, isSeq, parseDocument, visit } from 'yaml'
@@ -27,7 +28,7 @@ export interface SceneItem extends SceneEdit {
   captions: Caption[]
 }
 
-export type TimelineItem = CoverItem | SceneItem
+export type TimelineItem = (CoverItem | SceneItem) & { itemHash?: string }
 
 export type OutputSettings = Partial<Record<'width' | 'fps' | 'gifWidth' | 'gifFps', number>>
 
@@ -128,7 +129,7 @@ export function toView(doc: Document): ProjectView {
     systems,
     theme: resolveTheme(raw.theme),
     themeOverrides: leafPaths(asRaw(raw.theme)),
-    timeline: Array.isArray(raw.timeline) ? raw.timeline.map(toItem) : [],
+    timeline: Array.isArray(raw.timeline) ? raw.timeline.map((item) => ({ ...toItem(item), itemHash: projectHash(item) })) : [],
   }
 }
 
