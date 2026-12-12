@@ -323,6 +323,13 @@ export function duplicateItem(doc: Document, index: number) {
   respace(seq)
 }
 
+export function cutItem(doc: Document, index: number, cut: { left: number | null; right: number | null }) {
+  const split = cut.left !== null && cut.right !== null
+  if (split) duplicateItem(doc, index)
+  if (cut.left !== null) setSceneEdit(doc, index, 'trimEnd', cut.left)
+  if (cut.right !== null) setSceneEdit(doc, split ? index + 1 : index, 'trimStart', cut.right)
+}
+
 export function duplicateCaption(doc: Document, item: number, index: number) {
   const seq = captions(doc, item)
   const caption = seq.items[index]

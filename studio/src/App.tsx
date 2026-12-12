@@ -20,7 +20,7 @@ import { t, useLanguage } from '@/i18n'
 import { activeRecordingScene, inferAgentActivity } from '@/lib/liveTimeline'
 import { joinPath } from '@/lib/paths'
 import { exampleProjectDir, prepareExample } from '@/project/example'
-import { type ProjectView, duplicateItem, insertCover, insertScene, moveItem, removeItem, setCaptionAt, setCaptionOffset, setCaptionText, setCaptionUntil, setCoverSub, setCoverTitle, setThemeValue } from '@/project/document'
+import { type ProjectView, cutItem, duplicateItem, insertCover, insertScene, moveItem, removeItem, setCaptionAt, setCaptionOffset, setCaptionText, setCaptionUntil, setCoverSub, setCoverTitle, setThemeValue } from '@/project/document'
 import { type PreviewMode, themeGroups } from '@/project/themeFields'
 import { useProject } from '@/project/useProject'
 import { useRunner } from '@/run/useRunner'
@@ -524,6 +524,14 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
               <PreviewPanel
                 key={dir}
                 projectDir={dir}
+                editing={{
+                  view, busy,
+                  onCut: (item, cut) => {
+                    project.edit((doc) => cutItem(doc, item, cut))
+                    select(item + Number(cut.left !== null && cut.right !== null))
+                  },
+                  onText: (item, caption, text) => project.edit((doc) => setCaptionText(doc, item, caption, text)),
+                }}
                 name={view.name}
                 hidden={designing}
                 onPlayingItem={setPlayingItem}

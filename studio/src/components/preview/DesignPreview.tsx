@@ -45,7 +45,7 @@ function overlayHtml(view: ProjectView, systems: string[], selection: number | n
   return sectionHtml(systemColor(view.systems, systems, system), system, feature) + captionHtml(first?.text || t('design.sample.caption'), position)
 }
 
-function useFitScale(width: number, height: number) {
+export function useFitScale(width: number, height: number) {
   const box = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(0)
 
