@@ -1,5 +1,6 @@
 import { TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Dialog, DialogContent, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import type { ProjectState } from '@/project/useProject'
@@ -7,6 +8,7 @@ import type { ProjectState } from '@/project/useProject'
 interface Props {
   project: ProjectState
   extra: string | null
+  onClose: () => void
   onSelect: (item: number | null) => void
 }
 
@@ -22,10 +24,26 @@ function Notice({ title, children }: { title: string; children?: ReactNode }) {
   )
 }
 
-export function Notices({ project, extra, onSelect }: Props) {
+export function Notices({ project, extra, onSelect, onClose }: Props) {
   return (
     <>
-      {extra && <Notice title={extra} />}
+      <Dialog open={Boolean(project.recovery)}>
+        <DialogContent aria-describedby={undefined} showCloseButton={false}>
+          <DialogTitle>{t('draft.available')}</DialogTitle>
+          {project.recovery?.hash !== project.savedHash && <p className="text-sm">{t('draft.changed')}</p>}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => project.resolveRecovery(false)}>{t('draft.discard')}</Button>
+            <Button onClick={() => project.resolveRecovery(true)}>{t('draft.restore')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {project.draftError && <Notice title={t('draft.error')} />}
+      {extra && (
+        <div role="status" className="flex max-h-24 items-center justify-between gap-2 overflow-auto border-b bg-muted px-3 py-1 text-xs">
+          <span className="break-all">{extra}</span>
+          <Button variant="ghost" size="xs" onClick={onClose}>{t('project.close')}</Button>
+        </div>
+      )}
       {project.loadError && (
         <Notice title={t('notice.loadError')}>
           <pre className="font-mono whitespace-pre-wrap text-muted-foreground">{project.loadError}</pre>

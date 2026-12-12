@@ -23,7 +23,8 @@ import { prepareExample } from '@/project/example'
 import { type ProjectView, duplicateItem, insertCover, insertScene, moveItem, removeItem, setCaptionAt, setCaptionOffset, setCaptionText, setCaptionUntil, setCoverSub, setCoverTitle, setThemeValue } from '@/project/document'
 import { type PreviewMode, themeGroups } from '@/project/themeFields'
 import { useProject } from '@/project/useProject'
-import { useProjectFiles } from '@/project/useProjectFiles'
+import { useRunner } from '@/run/useRunner'
+import { readFiles, useProjectFiles } from '@/project/useProjectFiles'
 import { useSiteSetup } from '@/project/useSiteSetup'
 import { type EngineJob, useEngine } from '@/run/useEngine'
 import { EnvironmentProvider, useAgentReadiness } from '@/setup/useEnvironment'
@@ -93,6 +94,13 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const [captionSelection, setCaptionSelection] = useState<CaptionSelection | null>(null)
   const [playingItem, setPlayingItem] = useState<number | null>(null)
   const [selection, setSelection] = useState<number | null>(null)
+  const [recent, setRecent] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('studio.recent') ?? '[]').filter((path: unknown) => typeof path === 'string')
+    } catch {
+      return []
+    }
+  })
   const [notice, setNotice] = useState<string | null>(null)
   const [tab, setTab] = useState<InspectorTab>('properties')
   const [designMode, setDesignMode] = useState<PreviewMode>('scene')
@@ -125,6 +133,17 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   }, [scanFiles])
   const setup = useSiteSetup(dir, filesKey)
   const { view } = project
+  useEffect(() => {
+    if (!dir || !project.ready || project.dir !== dir) return
+    setRecent((previous) => [dir, ...previous.filter((path) => path !== dir)].slice(0, 8))
+  }, [dir, project.ready, project.dir])
+  useEffect(() => {
+    try {
+      localStorage.setItem('studio.recent', JSON.stringify(recent))
+    } catch {
+      // Recent paths are optional when browser storage is full.
+    }
+  }, [recent])
   const count = view?.timeline.length ?? 0
   const selected = selection !== null && selection < count ? selection : null
   const selectedItem = selected === null ? undefined : view?.timeline[selected]
@@ -199,7 +218,15 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
 
   const engine = useEngine({ engineRoot, projectDir: dir, prepare, onDone: onEngineDone })
   const agent = useAgent({ engineRoot, projectDir: dir, providerReadiness, prepare, onFinished: onAgentFinished })
-  const busy = engine.running || agent.running
+  const copier = useRunner()
+  const busy = engine.running || agent.running || copier.running
+
+  useEffect(() => {
+    const result = engine.lastResult
+    if (!result || result.ok || result.stopped || engine.running) return
+    const error = engine.lines.find((line) => line.tone === 'err' && line.text.trim())
+    if (error) setNotice(t('project.jobFailed', { reason: error.text.slice(0, 240) }))
+  }, [engine.lastResult, engine.running, engine.lines])
 
   const recordingScene = activeRecordingScene(engine.progress)
   const agentActivity = useMemo(
@@ -248,11 +275,46 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     setDir(next)
   }
 
-  const openProject = async () => {
+  const duplicateProject = async () => {
+    if (!dir || !engineRoot || busy || project.dirty) return
+    let output = ''
+    let error = ''
+    try {
+      const result = await copier.start({
+        program: 'node', cwd: engineRoot, args: [joinPath(engineRoot, 'src', 'duplicateProject.ts'), dir],
+      }, (line, stream) => {
+        if (stream === 'stdout') output += line
+        else error += line
+      })
+      if (result.code !== 0) throw new Error(error.slice(0, 240))
+      if (!keepEdits()) show(JSON.parse(output))
+    } catch (cause) {
+      setNotice(String(cause))
+    }
+  }
+
+  const checkFiles = async () => {
+    if (!dir || !view) return
+    try {
+      const snapshot = await readFiles(dir)
+      scanFiles()
+      const scenes = [...new Set(view.timeline.flatMap((item) => item.kind === 'scene' ? [item.scene] : []))]
+      const missing = scenes.filter((name) => !snapshot.sceneFiles.includes(name))
+      const unrecorded = scenes.filter((name) => !snapshot.takes[name])
+      const problems = []
+      if (missing.length) problems.push(t('project.missingScript', { names: missing.join(', ') }))
+      if (unrecorded.length) problems.push(t('project.missingTake', { names: unrecorded.join(', ') }))
+      setNotice(problems.join(' / ') || t('project.checked'))
+    } catch (cause) {
+      setNotice(String(cause))
+    }
+  }
+
+  const openProject = async (folder?: string) => {
     if (keepEdits()) {
       return
     }
-    const picked = await bridge.pickFolder()
+    const picked = folder ?? await bridge.pickFolder()
     if (!picked) {
       return
     }
@@ -331,6 +393,10 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   return (
       <div className="flex h-screen flex-col overflow-hidden">
       <TopBar
+        recent={recent}
+        onRecent={(folder) => void openProject(folder)}
+        onDuplicate={() => void duplicateProject()}
+        onCheck={() => void checkFiles()}
         projectDir={dir}
         ready={project.ready}
         dirty={project.dirty}
@@ -356,10 +422,13 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
         onHistory={handleHistory}
         onSave={() => void project.save()}
         onDiscard={() => void project.reload(true)}
-        onRun={(job) => void engine.run(job)}
+        onRun={(job) => {
+          setNotice(null)
+          void engine.run(job)
+        }}
         onStop={engine.stop}
       />
-      <Notices project={project} extra={notice} onSelect={select} />
+      <Notices onClose={() => setNotice(null)} project={project} extra={notice} onSelect={select} />
       {settings !== null && engineRoot && (
         <SettingsPage tab={settingsTab} onTab={setSettingsTab} onBack={() => setSettings(null)} onOpenLink={openLink} />
       )}

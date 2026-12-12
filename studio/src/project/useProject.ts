@@ -10,6 +10,7 @@ import { validate } from '@/project/validate'
 interface Loaded {
   dir: string
   doc: Document
+  text: string
   savedText: string
   savedHash: string
   past: string[]
@@ -20,7 +21,8 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 
 async function readProject(dir: string): Promise<Loaded> {
   const doc = parseProject(await bridge.readText(joinPath(dir, 'project.yml')))
-  return { dir, doc, savedText: stringifyProject(doc), savedHash: projectHash(doc.toJS()), past: [], future: [] }
+  const text = stringifyProject(doc)
+  return { dir, doc, text, savedText: text, savedHash: projectHash(doc.toJS()), past: [], future: [] }
 }
 
 function hasTimelineItems(doc: Document): boolean {
@@ -45,6 +47,9 @@ function hasTimelineItems(doc: Document): boolean {
 
 export function useProject(dir: string | null) {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const draftWritten = useRef<string | null>(null)
+  const [recovery, setRecovery] = useState<{ text: string; hash: string } | null>(null)
+  const [draftError, setDraftError] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saveBlocked, setSaveBlocked] = useState(false)
@@ -60,6 +65,9 @@ export function useProject(dir: string | null) {
     let stale = false
     const seq = ++requestSeq.current
     setLoaded(null)
+    draftWritten.current = null
+    setRecovery(null)
+    setDraftError(false)
     setLoadError(null)
     dismissedDiskChange.current = null
     setDiskChange(null)
@@ -68,6 +76,17 @@ export function useProject(dir: string | null) {
       readProject(dir).then(
         (next) => {
           if (!stale && seq === requestSeq.current) {
+            try {
+              const stored = localStorage.getItem('studio.draft.' + next.dir)
+              const draft = JSON.parse(stored ?? 'null')
+              draftWritten.current = stored
+              if (typeof draft?.text === 'string' && draft.text !== next.savedText) {
+                parseProject(draft.text)
+                setRecovery(draft)
+              }
+            } catch {
+              setDraftError(true)
+            }
             setLoaded(next)
           }
         },
@@ -85,12 +104,42 @@ export function useProject(dir: string | null) {
 
   // doc은 제자리에서 고치므로 revision이 바뀔 때 다시 읽는다
   const view = useMemo(() => (loaded ? toView(loaded.doc) : null), [loaded, revision])
-  const text = useMemo(() => (loaded ? stringifyProject(loaded.doc) : ''), [loaded, revision])
+  const text = loaded?.text ?? ''
   const hash = useMemo(() => loaded ? projectHash(loaded.doc.toJS()) : '', [loaded, revision])
   const language = useLanguage()
   // 고칠 곳의 문구는 언어를 따르므로 언어가 바뀌면 다시 만든다
   const problems = useMemo(() => (view ? validate(view) : []), [view, language])
   const dirty = loaded !== null && text !== loaded.savedText
+
+  useEffect(() => {
+    if (!loaded || loaded.dir !== dir || recovery) return
+    const key = 'studio.draft.' + loaded.dir
+    try {
+      if (localStorage.getItem(key) !== draftWritten.current) {
+        setDraftError(true)
+        return
+      }
+      const next = dirty ? JSON.stringify({ text, hash: loaded.savedHash }) : null
+      if (next) localStorage.setItem(key, next)
+      else localStorage.removeItem(key)
+      draftWritten.current = next
+      setDraftError(false)
+    } catch {
+      setDraftError(true)
+    }
+  }, [dir, loaded, dirty, recovery, text])
+
+  const resolveRecovery = (restore: boolean) => {
+    if (!loaded || !recovery) return
+    if (restore) {
+      loaded.past.push(text)
+      loaded.future.length = 0
+      loaded.doc = parseProject(recovery.text)
+      loaded.text = stringifyProject(loaded.doc)
+      touch()
+    }
+    setRecovery(null)
+  }
 
   const loadedRef = useRef(loaded)
   loadedRef.current = loaded
@@ -100,10 +149,11 @@ export function useProject(dir: string | null) {
   const edit = useCallback(
     (change: (doc: Document) => void) => {
       if (loaded) {
-        const before = stringifyProject(loaded.doc)
+        const before = loaded.text
         change(loaded.doc)
         const after = stringifyProject(loaded.doc)
         if (before === after) return
+        loaded.text = after
         loaded.past.push(before)
         if (loaded.past.length > 100) loaded.past.shift()
         loaded.future.length = 0
@@ -122,7 +172,8 @@ export function useProject(dir: string | null) {
     const snapshot = source.at(-1)
     if (snapshot === undefined) return
     const restored = parseProject(snapshot)
-    destination.push(stringifyProject(state.doc))
+    destination.push(state.text)
+    state.text = snapshot
     source.pop()
     state.doc = restored
     dirtyRef.current = snapshot !== state.savedText
@@ -210,6 +261,10 @@ export function useProject(dir: string | null) {
   }, [])
 
   return {
+    recovery,
+    resolveRecovery,
+    draftError,
+    dir: loaded?.dir,
     ready: loaded !== null,
     hash,
     savedHash: loaded?.savedHash,

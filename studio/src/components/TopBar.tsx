@@ -1,15 +1,20 @@
-import { Clapperboard, Copy, Film, FolderOpen, FolderPlus, Image, Keyboard, LoaderCircle, Save, Settings, Square, Redo2, RotateCcw, Undo2, Video } from 'lucide-react'
+import { Folders, Clapperboard, Copy, Film, FolderOpen, FolderPlus, Image, Keyboard, LoaderCircle, Save, Settings, Square, Redo2, RotateCcw, Undo2, Video } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { APP_VERSION, REPO_URL } from '@/about'
 import { ActionMenu, copyText } from '@/components/ActionMenu'
 import { GitHubMark } from '@/components/GitHubMark'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import type { EngineJob } from '@/run/useEngine'
 
 interface Props {
+  recent: string[]
+  onRecent: (dir: string) => void
+  onDuplicate: () => void
+  onCheck: () => void
   projectDir: string | null
   ready: boolean
   dirty: boolean
@@ -38,7 +43,7 @@ function RunIcon({ active, children }: { active: boolean; children: ReactNode })
 
 const Divider = () => <div className="mx-1.5 h-5 w-px bg-border" />
 
-export function TopBar({ projectDir, ready, dirty, busy, job, selectedScene, onOpen, onNew, onSettings, onOpenLink, onReveal, canUndo, canRedo, onHistory, onSave, onDiscard, onRun, onStop }: Props) {
+export function TopBar({ recent, onRecent, onDuplicate, onCheck, projectDir, ready, dirty, busy, job, selectedScene, onOpen, onNew, onSettings, onOpenLink, onReveal, canUndo, canRedo, onHistory, onSave, onDiscard, onRun, onStop }: Props) {
   const recordingAll = job?.kind === 'record' && job.scenes.length === 0
   const recordingScene = job?.kind === 'record' && job.scenes.length > 0
   const blocked = !ready || busy
@@ -68,6 +73,18 @@ export function TopBar({ projectDir, ready, dirty, busy, job, selectedScene, onO
         ) : (
           <span className="min-w-0 flex-1 truncate text-center font-mono text-xs text-muted-foreground">{t('topbar.noProject')}</span>
         )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="icon-sm" variant="ghost" aria-label={t('project.menu')} title={t('project.menu')} disabled={busy}><Folders /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="max-w-[70vw]">
+            <DropdownMenuItem disabled={!ready || dirty} onSelect={onDuplicate}>{t('project.duplicate')}</DropdownMenuItem>
+            <DropdownMenuItem disabled={!ready} onSelect={onCheck}>{t('project.check')}</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <p className="px-2 py-1 text-xs text-muted-foreground">{t('project.recent')}</p>
+            {recent.map((folder) => <DropdownMenuItem key={folder} disabled={folder === projectDir} onSelect={() => onRecent(folder)}><span className="truncate" title={folder}>{folder}</span></DropdownMenuItem>)}
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Dialog>
           <DialogTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label={t('edit.shortcuts')} title={t('edit.shortcuts')}><Keyboard /></Button>

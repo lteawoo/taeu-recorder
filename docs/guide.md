@@ -167,6 +167,16 @@ theme:
     chromeTitle: demo.example
 ```
 
+## Studio editing and recovery
+
+Drag a row number to reorder the sequence. Right-click a row to duplicate it using the same source take. Duplicating a caption of at least 0.4 seconds divides its interval between the two copies. Use **Insert at playhead** in Scene take to insert text at the current time.
+
+**Preview edit** plays the trimmed take at the selected speed with live caption text. Render to review final styling and transitions. Frame presets and design groups support Undo. The keyboard icon opens the shortcuts.
+
+Studio automatically keeps a local recovery draft of unsaved project settings in the app or browser. Reopen the project to restore or discard it. Save, Record and Render write changes to `project.yml`.
+
+**Manage projects** lists recent projects and checks scene files and takes. Duplicate a saved project to create a sibling folder with the project configuration, scenes, site, assets, package files, take videos and timing metadata. Authentication state, hidden child files, symbolic links, installed dependencies, caches and rendered outputs are excluded.
+
 ## Editing and exporting scenes
 
 Scene thumbnails show the midpoint of each source take. Set the start and end in source seconds and the playback rate from 0.25× to 4× in Properties. Scene take shows the original recording. Rendering clips and retimes captions, mark references and SRT cues, then calculates transitions. This example uses four seconds of the take to produce a two-second scene.

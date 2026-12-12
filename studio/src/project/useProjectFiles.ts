@@ -39,26 +39,31 @@ async function readTake(file: string): Promise<Take | null> {
   }
 }
 
-async function readFiles(dir: string): Promise<ProjectFiles> {
+export async function readFiles(dir: string): Promise<ProjectFiles> {
   const [sceneEntries, takeEntries] = await Promise.all([
     listIfExists(joinPath(dir, 'scenes')),
     listIfExists(joinPath(dir, '.takes')),
   ])
   const takes: Record<string, Take> = {}
   const failures: Record<string, SceneFailure> = {}
-  for (const entry of takeEntries.filter((candidate) => candidate.isDir)) {
+  const folders = takeEntries.filter((entry) => entry.isDir)
+  const scanTake = async (entry: typeof folders[number]) => {
     const takeDir = joinPath(dir, '.takes', entry.name)
-    const [take, hasImage, hasSnapshot] = await Promise.all([
+    const [take, video, hasImage, hasSnapshot] = await Promise.all([
       readTake(joinPath(takeDir, 'take.json')),
+      bridge.fileStamp(joinPath(takeDir, 'take.mp4')),
       bridge.exists(joinPath(takeDir, 'failed.png')),
       bridge.exists(joinPath(takeDir, 'failed.yml')),
     ])
-    if (take) {
+    if (take && Number.isFinite(take.duration) && take.duration > 0 && video?.size) {
       takes[entry.name] = take
     }
     if (hasImage || hasSnapshot) {
       failures[entry.name] = { hasImage, hasSnapshot }
     }
+  }
+  for (let i = 0; i < folders.length; i += 6) {
+    await Promise.all(folders.slice(i, i + 6).map(scanTake))
   }
   const sceneFiles = sceneEntries
     .filter((entry) => !entry.isDir && entry.name.endsWith('.ts'))
