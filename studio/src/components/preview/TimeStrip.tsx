@@ -44,12 +44,12 @@ export function TimeStrip({
   }
 
   return (
-    <section aria-label={title} data-testid={testId} className="flex shrink-0 flex-col gap-2 border-t bg-background px-4 py-2">
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+    <section aria-label={title} data-testid={testId} className="flex h-[min(17.5rem,45%)] shrink-0 flex-col gap-2 border-t bg-background px-4 py-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>{title}</span>
         <span data-testid={playheadTestId} className="font-mono text-sky-400 tabular-nums">{formatSeconds(playhead)} / {formatSeconds(duration)}</span>
       </div>
-      <div className="max-h-36 overflow-y-auto">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
         <div className="relative grid grid-cols-[3rem_minmax(0,1fr)] gap-x-2 gap-y-1">
           <div
             role="slider"
@@ -127,9 +127,9 @@ export function TimeStrip({
             <div data-testid="timeline-playhead" className="absolute inset-y-0 w-px bg-sky-300" style={{ left: `min(${timePercent(playhead, duration)}%, calc(100% - 1px))` }} />
           </div>
         </div>
+        <CaptionRanges ranges={captions.map(displayedRange)} seconds={playhead} onSelect={selectCaption} />
+        {children}
       </div>
-      <CaptionRanges ranges={captions.map(displayedRange)} seconds={playhead} onSelect={selectCaption} />
-      {children}
     </section>
   )
 }
