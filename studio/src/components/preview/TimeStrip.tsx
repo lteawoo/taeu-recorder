@@ -49,7 +49,7 @@ export function TimeStrip({
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <span>{title}</span>
         {details && (
-          <span data-testid="caption-timing" className="order-last font-mono text-teal-200 tabular-nums" title={details.text}>
+          <span data-testid="caption-timing" className="font-mono text-teal-200 tabular-nums" title={details.text}>
             {formatCaptionRange(details.from, details.to)} · {t('timeStrip.length', { time: formatSeconds(Math.max(0, details.to - details.from), 3) })}
           </span>
         )}
@@ -121,7 +121,7 @@ export function TimeStrip({
                           renderCaptionHandles && to - from < 0.2 - 1e-9 && 'border-dashed')}
                         style={{ left: `${left}%`, width: `${Math.max(0, timePercent(to, duration) - left)}%` }}
                         onClick={() => selectCaption(caption.index, from)}
-                      ><span className="block truncate px-2">{text}</span></button>
+                      ><span className={cn('block truncate px-2', selected && renderCaptionHandles && 'px-3.5')}>{text}</span></button>
                       {selected && renderCaptionHandles?.(caption, displayed)}
                     </div>
                   )
