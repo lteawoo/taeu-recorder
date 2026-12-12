@@ -1,3 +1,4 @@
+import { type Brand, type Effect, kinds } from '@engine/effects'
 import { projectHash } from '@engine/renderedTimeline'
 import type { SceneEdit } from '@engine/captionTiming'
 import { type CaptionPosition, type Theme, resolveTheme } from '@engine/theme'
@@ -24,6 +25,7 @@ export interface CoverItem {
 export interface SceneItem extends SceneEdit {
   kind: 'scene'
   scene: string
+  effects?: Effect[]
   cutBefore?: boolean
   section: [string, string] | null
   captions: Caption[]
@@ -34,6 +36,8 @@ export type TimelineItem = (CoverItem | SceneItem) & { itemHash?: string }
 export type OutputSettings = Partial<Record<'width' | 'fps' | 'gifWidth' | 'gifFps', number>>
 
 export interface ProjectView {
+  brand?: Brand
+  portrait?: boolean
   output: OutputSettings
   name: string
   /** 찍을 사이트의 시작 주소. 없으면 빈 글 */
@@ -83,6 +87,7 @@ function toItem(value: unknown): TimelineItem {
   const section = Array.isArray(raw.section) ? ([asText(raw.section[0]), asText(raw.section[1])] as [string, string]) : null
   return {
     kind: 'scene', scene: asText(raw.scene), section,
+    effects: Array.isArray(raw.effects) ? raw.effects.filter((e) => e && kinds.includes(e.kind)) : undefined,
     cutBefore: raw.cutBefore === true,
     trimStart: typeof raw.trimStart === 'number' ? raw.trimStart : undefined,
     trimEnd: typeof raw.trimEnd === 'number' ? raw.trimEnd : undefined,
@@ -121,7 +126,10 @@ export function toView(doc: Document): ProjectView {
   const raw = asRaw(doc.toJS())
   const systems = Object.fromEntries(Object.entries(asRaw(raw.systems)).map(([name, color]) => [name, asText(color)]))
   const size = asRaw(raw.size)
+  const badge = asRaw(raw.brand)
   return {
+    portrait: raw.portrait === true,
+    brand: raw.brand ? { name: asText(badge.name), color: /^#[0-9a-f]{6}$/i.test(asText(badge.color)) ? asText(badge.color) : '#7c3aed' } : undefined,
     output: asRaw(raw.output),
     name: asText(raw.name),
     site: asText(raw.site),
@@ -428,4 +436,21 @@ export function setCaptionPosition(doc: Document, item: number, caption: number,
 
 export function setCaptionText(doc: Document, item: number, caption: number, text: string) {
   setField(doc, captionPath(item, caption), 'text', text, CAPTION_KEYS)
+}
+
+export function setEffects(doc: Document, index: number, effects: Effect[]) {
+  setField(doc, ['timeline', index], 'effects', effects.length ? doc.createNode(effects) : undefined, SCENE_KEYS)
+}
+
+export function setBrand(doc: Document, brand: Brand) {
+  doc.set('brand', doc.createNode(brand))
+  liftAboveTimeline(doc, 'brand')
+}
+
+export function insertCard(doc: Document, intro: boolean, title: string, sub: string) {
+  const at = intro ? 0 : timeline(doc).items.length
+  insertCover(doc, at)
+  setCoverTitle(doc, at, title)
+  setCoverSub(doc, at, sub)
+  setCoverSeconds(doc, at, intro ? 2 : 3)
 }

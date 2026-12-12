@@ -1,3 +1,5 @@
+import { annotation, brandHtml } from '@engine/effects'
+import { EffectMask } from './EffectMask'
 import { CAPTION_POSITIONS, type CaptionPosition, captionHtml, coverHtml, frameBackdropHtml, frameGeometry, overlayCss, sectionHtml, stageRect, systemColor } from '@engine/theme'
 import { Pause, Play, Scissors, Trash2, Flag } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -85,6 +87,15 @@ function Layer({ clip, view, dir, time, playing, cues, edit, systems }: {
     return () => el.removeEventListener('loadedmetadata', sync)
   }, [body, time, playing, active, range, clip.start, src])
   const rect = stageRect(size, theme)
+  const at = range ? range.start + (time - clip.start) * range.rate : 0
+  const effects = item.kind === 'scene' ? item.effects?.filter((e) => at >= e.from && at < e.to) ?? [] : []
+  const cameras = effects.filter((e) => e.kind === 'zoom').reverse().map((e) => {
+    const progress = (at - e.from) / (e.to - e.from)
+    const x = e.x + ((e.endX ?? e.x) - e.x) * progress
+    const y = e.y + ((e.endY ?? e.y) - e.y) * progress
+    const zoom = e.zoom ?? 2
+    return `translate(${x * (1 - zoom)}%,${y * (1 - zoom)}%) scale(${zoom})`
+  }).join(' ')
   const framed = frameGeometry(size, theme) !== null
   const section = item.kind === 'scene' && item.section
   return <div className="absolute inset-0" style={transitionStyle(clip, time)}>
@@ -93,10 +104,15 @@ function Layer({ clip, view, dir, time, playing, cues, edit, systems }: {
       <style>{css + 'body{background:' + theme.caption.barBackground + '}.caption{cursor:text}'}</style>
       {item.kind === 'cover' ? <div dangerouslySetInnerHTML={{ __html: coverHtml(item.title, item.sub) }} /> : <>
         {framed && <div dangerouslySetInnerHTML={{ __html: frameBackdropHtml(theme) }} />}
-        <div className={framed ? 'frame-video' : ''} style={framed ? undefined : { position: 'fixed', left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
+        <div className={framed ? 'frame-video' : ''} style={framed ? undefined : { position: 'fixed', overflow: 'hidden', left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
+          <div style={{ position: 'relative', width: '100%', height: '100%', transformOrigin: '0 0', transform: cameras }}>
           <video ref={video} key={src} src={src} muted playsInline preload="auto" onError={() => setFailed(src)}
             style={{ display: 'block', width: '100%', height: '100%', objectFit: 'fill' }} />
+          {effects.map((e, i) => (e.kind === 'mosaic' || e.kind === 'blur') &&
+            <EffectMask key={i} source={video} effect={e} size={size} />)}
+          </div>
         </div>
+        {effects.map((e, i) => <div key={i} dangerouslySetInnerHTML={{ __html: annotation(e, rect, view.brand?.color) }} />)}
         {section && <div dangerouslySetInnerHTML={{ __html: sectionHtml(systemColor(view.systems, systems, section[0]), ...section) }} />}
         {cues.map((cue) => {
           if (cue.item !== clip.index || time < cue.from || time >= cue.to) return null
@@ -107,6 +123,7 @@ function Layer({ clip, view, dir, time, playing, cues, edit, systems }: {
             dangerouslySetInnerHTML={{ __html: captionHtml(cue.text, CAPTION_POSITIONS.includes(pos) ? pos : undefined) }} />
         })}
       </>}
+      {view.brand && <div dangerouslySetInnerHTML={{ __html: brandHtml(view.brand) }} />}
     </>, body)}
     {src && failed === src && <div className="absolute inset-0 grid place-items-center bg-black text-3xl text-white">{t('live.unavailable')}</div>}
   </div>
@@ -124,7 +141,9 @@ export function EditPreview({ view, projectDir, takes, hidden, selection, pendin
   const active = segments.findLastIndex((clip) => clip.start <= time)
   const clip = segments[active]
   const { width, height } = view.size
-  const { box, scale } = useFitScale(width, height)
+  const outerWidth = view.portrait ? Math.max(width, height * 9 / 16) : width
+  const outerHeight = view.portrait ? outerWidth * 16 / 9 : height
+  const { box, scale } = useFitScale(outerWidth, outerHeight)
   const systems = useMemo(() => [...new Set(view.timeline.flatMap((item) => item.kind === 'scene' && item.section ? [item.section[0]] : []))], [view])
   const seek = useCallback((at: number) => setPosition(Math.min(duration, Math.max(0, at))), [duration])
   useEffect(() => {
@@ -180,8 +199,8 @@ export function EditPreview({ view, projectDir, takes, hidden, selection, pendin
     }}>
     <div className="relative min-h-0 flex-1 p-3">
       <div ref={box} className="flex h-full items-center justify-center overflow-hidden">
-        <div className="relative shrink-0 overflow-hidden bg-black shadow-lg" style={{ width: width * scale, height: height * scale }}>
-          <div className="absolute origin-top-left" style={{ width, height, transform: `scale(${scale})` }}>
+        <div className="relative shrink-0 overflow-hidden bg-black shadow-lg" style={{ width: outerWidth * scale, height: outerHeight * scale }}>
+          <div className="absolute origin-top-left" style={{ width, height, left: (outerWidth - width) * scale / 2, top: (outerHeight - height) * scale / 2, transform: `scale(${scale})` }}>
             {segments.slice(start, start + 2).map((segment) =>
               <Layer key={segment.index} view={view} clip={segment} time={time} dir={projectDir} playing={playing && !hidden}
                 cues={captions} edit={edit} systems={systems} />)}
