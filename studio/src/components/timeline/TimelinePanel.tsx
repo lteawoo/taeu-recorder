@@ -64,7 +64,7 @@ export function TimelinePanel({
 
   const panel = usePanelSize('left')
   return (
-    <aside style={{ width: `min(${panel.size}px, calc(45vw - 185px))` }} className="relative flex shrink-0 flex-col border-r">
+    <aside style={{ width: `min(${panel.size}px, calc(45vw - 185px))` }} className="@container relative flex shrink-0 flex-col border-r">
       {panel.separator}
       <button
         type="button"

@@ -38,8 +38,8 @@ function TakeStatus({ take }: { take: Take | undefined }) {
     return <Badge variant="outline">{t('timeline.notRecorded')}</Badge>
   }
   return (
-    <span className="truncate">
-      {t('timeline.takeStatus', { duration: formatSeconds(take.duration), count: Object.keys(take.marks).length, time: formatDateTime(take.recordedAt) })}
+    <span className="truncate" title={formatDateTime(take.recordedAt)}>
+      {t('timeline.shortTake', { duration: formatSeconds(take.duration), count: Object.keys(take.marks).length })}
     </span>
   )
 }
@@ -75,7 +75,7 @@ function Thumbnail({ file, take }: { file: string; take: Take }) {
       release()
     }
   }, [file, take.recordedAt])
-  return <canvas ref={canvas} data-testid="scene-thumbnail" aria-hidden="true" width={144} height={81} className="w-14 shrink-0 rounded border bg-muted" />
+  return <canvas ref={canvas} data-testid="scene-thumbnail" aria-hidden="true" width={144} height={81} className="w-14 shrink-0 rounded border bg-muted @[280px]:w-16" />
 }
 
 export function TimelineRow({ projectDir, item, index, count, take, hasFailure, fileMissing, selected, playing, invalid, activity = null, onSelect, onMove, onRemove, onRecord, onAsk }: Props) {

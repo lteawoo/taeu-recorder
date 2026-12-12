@@ -166,7 +166,7 @@ export function TimeStrip({
             {captionDraft?.snap !== undefined && (
               <div data-testid="snap-guide" className="absolute inset-y-0 w-px bg-amber-300" style={{ left: `${timePercent(captionDraft.snap, duration)}%` }} />
             )}
-            <div data-testid="timeline-playhead" className="absolute inset-y-0 w-px bg-sky-300" style={{ left: `min(${timePercent(playhead, duration)}%, calc(100% - 1px))` }} />
+            <div data-testid="timeline-playhead" className="absolute inset-y-0 w-px bg-sky-300 before:absolute before:-left-1 before:border-x-4 before:border-t-[6px] before:border-transparent before:border-t-sky-300" style={{ left: `min(${timePercent(playhead, duration)}%, calc(100% - 1px))` }} />
           </div>
         </div>
         {children}

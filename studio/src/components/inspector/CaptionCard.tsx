@@ -133,7 +133,11 @@ export function CaptionCard({ caption, index, count, marks, takeTime, onAt, onUn
           </div>
         </Field>
       </div>
-      <div className="grid grid-cols-[1fr_1fr] gap-2">
+      <details open={invalidPosition || undefined}>
+        <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
+          {t('caption.advanced')}{caption.offset ? ` · ${formatSeconds(caption.offset)}` : ''}
+        </summary>
+      <div className="mt-2 grid grid-cols-[1fr_1fr] gap-2">
         <Field label={t('caption.offset')}>
           <NumberField aria-label={t('caption.offsetShort')} className="[&_input]:h-7" unit={t('unit.seconds')} placeholder="0" value={caption.offset} onValueChange={onOffset} />
         </Field>
@@ -156,6 +160,7 @@ export function CaptionCard({ caption, index, count, marks, takeTime, onAt, onUn
           </Select>
         </Field>
       </div>
+      </details>
     </div>
     </ActionMenu>
   )

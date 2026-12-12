@@ -1,6 +1,6 @@
 import { systemColor } from '@engine/theme'
-import { RotateCcw, Sparkles } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ChevronDown, RotateCcw, Sparkles } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
 import { ColorField } from '@/components/form/ColorField'
 import { Field } from '@/components/form/Field'
 import { NumberField } from '@/components/form/NumberField'
@@ -66,6 +66,7 @@ function FieldInput({ field, value, onChange }: { field: ThemeField; value: stri
 }
 
 function Group({ group, view, edit, onPreview, onAsk, children }: Pick<Props, 'view' | 'edit' | 'onPreview' | 'onAsk'> & { group: ThemeGroup; children?: ReactNode }) {
+  const [expanded, setExpanded] = useState(group.id === 'common')
   const changed = group.fields.filter((field) => view.themeOverrides.includes(field.path))
   const show = () => {
     if (group.preview) {
@@ -76,7 +77,9 @@ function Group({ group, view, edit, onPreview, onAsk, children }: Pick<Props, 'v
   return (
     <section data-testid={`theme-${group.id}`} className="grid min-w-0 gap-2.5 rounded-lg border bg-card/60 p-3" onFocusCapture={show} onPointerDownCapture={show}>
       <div className="flex min-h-6 items-center gap-2">
-        <h3 className="text-sm font-medium">{t(group.title)}</h3>
+        <button type="button" className="flex items-center gap-1.5 text-sm font-medium" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          <ChevronDown className={expanded ? 'size-4' : 'size-4 -rotate-90'} />{t(group.title)}
+        </button>
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{group.note && t(group.note)}</span>
         {group.preview && (
           <Button variant="ghost" size="icon-xs" aria-label={t('theme.refineGroup', { group: t(group.title) })} title={t('caption.refine')} onClick={() => onAsk(group.id)}>
@@ -101,7 +104,7 @@ function Group({ group, view, edit, onPreview, onAsk, children }: Pick<Props, 'v
           </Button>
         )}
       </div>
-      <div className="grid grid-cols-2 gap-x-2 gap-y-2.5">
+      {expanded && <div className="grid grid-cols-2 gap-x-2 gap-y-2.5">
         {group.fields
           .filter((field) => !field.when || field.when(view.theme))
           .map((field) => (
@@ -109,8 +112,8 @@ function Group({ group, view, edit, onPreview, onAsk, children }: Pick<Props, 'v
               <FieldInput field={field} value={themeValue(view.theme, field.path)} onChange={(value) => edit((doc) => setThemeValue(doc, field.path, value))} />
             </Field>
           ))}
-      </div>
-      {children}
+      </div>}
+      {expanded && children}
     </section>
   )
 }
@@ -143,6 +146,31 @@ export function ThemeForm({ view, systems, problems, edit, onPreview, onAsk }: P
         <Sparkles className="text-sky-300" />
         {t('theme.refineAll')}
       </Button>
+      <div className="grid grid-cols-3 gap-2" aria-label={t('theme.frameStyle')}>
+        {([
+          ['clean', 'none', '#151515', '#151515', '#151515'],
+          ['midnight', 'browser', '#101729', '#38bdf8', '#a78bfa'],
+          ['paper', 'window', '#e7eef9', '#ffffff', '#b3ccf5'],
+        ] as const).map(([label, style, background, glowA, glowB]) => (
+          <button type="button" key={label} data-testid={`design-${label}`} className="grid gap-1 rounded-md border p-1 text-xs hover:border-sky-400"
+            onClick={() => {
+              onPreview('scene')
+              edit((doc) => {
+                setThemeValue(doc, 'frame.style', style)
+                if (style !== 'none') {
+                  setThemeValue(doc, 'frame.background', background)
+                  setThemeValue(doc, 'frame.glowA', glowA)
+                  setThemeValue(doc, 'frame.glowB', glowB)
+                }
+              })
+            }}>
+            <span className="grid h-10 place-items-center rounded" style={{ background: `linear-gradient(130deg, ${glowA}, ${background}, ${glowB})` }}>
+              <span className="h-6 w-3/4 rounded-sm border border-white/50 bg-neutral-800" />
+            </span>
+            {t(`theme.${label}`)}
+          </button>
+        ))}
+      </div>
       {themeGroups.map((group) => (
         <Group key={group.id} group={group} view={view} edit={edit} onPreview={onPreview} onAsk={onAsk}>
           {group.id === 'section' && <SystemColors view={view} systems={systems} edit={edit} />}

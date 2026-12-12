@@ -72,7 +72,7 @@ export function TopBar({ projectDir, ready, dirty, busy, job, selectedScene, onO
         </Button>
       </div>
 
-      <div role="toolbar" aria-label={t('topbar.toolbar')} className="flex h-10 items-center gap-1 border-y bg-muted/40 px-2">
+      <div role="toolbar" aria-label={t('topbar.toolbar')} className="flex min-h-10 flex-wrap items-center gap-1 border-y bg-muted/40 px-2">
         <Button variant="ghost" size="sm" onClick={onOpen} disabled={busy}>
           <FolderOpen />
           {t('topbar.openProject')}
@@ -123,7 +123,8 @@ export function TopBar({ projectDir, ready, dirty, busy, job, selectedScene, onO
           </RunIcon>
           {t('topbar.recordScene')}
         </Button>
-        <Button variant="ghost" size="sm" disabled={blocked} onClick={() => onRun({ kind: 'render' })}>
+        <Divider />
+        <Button variant="secondary" size="sm" disabled={blocked} onClick={() => onRun({ kind: 'render' })}>
           <RunIcon active={job?.kind === 'render' && !job.gif}>
             <Film />
           </RunIcon>
