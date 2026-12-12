@@ -113,6 +113,29 @@ describe('rendered time strip', () => {
     assert.equal(match(), null)
   })
 
+  it('follows each copy of a reordered scene from its rendered block and caption', () => {
+    const search = overview.segments[1]
+    const segments = [
+      { ...search, itemHash: 'a', start: 0, duration: 4 },
+      { ...search, itemHash: 'b', start: 4, duration: 4 },
+    ]
+    const scenes = ['Beta', 'Alpha'].map((text) => ({
+      kind: 'scene' as const, scene: 'search', section: null, itemHash: text[0].toLowerCase(),
+      captions: [{ at: 0, until: 1, text }],
+    }))
+    const indices = renderedItemIndices(segments, scenes, true)
+    assert.deepEqual(indices, [1, 0])
+    const cue = { index: 0, from: 0, to: 1, text: 'Alpha' }
+    assert.equal(captionSource(cue, segments, indices, scenes, { search: take })?.item, 1)
+  })
+
+  it('leaves ambiguous copies unlinked when the project changed after rendering', () => {
+    const [cover, search] = overview.segments
+    const copy = { ...search, itemHash: 'a' }
+    assert.deepEqual(renderedItemIndices([search, search, cover], [copy, copy, cover], true), [null, null, 2])
+    assert.deepEqual(renderedItemIndices([copy, copy], [copy, copy], true), [null, null])
+  })
+
   it('tracks moved items and avoids selecting an unrelated item after edits', () => {
     const [cover, search, checkout] = overview.segments
     assert.deepEqual(renderedItemIndices(overview.segments, [checkout, cover, search]), [1, 2, 0])
