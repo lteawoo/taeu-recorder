@@ -24,6 +24,7 @@ export interface CoverItem {
 export interface SceneItem extends SceneEdit {
   kind: 'scene'
   scene: string
+  cutBefore?: boolean
   section: [string, string] | null
   captions: Caption[]
 }
@@ -55,7 +56,7 @@ type Raw = Record<string, unknown>
 const STRINGIFY = { lineWidth: 0 } as const
 
 const COVER_KEYS = ['title', 'sub', 'seconds']
-const SCENE_KEYS = ['scene', 'trimStart', 'trimEnd', 'playbackRate', 'section', 'captions']
+const SCENE_KEYS = ['scene', 'cutBefore', 'trimStart', 'trimEnd', 'playbackRate', 'section', 'captions']
 const CAPTION_KEYS = ['at', 'until', 'offset', 'position', 'text']
 
 const asRaw = (value: unknown): Raw => (value !== null && typeof value === 'object' ? (value as Raw) : {})
@@ -82,6 +83,7 @@ function toItem(value: unknown): TimelineItem {
   const section = Array.isArray(raw.section) ? ([asText(raw.section[0]), asText(raw.section[1])] as [string, string]) : null
   return {
     kind: 'scene', scene: asText(raw.scene), section,
+    cutBefore: raw.cutBefore === true,
     trimStart: typeof raw.trimStart === 'number' ? raw.trimStart : undefined,
     trimEnd: typeof raw.trimEnd === 'number' ? raw.trimEnd : undefined,
     playbackRate: typeof raw.playbackRate === 'number' ? raw.playbackRate : undefined,
@@ -315,12 +317,36 @@ export function moveItem(doc: Document, from: number, to: number) {
   respace(seq)
 }
 
+export function copyItems(doc: Document, indices: number[]) {
+  const seq = timeline(doc)
+  return indices.flatMap((index) => {
+    const node = seq.items[index]
+    return isMap(node) ? [node.clone()] : []
+  })
+}
+
+export function pasteItems(doc: Document, at: number, items: ReturnType<typeof copyItems>) {
+  const seq = timeline(doc)
+  seq.items.splice(at, 0, ...items.map((item) => item.clone()))
+  respace(seq)
+}
+
 export function duplicateItem(doc: Document, index: number) {
   const seq = timeline(doc)
   const item = seq.items[index]
   if (!isMap(item)) return
   seq.items.splice(index + 1, 0, item.clone())
   respace(seq)
+}
+
+export function cutItem(doc: Document, index: number, cut: { left: number | null; right: number | null }) {
+  const split = cut.left !== null && cut.right !== null
+  if (split) {
+    duplicateItem(doc, index)
+    setCutBefore(doc, index + 1, true)
+  }
+  if (cut.left !== null) setSceneEdit(doc, index, 'trimEnd', cut.left)
+  if (cut.right !== null) setSceneEdit(doc, split ? index + 1 : index, 'trimStart', cut.right)
 }
 
 export function duplicateCaption(doc: Document, item: number, index: number) {
@@ -345,6 +371,10 @@ export function setCoverSub(doc: Document, item: number, sub: string) {
 
 export function setCoverSeconds(doc: Document, item: number, seconds: number | undefined) {
   setField(doc, coverPath(item), 'seconds', seconds, COVER_KEYS)
+}
+
+export function setCutBefore(doc: Document, index: number, cut: boolean) {
+  setField(doc, itemPath(index), 'cutBefore', cut || undefined, SCENE_KEYS)
 }
 
 export function setSceneEdit(doc: Document, item: number, key: keyof SceneEdit, value?: number) {

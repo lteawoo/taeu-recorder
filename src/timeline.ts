@@ -3,6 +3,7 @@ import type { SceneTransition, Theme } from './theme.ts'
 interface SegmentLength {
   kind: 'cover' | 'scene'
   duration: number
+  cutBefore?: boolean
 }
 
 export interface SegmentTiming {
@@ -20,7 +21,7 @@ export function planTimeline(segments: readonly SegmentLength[], settings: Theme
   const timing = segments.map((segment, index): SegmentTiming => {
     const previous = segments[index - 1]
     const besideCover = previous?.kind === 'cover' || segment.kind === 'cover'
-    const requested = besideCover ? settings.cover : settings.scene
+    const requested = besideCover ? settings.cover : segment.cutBefore ? 0 : settings.scene
     const length = lengths[index]
     const clamped = previous ? Math.min(requested * units, lengths[index - 1] / 2, length / 2) : 0
     const overlap = frameAligned ? Math.floor(clamped + 1e-9) : clamped

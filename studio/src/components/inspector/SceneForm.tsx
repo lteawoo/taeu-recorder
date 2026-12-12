@@ -20,6 +20,7 @@ import {
   setCaptionPosition,
   setCaptionText,
   setCaptionUntil,
+  setCutBefore,
   setSection,
   setSceneEdit,
 } from '@/project/document'
@@ -79,6 +80,12 @@ export function SceneForm({ projectDir, item, index, take, takeTime, sceneFileEx
             </Field>
           ))}
         </div>
+        {index > 0 && <label className="flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={!!item.cutBefore} onChange={(event) => {
+            const cut = event.target.checked
+            edit((doc) => setCutBefore(doc, index, cut))
+          }} />{t('live.cutBefore')}
+        </label>}
         {clip && <span className="text-xs text-muted-foreground">{t('scene.edited', { time: formatSeconds(clip.duration) })}</span>}
       </div>
 

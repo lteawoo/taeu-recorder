@@ -1,7 +1,7 @@
-import { sceneWindow } from '@engine/captionTiming'
-import { useState } from 'react'
+import { editPlan } from '@/lib/editPreview'
+import { useEffect, useMemo, useState } from 'react'
 import { usePanelSize } from '@/components/PanelResize'
-import { AlertTriangle, Clapperboard, FileCode2, LoaderCircle, Plus, RectangleHorizontal, Settings2 } from 'lucide-react'
+import { AlertTriangle, Clapperboard, ListChecks, Copy, ClipboardPaste, FileCode2, LoaderCircle, Plus, RectangleHorizontal, Settings2 } from 'lucide-react'
 import { ActionMenu } from '@/components/ActionMenu'
 import { TimelineRow } from '@/components/timeline/TimelineRow'
 import { Badge } from '@/components/ui/badge'
@@ -11,11 +11,13 @@ import { t } from '@/i18n'
 import { formatSeconds } from '@/lib/format'
 import { type AgentTimelineActivity, timelineRowActivity, unregisteredSceneFiles } from '@/lib/liveTimeline'
 import { cn } from '@/lib/utils'
-import type { ProjectView, TimelineItem } from '@/project/document'
+import type { copyItems, ProjectView } from '@/project/document'
 import type { ProjectFiles } from '@/project/useProjectFiles'
 import type { Problem } from '@/project/validate'
 
 interface Props {
+  onCopy: (indices: number[]) => ReturnType<typeof copyItems>
+  onPaste: (items: ReturnType<typeof copyItems>) => void
   projectDir: string
   view: ProjectView
   files: ProjectFiles
@@ -36,12 +38,8 @@ interface Props {
   onAsk: (item: number) => void
 }
 
-function totalSeconds(timeline: TimelineItem[], files: ProjectFiles) {
-  return timeline.reduce((sum, item) => sum + (item.kind === 'cover' ? (item.seconds ?? 2) : sceneWindow(item, files.takes[item.scene]?.duration ?? 0).duration), 0)
-}
-
 export function TimelinePanel({
-  projectDir,
+  projectDir, onCopy, onPaste,
   view,
   files,
   problems,
@@ -59,6 +57,7 @@ export function TimelinePanel({
   onRecord,
   onAsk,
 }: Props) {
+  const duration = useMemo(() => editPlan(view, files.takes).duration, [view, files.takes])
   const invalidItems = new Set(problems.map((problem) => problem.item))
   const draftScenes = unregisteredSceneFiles(view.timeline, files.sceneFiles)
   const draftsActive =
@@ -67,6 +66,20 @@ export function TimelinePanel({
 
   const [dropIndex, setDropIndex] = useState<number | null>(null)
   const panel = usePanelSize('left')
+  const [multi, setMulti] = useState(false)
+  const [checked, setChecked] = useState<number[]>([])
+  const [clipboard, setClipboard] = useState<ReturnType<typeof copyItems>>([])
+  useEffect(() => setChecked([]), [view.timeline])
+  const indices = multi ? checked : selection === null ? [] : [selection]
+  const copy = () => setClipboard(onCopy([...indices].sort((a, b) => a - b)))
+  const paste = () => {
+    onPaste(clipboard)
+    setMulti(false)
+    setChecked([])
+  }
+  const toggle = (index: number) => setChecked((rows) => rows.includes(index)
+    ? rows.filter((row) => row !== index) : [...rows, index])
+
   return (
     <aside style={{ width: `min(${panel.size}px, calc(45vw - 185px))` }} className="@container relative flex shrink-0 flex-col border-r">
       {panel.separator}
@@ -92,7 +105,18 @@ export function TimelinePanel({
             </span>
           )}
         </span>
-        <span>{t('timeline.about', { duration: formatSeconds(totalSeconds(view.timeline, files)) })}</span>
+        <span>{t('timeline.about', { duration: formatSeconds(duration) })}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1 px-2 pb-1">
+        <Button size="icon-xs" variant="ghost" aria-label={t('live.multi')} title={t('live.multi')} data-testid="multi"
+          aria-pressed={multi} className="aria-pressed:bg-sky-500/20 aria-pressed:text-sky-300"
+          onClick={() => { setMulti(!multi); setChecked([]) }}><ListChecks /></Button>
+        <Button size="xs" variant="ghost" onClick={copy} disabled={!indices.length} title={t('live.copy')} data-testid="copy-items">
+          <Copy />{t('common.copy')} {multi && checked.length}
+        </Button>
+        <Button size="xs" variant="ghost" onClick={paste} disabled={busy || !clipboard.length} data-testid="paste-items">
+          <ClipboardPaste />{t('live.paste')}{clipboard.length > 0 && ' ' + clipboard.length}
+        </Button>
       </div>
       <ActionMenu
         entries={[
@@ -112,10 +136,11 @@ export function TimelinePanel({
             hasFailure={item.kind === 'scene' && Boolean(files.failures[item.scene])}
             fileMissing={item.kind === 'scene' && !files.sceneFiles.includes(item.scene)}
             playing={playingItem === index}
-            selected={selection === index}
+            multi={multi}
+            selected={multi ? checked.includes(index) : selection === index}
             invalid={invalidItems.has(index)}
             activity={timelineRowActivity(item, index, recordingScene, agentActivity)}
-            onSelect={() => onSelect(index)}
+            onSelect={() => multi ? toggle(index) : onSelect(index)}
             onDuplicate={() => onDuplicate(index)}
             dropTarget={dropIndex === index}
             onDragOver={setDropIndex}

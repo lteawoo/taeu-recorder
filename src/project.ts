@@ -28,6 +28,7 @@ const cover = z.strictObject({
 const scene = z.strictObject({
   /** scenes/<이름>.ts */
   scene: z.string().regex(/^[\w-]+$/),
+  cutBefore: z.boolean().optional(),
   trimStart: z.number().nonnegative().optional(),
   trimEnd: z.number().positive().optional(),
   playbackRate: z.number().min(0.25).max(4).optional(),

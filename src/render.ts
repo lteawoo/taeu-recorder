@@ -19,7 +19,7 @@ interface Layer {
   text?: string
 }
 
-type Segment = { kind: 'cover'; overlay: Overlay; duration: number } | { kind: 'scene'; file: string; duration: number; layers: Layer[]; filter: string }
+type Segment = { kind: 'cover'; overlay: Overlay; duration: number } | { kind: 'scene'; cutBefore?: boolean; file: string; duration: number; layers: Layer[]; filter: string }
 
 const sameSection = (a: SceneItem | undefined, b: SceneItem | undefined) => !!a?.section && !!b?.section && a.section[0] === b.section[0] && a.section[1] === b.section[1]
 
@@ -118,7 +118,7 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
       const fadeOut = next && isScene(next) && !sameSection(item, next) ? Math.min(transition.section, duration) : 0
       layers.push({ overlay: sectionOverlay(project, item.section[0], item.section[1]), from: 0, to: duration, fadeIn, fadeOut })
     }
-    return { kind: 'scene', file: take.file, duration, layers, filter }
+    return { kind: 'scene', cutBefore: item.cutBefore, file: take.file, duration, layers, filter }
   })
 
   const overlays = segments.flatMap((segment) => (segment.kind === 'cover' ? [segment.overlay] : segment.layers.map((layer) => layer.overlay)))

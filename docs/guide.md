@@ -14,6 +14,15 @@
 | Adjust caption timing | Select a scene and open **Scene take**. Drag the middle of a caption bar to move it or either edge to resize it. |
 | Change styles | Preview frames, captions and covers in **Design**. Render again to check final styling and transitions. |
 
+### Edit before rendering
+
+Open **Edit preview** and press play to review the available takes and covers in sequence. The preview follows valid AI edits and new recordings in the background. A count shows how many items lack a playable range. The preview approximates transitions. Check **Final video** for the exact effect.
+
+- Click the ruler inside a scene and choose **Split**. To remove a range, choose **Mark range**, move to a second point in the same scene and choose **Remove range**. Both operations preserve the take.
+- The second part uses `cutBefore: true` to avoid an extra overlap. Clear the checkbox in **Properties** to use the project transition. Open projects with this field in v0.7.0 or later.
+- Double-click a visible caption or click its bar, edit the text and choose **Apply**.
+- Turn on **Select multiple items**, choose rows and click **Copy**. Turn selection mode off and select an insertion row. **Paste** adds the copies below it in sequence order. The clipboard stays within this project. Undo reverts the entire paste.
+
 ### Captions and timing
 
 Click the seconds ruler or a mark to seek. A mark is a named point in the scene script. In **Scene take**, caption edges move in 0.1-second increments and snap to nearby marks and scene boundaries. Hold Alt (Option on macOS) to bypass snapping. Moving a mark-based start changes its offset and keeps the mark reference.

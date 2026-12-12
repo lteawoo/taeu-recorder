@@ -20,6 +20,7 @@ interface Props {
   take: Take | undefined
   hasFailure: boolean
   fileMissing: boolean
+  multi: boolean
   selected: boolean
   playing: boolean
   invalid: boolean
@@ -82,7 +83,7 @@ function Thumbnail({ file, take }: { file: string; take: Take }) {
   return <canvas ref={canvas} data-testid="scene-thumbnail" aria-hidden="true" width={144} height={81} className="w-14 shrink-0 rounded border bg-muted @[280px]:w-16" />
 }
 
-export function TimelineRow({ projectDir, item, index, count, take, hasFailure, fileMissing, selected, playing, invalid, activity = null, onSelect, onDuplicate, dropTarget, onDragOver, onDrop, onMove, onRemove, onRecord, onAsk }: Props) {
+export function TimelineRow({ projectDir, item, index, count, take, hasFailure, fileMissing, multi, selected, playing, invalid, activity = null, onSelect, onDuplicate, dropTarget, onDragOver, onDrop, onMove, onRemove, onRecord, onAsk }: Props) {
   const isCover = item.kind === 'cover'
   const Icon = isCover ? RectangleHorizontal : Clapperboard
   const title = isCover ? item.title || t('timeline.untitledCover') : item.scene
@@ -98,7 +99,7 @@ export function TimelineRow({ projectDir, item, index, count, take, hasFailure, 
   ]
 
   return (
-    <ActionMenu entries={menu} onOpen={onSelect}>
+    <ActionMenu entries={menu} onOpen={multi ? undefined : onSelect}>
     <div
       role="button"
       tabIndex={0}
@@ -123,6 +124,7 @@ export function TimelineRow({ projectDir, item, index, count, take, hasFailure, 
         dropTarget && 'border-sky-400 bg-sky-400/15',
       )}
     >
+      {multi && <input type="checkbox" aria-label={title} checked={selected} readOnly className="pointer-events-none accent-sky-400" tabIndex={-1} />}
       <span data-testid={`reorder-${index}`} title={t('edit.reorder')}
         className="w-4 shrink-0 touch-none cursor-grab text-right text-xs text-muted-foreground tabular-nums active:cursor-grabbing"
         onClick={(event) => event.stopPropagation()}
