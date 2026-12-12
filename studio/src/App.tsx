@@ -455,9 +455,9 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
       <TopBar
         languages={view?.languages ?? []}
         history={<>
-          {engineRoot && <Library key={dir ?? ''} root={engineRoot} dir={dir} view={view} engine={engine}
+          {engineRoot && <Library key={'library-' + dir} root={engineRoot} dir={dir} view={view} engine={engine}
             busy={busy} dirty={project.dirty || !!project.recovery} imported={show} />}
-          {dir && engineRoot && <ProjectHistory key={dir} dir={dir} engineRoot={engineRoot}
+          {dir && engineRoot && <ProjectHistory key={'history-' + dir} dir={dir} engineRoot={engineRoot}
           dirty={project.dirty || !!project.recovery} busy={busy} open={historyOpen} onOpen={setHistoryOpen}
           notify={notify} onNotify={(enabled) => {
             setNotify(enabled)
