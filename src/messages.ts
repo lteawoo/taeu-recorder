@@ -13,8 +13,8 @@ export function setLang(value: string | undefined) {
 const MESSAGES = {
   usage: {
     en: `usage:
-  tvr record <project> [scene...] [--headed] [--speed n]   record scenes (only the named ones, if given)
-  tvr render <project> [--gif] [--gif-width px] [--gif-fps n]
+  tvr record <project> [scene...] [--retries 1|2] [--headed] [--speed n]   record scenes (only the named ones, if given)
+  tvr render <project> [--translation locale] [--gif] [--gif-width px] [--gif-fps n]
                                                            compose the recorded scenes with covers, labels and captions (optionally also export GIF)
   tvr make <project> [--gif]                               record everything, then render
   tvr login <project> [url]                                open a window to sign in yourself and keep that session in the project
@@ -23,11 +23,12 @@ const MESSAGES = {
                                                            action: goto=<url> click=<selector> hover=<selector>
                                                                    fill=<selector>::<text> press=<key> wait=<ms>
   tvr frames <project> <scene> [--at seconds]              pull frames out of a recorded scene
+  tvr review <project> [--translation locale]             sample the last render for review
   tvr doctor [--json]                                      check that a browser and ffmpeg are available
   options: --lang <en|ko>                                  language of these messages (default en)`,
     ko: `usage:
-  tvr record <project> [scene...] [--headed] [--speed n]   장면을 찍는다(장면 이름을 주면 그 장면만)
-  tvr render <project> [--gif] [--gif-width px] [--gif-fps n]
+  tvr record <project> [scene...] [--retries 1|2] [--headed] [--speed n]   장면을 찍는다(장면 이름을 주면 그 장면만)
+  tvr render <project> [--translation locale] [--gif] [--gif-width px] [--gif-fps n]
                                                            찍어 둔 장면에 표지·표기·자막을 얹어 한 편으로 만든다(--gif로 GIF 함께 생성)
   tvr make <project> [--gif]                               전부 찍고 바로 만든다
   tvr login <project> [url]                                창을 띄워 직접 로그인하고 그 상태를 프로젝트에 남긴다
@@ -36,6 +37,7 @@ const MESSAGES = {
                                                            action: goto=<주소> click=<selector> hover=<selector>
                                                                    fill=<selector>::<글> press=<키> wait=<ms>
   tvr frames <project> <scene> [--at 초]                    찍어 둔 장면에서 그림을 뽑는다
+  tvr review <project> [--translation locale]             최근 합성본에서 검토용 이미지 추출
   tvr doctor [--json]                                      촬영용 브라우저와 ffmpeg가 갖춰졌는지 본다
   options: --lang <en|ko>                                  이 글들의 언어(기본 en)`,
   },

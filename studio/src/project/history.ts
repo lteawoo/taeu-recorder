@@ -7,12 +7,16 @@ export interface Comparison {
 }
 
 export function historyCommand<T>(engineRoot: string, dir: string, action: string, ...args: string[]): Promise<T> {
+  return engineJson<T>(engineRoot, 'snapshots.ts', dir, action, ...args)
+}
+
+export function engineJson<T>(engineRoot: string, script: string, ...args: string[]): Promise<T> {
   return new Promise((resolve, reject) => {
     let output = ''
     let error = ''
     bridge.run({
       id: crypto.randomUUID(), program: 'node', cwd: engineRoot,
-      args: [joinPath(engineRoot, 'src', 'snapshots.ts'), dir, action, ...args],
+      args: [joinPath(engineRoot, 'src', script), ...args],
     }, (line, stream) => {
       if (stream === 'stdout') output += line
       else error += line
