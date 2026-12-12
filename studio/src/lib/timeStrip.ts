@@ -3,10 +3,32 @@ import type { RenderedSegment, TimelineIdentity } from '../../../src/renderedTim
 import type { Take } from '../project/useProjectFiles.ts'
 
 export type CaptionEdge = 'start' | 'end'
+export type CaptionDraft = { index: number; edge: CaptionEdge; time: number }
 export type CaptionEdgeChange = { at: CaptionTiming['at']; offset?: number } | { until: number }
 
 export const clampTime = (time: number, duration: number) => Math.max(0, Math.min(duration, time))
 export const timePercent = (time: number, duration: number) => (clampTime(time, duration) / duration) * 100
+
+export function keyTime(key: string, time: number, duration: number): number | null {
+  switch (key) {
+    case 'ArrowLeft':
+    case 'ArrowDown':
+      return time - 0.1
+    case 'ArrowRight':
+    case 'ArrowUp':
+      return time + 0.1
+    case 'Home':
+      return 0
+    case 'End':
+      return duration
+    default:
+      return null
+  }
+}
+
+export function timeAt(x: number, rect: Pick<DOMRect, 'left' | 'width'>, duration: number) {
+  return clampTime((x - rect.left) / Math.max(1, rect.width) * duration, duration)
+}
 
 export function rulerTicks(duration: number): number[] {
   if (!(duration > 0) || !Number.isFinite(duration)) {
@@ -41,8 +63,8 @@ export function captionBars(captions: readonly CaptionTiming[], take: Take) {
   return { bars, missing }
 }
 
-export function captionTracks(bars: readonly CaptionBar[]): CaptionBar[][] {
-  const tracks: CaptionBar[][] = []
+export function captionTracks<T extends CaptionBar>(bars: readonly T[]): T[][] {
+  const tracks: T[][] = []
   for (const bar of [...bars].sort((a, b) => a.from - b.from)) {
     const track = tracks.find((row) => {
       const last = row[row.length - 1]

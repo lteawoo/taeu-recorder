@@ -280,6 +280,7 @@ export function PreviewPanel({
           {selectedItem?.kind === 'scene' && Number.isFinite(selectedTake.duration) && selectedTake.duration > 0 && (
             <SceneTimeStrip
               key={`${selection}:${sceneKey}`}
+              scene={selectedItem.scene}
               take={selectedTake}
               captions={selectedItem.captions}
               playhead={takeSeconds}
