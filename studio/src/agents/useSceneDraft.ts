@@ -1,3 +1,4 @@
+import { draftReviewState } from '@/lib/preview'
 import { useEffect, useRef, useState } from 'react'
 import type { AgentState } from './useAgent'
 import type { EngineState, Review } from '@/run/useEngine'
@@ -26,6 +27,7 @@ interface Options {
 export function scenePrompt(intent: SceneIntent, instruction: string) {
   const row = intent.index + 1
   return [
+    'Describe the draft only. Studio will handle approval. Do not say the scene has been added or applied.',
     'You are editing a temporary copy. Studio handles trial recording. Do not run commands or record anything.',
     intent.previous
       ? `Edit scene "${intent.previous}" in timeline row ${row}. Keep its scene key. Modify only this row and scenes/${intent.previous}.ts.`
@@ -43,6 +45,10 @@ export function useSceneDraft(options: Options) {
   const [phase, setPhase] = useState<Phase>('request')
   const [error, setError] = useState('')
   const [focusKey, setFocusKey] = useState(0)
+  const [originalId, setOriginalId] = useState<string>()
+  const { original, canApply } = draftReviewState(
+    phase === 'review' && pending?.candidate ? pending.review : undefined, originalId,
+  )
   const [working, setWorking] = useState(false)
   const locked = useRef(false)
   const [edits] = useState<ScriptDrafts>(() => new Map())
@@ -124,7 +130,7 @@ export function useSceneDraft(options: Options) {
     setPhase('request')
   })
   const apply = () => execute(async () => {
-    if (!pending?.review || pending.review.until || !pending.workspace) return
+    if (!canApply || !pending?.review || !pending.workspace) return
     check()
     setPhase('applying')
     const { id, snapshot } = pending.workspace
@@ -137,7 +143,8 @@ export function useSceneDraft(options: Options) {
   })
   return {
     pending, phase, error, working, edits, focusKey, start, submit, reopen, discard, apply, compare: options.compare,
-    retry: () => { if (edits.size) { setError(t('draft.unsaved')); return }; setError(''); engine.closeTrial(); setPhase('request'); focus() },
+    original, canApply: canApply && !working,
+    setOriginal: (show: boolean) => setOriginalId(show ? pending?.review?.id : undefined),
     edit: () => { setError(''); engine.closeTrial(); setPhase('edit') },
     record: (until?: number, expected?: string) => execute(async () => {
       if (pending?.workspace) await record(pending.workspace, until, expected)

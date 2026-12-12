@@ -21,7 +21,7 @@ export interface AgentSettings {
 
 type Extra = { kind: 'prompt'; text: string; target: string | null } | { kind: 'suggestions'; target: AgentTarget; items: Suggestion[] }
 
-export type AgentEntry = { key: number } & (AgentEvent | Extra)
+export type AgentEntry = { key: number; draftResult?: boolean } & (AgentEvent | Extra)
 
 export interface AgentRequest {
   draft?: { id: string; dir: string }
@@ -171,11 +171,11 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
     })
   }, [])
 
-  const push = useCallback((events: (AgentEvent | Extra)[]) => {
+  const push = useCallback((events: (AgentEvent | Extra)[], draftResult = false) => {
     if (events.length === 0) {
       return
     }
-    const keyed = events.map((event) => ({ ...event, key: nextKey.current++ }))
+    const keyed = events.map((event) => ({ ...event, key: nextKey.current++, ...(draftResult && event.kind === 'result' ? { draftResult: true } : {}) }))
     log.current = [...log.current, ...keyed].slice(-MAX_ENTRIES)
     setEntries(log.current)
   }, [])
@@ -265,7 +265,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         failed ||= events.some((event) => event.kind === 'result' && !event.ok)
         sawResult = sawResult || events.some((event) => event.kind === 'result')
         if (!suggest) {
-          push(events)
+          push(events, !!draft)
           return
         }
         // 답은 후보 목록(JSON)이라 글로 보여 주지 않고 고를 수 있는 카드로 바꾼다
@@ -294,7 +294,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         seen.stopped = outcome.stopped
         if (outcome.stopped) {
           push([{ kind: 'info', text: t('run.stopped') }])
-        } else if (!sawResult) {
+        } else if (!sawResult && (!draft || !succeeded)) {
           push([{ kind: outcome.code === 0 ? 'info' : 'error', text: t('agent.finishedCode', { code: outcome.code ?? t('common.none') }) }])
         }
       } catch (error) {
@@ -352,6 +352,10 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
       if (!projectDir || !conversation || conversation.lastEdit?.draftId !== id) return
       conversation.sessions.edit = null
       conversation.sessionCost.edit = 0
+      if (snapshot) {
+        push([{ kind: 'info', text: t('draft.done') }])
+        conversation.entries = log.current
+      }
       conversation.lastEdit = snapshot ? { request: conversation.lastEdit.request, status: 'done', snapshot } : undefined
       await saveConversation(projectDir, conversation)
       setSaved(await listConversations(projectDir))

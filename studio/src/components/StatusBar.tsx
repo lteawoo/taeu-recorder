@@ -166,7 +166,7 @@ export function StatusBar({ view, files, problems, engine, agent, logOpen, onTog
               {env.progress || t('env.progress.starting')}
             </span>
           </>
-        ) : engine.lastResult ? (
+        ) : engine.lastResult && !(engine.lastResult.ok && engine.lastResult.job.kind === 'record' && engine.lastResult.job.review?.draftDir) ? (
           <>
             {engine.lastResult.stopped ? (
               <AlertTriangle className="size-3.5 shrink-0 text-amber-300" />

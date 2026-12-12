@@ -1,6 +1,6 @@
 import type { SceneDraft } from '@/agents/useSceneDraft'
 import { type Workflow, workflowPrompt, workflows } from '@/agents/workflow'
-import { LoaderCircle, MessageSquarePlus, Send, Square, Target, X } from 'lucide-react'
+import { LoaderCircle, MessageSquarePlus, RotateCcw, Send, Square, Target, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_EFFORT, DEFAULT_MODEL, providers } from '@/agents/providers'
 import { type AgentTarget, type Suggestion, editPrompt, isSuggest, suggestPrompt, targetLabel } from '@/agents/target'
@@ -67,7 +67,7 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight })
-  }, [agent.entries])
+  }, [agent.entries, sceneDraft.phase, sceneDraft.canApply, sceneDraft.original])
 
   const submit = () => {
     if (canRun) {
@@ -212,7 +212,23 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
         {agent.entries.map((entry) => (
           <AgentEntryView key={entry.key} entry={entry} view={view} onApply={onApply} />
         ))}
-        {agent.running && <LoaderCircle className="size-4 animate-spin text-sky-300" aria-label={t('common.running')} />}
+        {pending && sceneDraft.phase !== 'request' && (
+          <div data-testid="draft-decision" className="sticky bottom-0 grid gap-2 bg-background py-1">
+            <span role="status" className="text-xs font-medium text-muted-foreground">
+              {sceneDraft.phase === 'review' && pending.review?.until
+                ? t('review.partial', { n: pending.review.until })
+                : t(`draft.${sceneDraft.phase}`)}
+            </span>
+            {!sceneDraft.working && <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => input.current?.focus()}>
+                <RotateCcw/>{t('draft.again')}
+              </Button>
+              {sceneDraft.canApply && <Button size="sm" data-testid="draft-apply" className="flex-1 bg-teal-300 text-zinc-950 hover:bg-teal-200"
+                onClick={() => void sceneDraft.apply()}>{t(pending.previous ? 'draft.replace' : 'timeline.addScene')}</Button>}
+            </div>}
+          </div>
+        )}
+        {agent.running && !pending && <LoaderCircle className="size-4 animate-spin text-sky-300" aria-label={t('common.running')} />}
       </div>
 
       <div className="grid shrink-0 gap-2 border-t p-3">
@@ -253,7 +269,7 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
           ref={input} data-testid="agent-prompt" aria-label={t('agent.request')}
           rows={3}
           className="max-h-48 min-h-20 resize-none"
-          placeholder={pending && !pending.previous ? t('draft.placeholder') : placeholder(scoped)}
+          placeholder={pending?.workspace ? t('draft.followUp') : pending ? t('draft.placeholder') : placeholder(scoped)}
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
           onKeyDown={(event) => {

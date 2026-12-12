@@ -8,7 +8,7 @@
 
 Choose **+ Scene** to insert a draft after the selected item. Describe the scene in the AI panel and select **Write and test**. Turn off **Test record after editing** to inspect the script first. Generated code interacts with the site. Use a test environment. Discarding a draft cannot undo actions on a website.
 
-Below the preview, request changes, edit actions or add the scene. For an existing scene, compare the original and proposed takes before applying. Rows that share a script also share its recording. The arrow beside **+ Scene** lets you reuse an existing scene.
+When the AI panel shows **Awaiting review**, watch the preview and choose **Add scene** or **Request changes** in the conversation. To edit actions directly, use **Edit actions** below the video. For an existing scene, compare the original and proposed takes before applying. Rows that share a script also share its recording. The arrow beside **+ Scene** lets you reuse an existing scene.
 
 Reopen an interrupted conversation in the AI panel. With a compatible session, choose **Continue draft**, check the request and send it. Version history restores files and excludes recordings. Project-wide requests edit the original files directly.
 

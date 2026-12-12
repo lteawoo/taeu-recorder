@@ -1,6 +1,6 @@
 import { parseProject, toView } from '@/project/document'
 import { actionLines } from '@/lib/actionLines'
-import { LoaderCircle, Pencil, RotateCcw, Sparkles, X } from 'lucide-react'
+import { LoaderCircle, Pencil, Sparkles, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { SceneDraft } from '@/agents/useSceneDraft'
 import type { EngineState } from '@/run/useEngine'
@@ -45,9 +45,8 @@ export function SceneDraftPanel({ draft, engine, projectDir, hasTake }: {
   draft: SceneDraft; engine: EngineState; projectDir: string; hasTake: boolean
 }) {
   const { pending, phase, working, error } = draft
-  const [original, setOriginal] = useState(false)
+  const { original, setOriginal } = draft
   const [version, setVersion] = useState(0)
-  useEffect(() => setOriginal(false), [pending?.review?.id])
   if (!pending) return null
   const { previous, candidate, review } = pending
   const trial = engine.trial?.review.draftDir && engine.trial.review.draftDir === candidate?.dir
@@ -84,12 +83,9 @@ export function SceneDraftPanel({ draft, engine, projectDir, hasTake }: {
         <p role="status" className="text-sm">{error || t(`draft.${phase}`)}</p>
       </div>}
     {phase === 'edit' && error && <p role="alert" className="p-2 text-sm text-amber-300">{error}</p>}
-    {!working && !trial && phase !== 'request' && <footer className="flex flex-wrap items-center gap-2 border-t p-3">
-      <Button size="sm" variant="outline" onClick={draft.retry}><RotateCcw/>{t('draft.again')}</Button>
-      {candidate && phase !== 'edit' && <Button size="sm" variant="outline" onClick={draft.edit}><Pencil/>{t('review.back')}</Button>}
-      {reviewing && !review.until && !original && <Button size="sm" data-testid="draft-apply" className="ml-auto bg-teal-300 text-zinc-950 hover:bg-teal-200"
-        onClick={() => void draft.apply()}>{t(previous ? 'draft.replace' : 'timeline.addScene')}</Button>}
-      {candidate && (phase === 'stopped' || reviewing && review.until) && <Button size="sm" onClick={() => void draft.record()}>{t('review.run')}</Button>}
+    {candidate && !working && !trial && phase !== 'edit' && <footer className="flex flex-wrap items-center gap-2 border-t p-3">
+      <Button size="sm" variant="outline" onClick={draft.edit}><Pencil/>{t('review.back')}</Button>
+      {(phase === 'stopped' || reviewing && review.until) && <Button size="sm" onClick={() => void draft.record()}>{t('review.run')}</Button>}
     </footer>}
   </section>
 }

@@ -52,7 +52,7 @@ function Suggestions({ entry, view, onApply }: Props & { entry: Extract<AgentEnt
 }
 
 function resultSummary(entry: Extract<AgentEntry, { kind: 'result' }>) {
-  const parts = [entry.ok ? t('run.done') : t('run.failed')]
+  const parts = [t(!entry.ok ? 'run.failed' : entry.draftResult ? 'draft.written' : 'run.done')]
   if (entry.seconds !== undefined) {
     parts.push(formatSeconds(entry.seconds))
   }
