@@ -136,7 +136,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const [projectsDir, setProjectsDir] = useState('')
   const [asked, setAsked] = useState<AgentTarget | null>(null)
   const [wholeProject, setWholeProject] = useState(false)
-  const [logOpen, setLogOpen] = useState(() => localStorage.getItem(LOG_OPEN_KEY) !== 'false')
+  const [logOpen, setLogOpen] = useState(() => localStorage.getItem(LOG_OPEN_KEY) === 'true')
   const [filesKey, bumpFiles] = useReducer(increment, 0)
   const drafts = useMemo<ScriptDrafts>(() => new Map(), [dir])
   const [review, setReview] = useState<import('@/run/useEngine').Review>()
@@ -481,7 +481,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             busy={busy} dirty={project.dirty || !!project.recovery} imported={show} />}
           {dir && engineRoot && <ProjectHistory key={'history-' + dir} dir={dir} engineRoot={engineRoot}
           labels={new Map(view?.timeline.flatMap(item => item.kind === 'scene' ? [[item.scene, item.section?.[1] || item.scene] as const] : []))}
-          dirty={project.dirty || !!project.recovery || drafts.size > 0} busy={busy} open={historyOpen} onOpen={setHistoryOpen}
+          dirty={project.dirty || !!project.recovery || drafts.size > 0} busy={busy || !!review} open={historyOpen} onOpen={setHistoryOpen}
           restored={() => {
             select(null)
             void project.reload()
@@ -495,7 +495,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
         onDuplicate={() => void duplicateProject()}
         onCheck={() => void checkFiles()}
         projectDir={dir}
-        ready={project.ready}
+        ready={project.ready && !review}
         dirty={project.dirty}
         busy={busy}
         job={engine.job}

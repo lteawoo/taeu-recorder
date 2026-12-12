@@ -317,7 +317,16 @@ export function PreviewPanel({
   if (review && !hidden) {
     const job = { kind: 'record' as const, scenes: [review.scene] }
     const blocked = engine.running || editing.busy
-    const dismiss = () => engine.run({ ...job, review: { ...review, action: 'discard' } })
+    const dismiss = async () => {
+      const result = await engine.run({ ...job, review: { ...review, action: 'discard' } })
+      if (result?.ok) {
+        const sceneIndex = timeline.findIndex(item => item.kind === 'scene' && item.scene === review.scene)
+        if (sceneIndex >= 0 && selectedScene !== review.scene) onSelect(sceneIndex)
+        setWorkspace('scene')
+        setDetail(null)
+      }
+      return result
+    }
     return <section data-testid="review" className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-11 shrink-0 items-center justify-between border-b px-4 text-sm">
         <b>{review.until ? t('review.partial', { n: review.until }) : t('review.result')}</b>

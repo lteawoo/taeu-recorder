@@ -1,6 +1,7 @@
 import type { EngineState } from '@/run/useEngine'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { actionLines, changeAction, arrange } from '@/lib/actionLines'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { actionLines, changeAction, arrange, additions, sceneTargets, addStep } from '@/lib/actionLines'
 import { Code2, ListOrdered, Save, Undo2, Play, Ellipsis, Plus, Hourglass, MousePointerClick, Type, ZoomIn, ZoomOut, Flag, Scan, ScanLine, MousePointer2, Hand, MoveVertical } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useState } from 'react'
 import { bridge } from '@/bridge'
@@ -119,6 +120,9 @@ export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, 
     }
   }
 
+  const [adding, setAdding] = useState(false)
+  const [target, setTarget] = useState('')
+  const targets = adding ? sceneTargets(current.draft) : []
   const steps = actionLines(current.draft)
   const running = engine.job?.kind === 'record' && engine.job.review?.scene === scene && engine.job.review.action === 'preview'
   const last = engine.lastResult
@@ -175,7 +179,7 @@ export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, 
                       disabled={!ready} onClick={() => onRecord(current.saved, index + 1)}><Play /></Button>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button size="icon-xs" variant="ghost" disabled={busy || current.saving}
-                        title={t('workspace.actions')} aria-label={t('workspace.actions')}><Ellipsis /></Button></DropdownMenuTrigger>
+                        title={t('review.options')} aria-label={t('review.options')}><Ellipsis /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         {(Object.keys(choices) as (keyof typeof choices)[]).map(choice =>
                           <DropdownMenuItem key={choice} disabled={arrange(current.draft, index, choice) === current.draft}
@@ -207,7 +211,30 @@ export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, 
           {t('scene.scriptRevert')}
         </Button>
         {!showCode && <Button size="xs" variant="ghost" disabled={busy || current.saving}
-          onClick={() => setState({ ...current, draft: arrange(current.draft, steps.length - 1, 'wait') })}><Plus />{t('review.wait')}</Button>}
+          onClick={() => { setTarget(sceneTargets(current.draft)[0] ?? ''); setAdding(true) }}>
+          <Plus />{t('review.add')}
+        </Button>}
+        <Dialog open={adding} onOpenChange={setAdding}>
+          <DialogContent aria-describedby={undefined} className="sm:max-w-md">
+            <DialogTitle>{t('review.add')}</DialogTitle>
+            {targets.length > 0 && <label className="flex items-center gap-3 text-sm">
+              {t('review.target')}
+              <select className="flex-1 rounded border bg-background p-2" value={target} onChange={e => setTarget(e.target.value)}>
+                {targets.map(name => <option key={name}>{name}</option>)}
+              </select>
+            </label>}
+            <div className="grid grid-cols-3 gap-2">
+              {additions.map(kind => {
+                const Icon = icons[kind]
+                const draft = addStep(current.draft, kind, target)
+                return <Button key={kind} variant="outline" className="h-16 flex-col" disabled={draft === current.draft}
+                  onClick={() => { setState({ ...current, draft }); setAdding(false) }}>
+                  <Icon className="text-teal-300" />{t(`action.${kind}`)}
+                </Button>
+              })}
+            </div>
+          </DialogContent>
+        </Dialog>
         <Button className="ml-auto bg-teal-300 text-zinc-950 hover:bg-teal-200" size="sm" data-testid="run-scene" disabled={!ready} onClick={() => onRecord(current.saved)}>
           <Play />{t(running ? 'review.working' : 'review.run')}
         </Button>

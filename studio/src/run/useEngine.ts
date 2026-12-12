@@ -108,7 +108,8 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
     [engineRoot, projectDir, runner, prepare, onDone, append],
   )
 
-  return { job, lines, progress, startedAt, lastResult, run, stop: runner.stop, running: runner.running }
+  const applying = job?.kind === 'record' && job.review && job.review.action !== 'preview'
+  return { job, lines, progress, startedAt, lastResult, run, stop: applying ? () => {} : runner.stop, running: runner.running }
 }
 
 export type EngineState = ReturnType<typeof useEngine>

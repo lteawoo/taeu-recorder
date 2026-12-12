@@ -66,3 +66,30 @@ export function arrange(code: string, index: number, change: 'up' | 'down' | 'du
   }
   return rows.join('\n')
 }
+
+export const additions = ['wait', 'zoomOut', 'spotOff', 'click', 'type', 'point', 'zoom', 'spot', 'press'] as const
+
+export function sceneTargets(code: string) {
+  const last = actionLines(code).at(-1)
+  if (!last) return []
+  return code.split('\n').slice(0, last.line).flatMap(line => {
+    const match = /^\s*const (\w+) = s\.page\.(?:locator|getBy\w+)\(/.exec(line)
+    return match ? [match[1]] : []
+  })
+}
+
+export function addStep(code: string, kind: typeof additions[number], target: string) {
+  const last = actionLines(code).at(-1)
+  if (!last) return code
+  const rows = code.split('\n')
+  const base = rows[last.line]
+  let args = ''
+  if (kind === 'wait') args = '500'
+  else if (kind !== 'zoomOut' && kind !== 'spotOff') {
+    if (!sceneTargets(code).includes(target)) return code
+    args = target + (kind === 'type' ? ', ""' : '')
+  }
+  const indent = base.match(/^\s*/)?.[0] ?? ''
+  rows.splice(last.line + 1, 0, indent + 'await s.' + kind + '(' + args + ')' + (base.endsWith('\r') ? '\r' : ''))
+  return rows.join('\n')
+}

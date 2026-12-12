@@ -169,9 +169,9 @@ export function TopBar({ onExport, onFiles, onFinal, onOutput, languages, histor
                 className="rounded-l-none bg-teal-300 text-zinc-950 hover:bg-teal-200"><ChevronDown /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={onFinal}><Clapperboard />{t('workspace.last')}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={onOutput}><FolderOpen />{t('workspace.folder')}</DropdownMenuItem>
-          </DropdownMenuContent>
+              <DropdownMenuItem onSelect={onFinal}><Clapperboard />{t('workspace.last')}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onOutput}><FolderOpen />{t('workspace.folder')}</DropdownMenuItem>
+            </DropdownMenuContent>
           </DropdownMenu>
         </div>
         {job && <Button variant="ghost" size="sm" className="text-red-300 hover:text-red-200" disabled={job === null} onClick={onStop}>

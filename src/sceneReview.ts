@@ -12,8 +12,8 @@ function folder(parent: string, child: string) {
   return dir
 }
 
-function paths(project: Project, scene: string, id: string) {
-  if (!/^[a-f0-9-]{36}$/.test(id) || !project.timeline.some(item => isScene(item) && item.scene === scene)) {
+function paths(project: Project, scene: string, id: string, discard = false) {
+  if (!/^[a-f0-9-]{36}$/.test(id) || !/^[\w-]+$/.test(scene) || (!discard && !project.timeline.some(item => isScene(item) && item.scene === scene))) {
     throw Error('Invalid review target')
   }
   folder(project.dir, '.takes')
@@ -35,7 +35,7 @@ async function digest(files: string[]) {
 
 function version(project: Project, scene: string) {
   return digest(['project.yml', 'session.ts', 'scenes/' + scene + '.ts', '.takes/store.json',
-    '.takes/' + scene + '/take.json'].map(file => path.join(project.dir, file)))
+    '.takes/' + scene + '/take.json', '.takes/' + scene + '/take.mp4'].map(file => path.join(project.dir, file)))
 }
 
 const files = ['take.mp4', 'take.json', 'store.json']
@@ -61,7 +61,7 @@ export async function previewScene(project: Project, scene: string, id: string, 
 }
 
 export async function useReview(project: Project, scene: string, id: string, discard = false) {
-  const { dir, target, store } = paths(project, scene, id)
+  const { dir, target, store } = paths(project, scene, id, discard)
   if (!lstatSync(dir).isDirectory()) throw Error('Invalid review')
   const data = JSON.parse(readFileSync(path.join(dir, 'review.json'), 'utf8'))
   if (data.scene !== scene) throw Error('Wrong scene')

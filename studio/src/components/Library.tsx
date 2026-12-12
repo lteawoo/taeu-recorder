@@ -3,10 +3,15 @@ import { useEffect, useRef, useState } from 'react'
 import { bridge } from '@/bridge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { t } from '@/i18n'
+import { getLanguage, t } from '@/i18n'
 import { engineJson } from '@/project/history'
 import type { ProjectView } from '@/project/document'
 import type { EngineJob, EngineState } from '@/run/useEngine'
+
+function languageName(language: string) {
+  try { return new Intl.DisplayNames([getLanguage()], { type: 'language' }).of(language) ?? language }
+  catch { return language }
+}
 
 type Usage = Record<'takes' | 'output' | 'cache' | 'studio', number>
 type Export = Extract<EngineJob, { kind: 'render' }>
@@ -85,7 +90,7 @@ export function Library({ panel, close, dir, root, view, engine, busy, dirty, im
     }
     removed.current.clear()
   })
-  const options = view?.timeline.map((item, i) => <option key={i} value={i + 1}>{i + 1} · {item.kind === 'cover' ? item.title : item.scene}</option>)
+  const options = view?.timeline.map((item, i) => <option key={i} value={i + 1}>{i + 1} · {item.kind === 'cover' ? item.title : item.section?.[1] || item.scene}</option>)
   const progress = engine.progress
   const selectStyle = 'min-w-0 flex-1 rounded-md border bg-background p-2 text-sm'
   return <Dialog open={!!panel} onOpenChange={next => { if (!next && !working) close() }}>
@@ -128,7 +133,7 @@ export function Library({ panel, close, dir, root, view, engine, busy, dirty, im
           <label htmlFor="export-lang">{t('export.language')}</label>
           <select id="export-lang" className={selectStyle} value={translation} onChange={e => setTranslation(e.target.value)}>
             <option value="">{t('lib.original')}</option>
-            {view.languages?.map(lang => <option key={lang} value={lang}>{lang}</option>)}
+            {view.languages?.map(lang => <option key={lang} value={lang}>{languageName(lang)}</option>)}
           </select>
           <details className="col-span-2 text-muted-foreground">
             <summary className="cursor-pointer">{t('export.advanced')}</summary>
@@ -137,7 +142,7 @@ export function Library({ panel, close, dir, root, view, engine, busy, dirty, im
         </fieldset>
         {queue.length > 0 && <div className="max-h-48 overflow-y-auto border-t pt-2">
           {queue.map(({ id, job, state }) => <div className="flex items-center gap-2 py-1 text-xs" key={id} data-testid={'queue-' + state}>
-            <span className="flex-1 truncate">{job.range || t('export.all')} · {job.translation || t('lib.original')} · MP4{job.gif && ' + GIF'}</span>
+            <span className="flex-1 truncate">{job.range || t('export.all')} · {job.translation || t('lib.original')} · MP4 + SRT{job.gif && ' + GIF'}</span>
             {t(`lib.${state}`)}
             {state === 'active' && progress && ('percent' in progress ? progress.percent + '%' : progress.current + '/' + progress.total)}
             {state !== 'active' && <Button variant="ghost" size="xs" onClick={() => {
