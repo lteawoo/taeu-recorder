@@ -10,7 +10,7 @@ export interface ActionLine {
 export function actionLines(code: string): ActionLine[] {
   const lines = code.split('\n')
   const start = lines.findIndex(line => /^\s*async run\(s\)\s*\{\s*$/.test(line))
-  if (start < 0 || /[\x60]|\/\*/.test(code)) return []
+  if (start < 0 || /\x60|\/\*/.test(code)) return []
   const result: ActionLine[] = []
   for (let line = start + 1; line < lines.length; line++) {
     const raw = lines[line]
@@ -25,7 +25,8 @@ export function actionLines(code: string): ActionLine[] {
     if (literal) {
       const token = literal[1]
       const from = raw.indexOf(token)
-      const value = token.startsWith('"') ? JSON.parse(token) : token.slice(1,-1)
+      if (/[\u0000-\u001f]/.test(token)) return []
+      const value: string = token.startsWith('"') ? JSON.parse(token) : token.slice(1, -1)
       action.field = { start: from, end: from + token.length, value, type: 'text' }
     } else if (kind === 'wait' && /^\d+$/.test(args)) {
       const from = raw.indexOf('(') + 1
@@ -40,7 +41,7 @@ export function changeAction(code: string, action: ActionLine, value: string) {
   const { field, line } = action
   if (!field || (field.type === 'ms' && !/^\d{1,7}$/.test(value))) return code
   const lines = code.split('\n')
-  const token = field.type === 'ms' ? String(Number(value)) : JSON.stringify(value)
+  const token = field.type === 'ms' ? String(Number(value)) : JSON.stringify(value).replaceAll('\x60', '\\u0060')
   lines[line] = lines[line].slice(0, field.start) + token + lines[line].slice(field.end)
   return lines.join('\n')
 }

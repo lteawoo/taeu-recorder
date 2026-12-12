@@ -1,7 +1,7 @@
 import { cacheBusted } from './media'
 import { sceneWindow } from '@engine/captionTiming'
 import { type FileStamp, type RenderedTimeline, readRenderedTimeline, renderedTimelineName } from '@engine/renderedTimeline'
-import { AlertTriangle, Clapperboard, Copy, FileText, Film, FolderOpen, Maximize, Repeat } from 'lucide-react'
+import { X, Layers, PanelsTopLeft, AlertTriangle, Clapperboard, Copy, FileText, Film, FolderOpen, Maximize, Repeat } from 'lucide-react'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { bridge } from '@/bridge'
 import { ActionMenu, copyText } from '@/components/ActionMenu'
@@ -25,6 +25,10 @@ export interface ScenePlayhead {
 }
 
 interface Props {
+  sceneEditor: React.ReactNode
+  editItem: number | null
+  finalOpen: boolean
+  closeFinal: () => void
   editing: EditActions
   hidden: boolean
   onPlayingItem: (index: number | null) => void
@@ -49,7 +53,7 @@ interface Props {
 }
 
 export function PreviewPanel({
-  editing, hidden, onPlayingItem, projectHash, savedHash, projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, takes, onCaptionSelect, selectedFailure, onSceneTime,
+  sceneEditor, editItem, finalOpen, closeFinal, editing, hidden, onPlayingItem, projectHash, savedHash, projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, takes, onCaptionSelect, selectedFailure, onSceneTime,
 }: Props) {
   const finalFile = joinPath(projectDir, 'out', `${name}.mp4`)
   const timelineFile = joinPath(projectDir, 'out', renderedTimelineName(name))
@@ -66,7 +70,10 @@ export function PreviewPanel({
   const finalSeconds = finalPosition?.key === finalFile ? finalPosition.seconds : 0
   const selectedItem = selection === null ? undefined : timeline[selection]
   const selectedScene = selectedItem?.kind === 'scene' ? selectedItem.scene : null
-  const [requestedMode, setRequestedMode] = useState<PreviewSource>('final')
+  const [workspace, setWorkspace] = useState<'scene' | 'edit'>('scene')
+  const [detail, setDetail] = useState<'take' | 'failure' | null>(null)
+  useEffect(() => { setDetail(null) }, [selection])
+  const requestedMode: PreviewSource = finalOpen ? 'final' : detail ?? workspace
   const [positions, setPositions] = useState<Record<string, number>>({})
   const [legacy, setLegacy] = useState<{ stamp: FileStamp; hash?: string }>()
   const [snapshotState, setSnapshotState] = useState<{ key: string; open: boolean; text: string | null }>({ key: '', open: false, text: null })
@@ -290,22 +297,41 @@ export function PreviewPanel({
     }
   }, [looping, previewing, clip.rate, hidden, currentVideo, from, to, finalAsset, sceneKey, mode])
 
-  const headerFile = mode === 'edit' ? '' :
-    mode === 'take' && selectedScene
-      ? `.takes/${selectedScene}/take.mp4`
-      : mode === 'failure' && selectedScene
-        ? `.takes/${selectedScene}/${selectedFailure?.hasImage ? 'failed.png' : 'failed.yml'}`
-        : `out/${name}.mp4`
+  useEffect(() => {
+    setLooping(false)
+    setPreviewEdit(false)
+  }, [mode])
 
   return (
     <section className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
-      <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b px-2 text-sm">
-        <Film className="size-4 text-muted-foreground" />
-        <span>{t('preview.title')}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{headerFile}</span>
-        {needsRender && (
-          <span data-testid="render-needed" className="shrink-0 rounded bg-amber-400/10 px-1.5 py-0.5 text-xs text-amber-300">{t('preview.outdated')}</span>
-        )}
+      <div className="flex h-11 shrink-0 items-center gap-1 border-b px-2 text-sm">
+        {mode === 'scene' || mode === 'edit' ? <>
+          <Tabs value={workspace} onValueChange={(next) => {
+            if (next === 'scene' && editItem !== null && editItem !== selection) onSelect(editItem)
+            setDetail(null)
+            setWorkspace(next === 'edit' ? 'edit' : 'scene')
+          }}>
+            <TabsList aria-label={t('workspace.tabs')}>
+              <TabsTrigger value="scene" data-testid="tab-scene"><PanelsTopLeft />{t('workspace.scene')}</TabsTrigger>
+              <TabsTrigger value="edit" data-testid="preview-tab-edit"><Layers />{t('workspace.video')}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <span className="flex-1" />
+          {mode === 'scene' && hasFailure &&
+            <Button size="icon-sm" variant="ghost" data-testid="preview-tab-failure" aria-label={t('preview.tabFailure')}
+              title={t('preview.tabFailure')} onClick={() => setDetail('failure')}><AlertTriangle className="text-amber-300" /></Button>}
+          {mode === 'scene' && hasTake &&
+            <Button size="sm" variant="outline" data-testid="preview-tab-take" onClick={() => setDetail('take')}>
+              <Clapperboard />{t('workspace.take')}
+            </Button>}
+        </> : <>
+          <Button size="icon-sm" variant="ghost" aria-label={t('common.close')} title={t('common.close')}
+            onClick={() => finalOpen ? closeFinal() : setDetail(null)}><X /></Button>
+          <span className="truncate">{t(mode === 'final' ? 'preview.tabFinal' : mode === 'take' ? 'preview.tabTake' : 'preview.tabFailure')}</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{mode === 'final' ? name + '.mp4' : selectedScene}</span>
+          {mode === 'final' && needsRender &&
+            <span data-testid="render-needed" className="rounded bg-amber-400/10 px-2 text-xs text-amber-300">{t('preview.outdated')}</span>}
+        </>}
         {(mode === 'take' || (mode === 'final' && finalAsset?.stamp)) && (
           <div className="flex shrink-0">
             <Button size="icon-xs" variant="ghost" aria-label={t('preview.loop')} aria-pressed={looping} disabled={to <= from}
@@ -325,29 +351,8 @@ export function PreviewPanel({
               onClick={() => void currentVideo.current?.requestFullscreen()}><Maximize /></Button>
           </div>
         )}
-        <Tabs value={mode} onValueChange={(next) => { setPreviewEdit(false); setLooping(false); setRequestedMode(next as PreviewSource) }}>
-          <TabsList className="h-7">
-            <TabsTrigger value="edit" data-testid="preview-tab-edit">{t('live.tab')}</TabsTrigger>
-            <TabsTrigger value="final">{t('preview.tabFinal')}</TabsTrigger>
-            {hasTake && (
-              <TabsTrigger value="take" data-testid="preview-tab-take">
-                <Clapperboard className="size-3.5" />
-                {t('preview.tabTake')}
-              </TabsTrigger>
-            )}
-            {hasFailure && (
-              <TabsTrigger
-                value="failure"
-                data-testid="preview-tab-failure"
-                className="text-amber-300 dark:text-amber-300 data-active:text-amber-200 dark:data-active:text-amber-200"
-              >
-                <AlertTriangle className="size-3.5" />
-                {t('preview.tabFailure')}
-              </TabsTrigger>
-            )}
-          </TabsList>
-        </Tabs>
       </div>
+      <div className={mode === 'scene' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>{sceneEditor}</div>
       {mode === 'edit' && <EditPreview {...editing} projectDir={projectDir} takes={takes} hidden={hidden}
         selection={selection} pendingSeek={pendingSeek} onSeekHandled={onSeekHandled} onSelect={onSelect}
         onPlayingItem={onPlayingItem} onCaption={(item, index) => onCaptionSelect({ item, index, cue: null })} />}

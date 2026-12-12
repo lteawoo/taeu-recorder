@@ -17,7 +17,7 @@ interface Props {
   systems: string[]
   selection: number | null
   mode: PreviewMode
-  onMode: (mode: PreviewMode) => void
+  onMode?: (mode: PreviewMode) => void
 }
 
 const SKELETON = `<!doctype html><meta charset="utf-8"><style></style><body>
@@ -131,7 +131,7 @@ export function DesignPreview({ projectDir, view, files, systems, selection, mod
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-sm">
+      {onMode && <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-sm">
         <Palette className="size-4 text-muted-foreground" />
         {t('design.previewTitle')}
         <span className="flex-1 truncate text-xs text-muted-foreground">
@@ -143,7 +143,7 @@ export function DesignPreview({ projectDir, view, files, systems, selection, mod
             <TabsTrigger value="cover">{t('timeline.cover')}</TabsTrigger>
           </TabsList>
         </Tabs>
-      </div>
+      </div>}
       <div className="min-h-0 flex-1 bg-black/40 p-4">
         <div ref={box} className="flex h-full w-full items-center justify-center overflow-hidden">
           <div

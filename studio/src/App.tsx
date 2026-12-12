@@ -16,6 +16,7 @@ import { LogPanel } from '@/components/preview/LogPanel'
 import { PreviewPanel, type ScenePlayhead } from '@/components/preview/PreviewPanel'
 import { TimelinePanel } from '@/components/timeline/TimelinePanel'
 import { StatusBar } from '@/components/StatusBar'
+import { SceneScriptEditor, type ScriptDrafts } from '@/components/inspector/SceneScriptEditor'
 import { TopBar } from '@/components/TopBar'
 import { Welcome } from '@/components/Welcome'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -135,6 +136,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const [wholeProject, setWholeProject] = useState(false)
   const [logOpen, setLogOpen] = useState(() => localStorage.getItem(LOG_OPEN_KEY) !== 'false')
   const [filesKey, bumpFiles] = useReducer(increment, 0)
+  const drafts = useMemo<ScriptDrafts>(() => new Map(), [dir])
+  const [finalOpen, setFinalOpen] = useState(false)
   const [previewKey, refreshPreview] = useReducer(increment, 0)
   const [pendingSeek, setPendingSeek] = useState<number | null>(null)
   const clearPendingSeek = useCallback(() => setPendingSeek(null), [])
@@ -326,6 +329,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     setSettings(null)
     localStorage.setItem(DIR_KEY, next)
     select(null)
+    setFinalOpen(false)
     setDir(next)
   }
 
@@ -453,6 +457,10 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   return (
       <div className="flex h-screen flex-col overflow-hidden">
       <TopBar
+        onFinal={() => { setTab('properties'); setFinalOpen(true) }}
+        onOutput={() => {
+          if (dir && view) bridge.reveal(joinPath(dir, 'out', view.name + '.mp4')).catch(error => setNotice(t('app.revealFailed', { error: String(error) })))
+        }}
         languages={view?.languages ?? []}
         history={<>
           {engineRoot && <Library key={'library-' + dir} root={engineRoot} dir={dir} view={view} engine={engine}
@@ -592,6 +600,16 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
               <PreviewPanel
                 key={dir}
                 projectDir={dir}
+                finalOpen={finalOpen}
+                closeFinal={() => setFinalOpen(false)}
+                editItem={playingItem}
+                sceneEditor={selectedSceneName ?
+                  <SceneScriptEditor key={selectedSceneName} drafts={drafts} projectDir={dir} scene={selectedSceneName}
+                    fileExists={files.sceneFiles.includes(selectedSceneName)} filesVersion={filesKey} onSaved={refreshFiles}
+                    busy={busy} onRecord={() => void engine.run({ kind: 'record', scenes: [selectedSceneName] })} />
+                  : selectedItem?.kind === 'cover' ?
+                    <DesignPreview projectDir={dir} view={view} files={files} systems={systems} selection={selected} mode="cover" />
+                  : <div className="m-auto text-sm text-muted-foreground">{t('workspace.select')}</div>}
                 editing={{
                   view, busy,
                   onAskAt: (index, time) => {
@@ -670,7 +688,6 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             providerReadiness={providerReadiness}
             busy={busy}
             filesVersion={filesKey}
-            onSavedScript={refreshFiles}
             onOpenEnvironment={() => {
               setSettingsTab('environment')
               setSettings('environment')

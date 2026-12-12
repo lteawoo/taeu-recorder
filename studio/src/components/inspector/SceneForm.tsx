@@ -5,7 +5,6 @@ import { Plus } from 'lucide-react'
 import { Field } from '@/components/form/Field'
 import { CaptionCard } from '@/components/inspector/CaptionCard'
 import { ProblemList } from '@/components/inspector/ProblemList'
-import { SceneScriptEditor } from '@/components/inspector/SceneScriptEditor'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { t } from '@/i18n'
@@ -29,14 +28,10 @@ import type { ProjectState } from '@/project/useProject'
 import type { Take } from '@/project/useProjectFiles'
 
 interface Props {
-  projectDir: string
   item: SceneItem
   index: number
   take: Take | undefined
   takeTime: number | null
-  sceneFileExists: boolean
-  filesVersion: number
-  onSavedScript: () => void
   systems: string[]
   problems: string[]
   edit: ProjectState['edit']
@@ -59,7 +54,7 @@ function TakeSummary({ take }: { take: Take | undefined }) {
   )
 }
 
-export function SceneForm({ projectDir, item, index, take, takeTime, sceneFileExists, filesVersion, onSavedScript, systems, problems, edit, onAskCaption }: Props) {
+export function SceneForm({ item, index, take, takeTime, systems, problems, edit, onAskCaption }: Props) {
   const [system, feature] = item.section ?? ['', '']
   const marks = take?.marks ?? {}
   const clip = take ? sceneWindow(item, take.duration) : null
@@ -69,7 +64,6 @@ export function SceneForm({ projectDir, item, index, take, takeTime, sceneFileEx
     <div className="grid gap-4">
       <ProblemList messages={problems} />
       <div className="grid gap-1.5">
-        <SceneScriptEditor projectDir={projectDir} scene={item.scene} fileExists={sceneFileExists} filesVersion={filesVersion} onSaved={onSavedScript} />
         <TakeSummary take={take} />
         <div className="grid grid-cols-3 gap-2">
           {(['trimStart', 'trimEnd', 'playbackRate'] as const).map((key) => (
