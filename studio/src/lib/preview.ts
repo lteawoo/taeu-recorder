@@ -1,4 +1,4 @@
-export type PreviewSource = 'edit' | 'final' | 'take' | 'failure'
+export type PreviewSource = 'scene' | 'edit' | 'final' | 'take' | 'failure'
 
 export interface TakeMarkPoint {
   name: string
@@ -14,14 +14,14 @@ export const roundTenths = (seconds: number): number => {
 }
 
 export function resolvePreviewMode(requested: PreviewSource, hasTake: boolean, hasFailure: boolean): PreviewSource {
-  if (requested === 'edit') return 'edit'
+  if (requested === 'edit' || requested === 'final') return requested
   if (requested === 'take' && hasTake) {
     return 'take'
   }
   if (requested === 'failure' && hasFailure) {
     return 'failure'
   }
-  return 'final'
+  return 'scene'
 }
 
 export function sortedTakeMarks(duration: number, marks: Record<string, number>): TakeMarkPoint[] {
