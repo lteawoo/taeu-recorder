@@ -15,7 +15,7 @@ export function CaptionRanges({ ranges, seconds, onSelect }: Props) {
   return (
     <section aria-label={t('timeStrip.captionRanges')} data-testid="caption-ranges" className="grid gap-1 border-t pt-2">
       <p className="text-xs text-muted-foreground">{t('timeStrip.captionRanges')}</p>
-      <ul className="grid max-h-[5.5rem] grid-cols-[max-content_minmax(0,1fr)] gap-y-0.5 overflow-auto">
+      <ul className="grid grid-cols-[max-content_minmax(0,1fr)] gap-y-0.5">
         {ranges.map(({ index, from, to, text }) => {
           const active = seconds >= from && seconds < to
           const timing = formatCaptionRange(from, to)
