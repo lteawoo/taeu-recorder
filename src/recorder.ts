@@ -30,7 +30,7 @@ export async function startRecorder(page: Page, file: string, size: { width: num
   let stderr = ''
   let processError: Error | null = null
   child.stderr.on('data', (chunk) => {
-    stderr += chunk
+    stderr = (stderr + chunk).slice(-8192)
   })
   child.on('error', (error) => {
     processError = error
@@ -89,7 +89,6 @@ export async function startRecorder(page: Page, file: string, size: { width: num
       child.stdin.once('close', done)
       child.stdin.once('error', done)
       stopController.signal.addEventListener('abort', done, { once: true })
-      void exited.then(done)
     })
 
   try {

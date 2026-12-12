@@ -33,6 +33,8 @@ jobs:
           echo "tag=$expected" >> "$GITHUB_OUTPUT"
 
   build:
+    permissions:
+      contents: read
     name: Build (${{ matrix.name }})
     needs: prepare
     strategy:
@@ -81,6 +83,12 @@ jobs:
           npm ci
           npm run dist
 
+      - name: Verify installer and bundled runtime
+        env:
+          CHECK_RUNNER: ${{ runner.environment }}
+          GH_TOKEN: ${{ github.token }}
+        run: node studio/scripts/check-install.mjs
+
       - name: Collect installer and compute SHA-256
         env:
           BUNDLE_DIR: ${{ matrix.dir }}
@@ -128,9 +136,9 @@ jobs:
           {
             echo "## Install"
             echo ""
-            echo "- **Windows (x64)**: download \`taeu-recorder_*_x64-setup.exe\`. On the unsigned warning choose **More info -> Run anyway**."
-            echo "- **macOS (Homebrew)**: \`brew install --cask lteawoo/tap/taeu-recorder\` (clears quarantine during install; Apple Silicon & Intel)."
-            echo "- **macOS (DMG)**: download \`taeu-recorder_*_aarch64.dmg\` (Apple Silicon) or \`taeu-recorder_*_x64.dmg\` (Intel) and drag **taeu-recorder** to Applications. Direct DMG downloads require clearing quarantine once: \`xattr -cr /Applications/taeu-recorder.app\` (or allow it in **System Settings -> Privacy & Security**)."
+            echo "- **Windows (x64)**: download \`taeu-recorder_*_x64-setup.exe\`. Check its SHA-256 against the list below."
+            echo "- **macOS (Homebrew)**: \`brew install --cask lteawoo/tap/taeu-recorder\` (Apple Silicon and Intel)."
+            echo "- **macOS (DMG)**: download \`taeu-recorder_*_aarch64.dmg\` (Apple Silicon) or \`taeu-recorder_*_x64.dmg\` (Intel) and drag **taeu-recorder** to Applications."
             echo "- Each installer bundles its own Node runtime and FFmpeg."
             echo ""
             echo "## SHA-256"
