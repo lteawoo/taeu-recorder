@@ -1,3 +1,4 @@
+import { Library } from '@/components/Library'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { explorePrompt } from '@/agents/prompts'
 import type { AgentTarget, Suggestion } from '@/agents/target'
@@ -223,6 +224,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
 
   const prepareAgent = useCallback(async (review = false) => {
     if (!dir || !engineRoot || savingSnapshot || project.diskChanged) return false
+    setNotice(null)
+    setCompletion('')
     setSavingSnapshot(true)
     try {
       if (!(await prepare())) return false
@@ -244,6 +247,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
       setLogOpen(true)
       localStorage.setItem(LOG_OPEN_KEY, 'true')
     }
+    if (job.kind === 'render' && (job.range || job.translation)) return
     if (ok && (job.kind === 'record' || job.kind === 'render')) setExampleRendered(job.kind === 'render')
     if (job.kind === 'render' && ok) {
       setCaptionSelection(null)
@@ -450,7 +454,10 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
       <div className="flex h-screen flex-col overflow-hidden">
       <TopBar
         languages={view?.languages ?? []}
-        history={dir && engineRoot && <ProjectHistory key={dir} dir={dir} engineRoot={engineRoot}
+        history={<>
+          {engineRoot && <Library key={dir ?? ''} root={engineRoot} dir={dir} view={view} engine={engine}
+            busy={busy} dirty={project.dirty || !!project.recovery} imported={show} />}
+          {dir && engineRoot && <ProjectHistory key={dir} dir={dir} engineRoot={engineRoot}
           dirty={project.dirty || !!project.recovery} busy={busy} open={historyOpen} onOpen={setHistoryOpen}
           notify={notify} onNotify={(enabled) => {
             setNotify(enabled)
@@ -463,6 +470,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             refreshPreview()
             setCompletion('')
           }} />}
+        </>}
         recent={recent}
         onRecent={(folder) => void openProject(folder)}
         onDuplicate={() => void duplicateProject()}
