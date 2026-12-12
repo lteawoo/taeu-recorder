@@ -1,4 +1,4 @@
-import { Download, ChevronDown, Folders, Clapperboard, Copy, Film, FolderOpen, FolderPlus, Image, Keyboard, LoaderCircle, Save, Settings, Square, Redo2, RotateCcw, Undo2, Video } from 'lucide-react'
+import { Download, ChevronDown, Folders, Clapperboard, Copy, FolderOpen, FolderPlus, Keyboard, LoaderCircle, Save, Settings, Square, Redo2, RotateCcw, Undo2, Video } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { APP_VERSION, REPO_URL } from '@/about'
 import { ActionMenu, copyText } from '@/components/ActionMenu'
@@ -11,6 +11,8 @@ import { t } from '@/i18n'
 import type { EngineJob } from '@/run/useEngine'
 
 interface Props {
+  onExport: () => void
+  onFiles: () => void
   onFinal: () => void
   onOutput: () => void
   languages: string[]
@@ -48,7 +50,7 @@ function RunIcon({ active, children }: { active: boolean; children: ReactNode })
 
 const Divider = () => <div className="mx-1.5 h-5 w-px bg-border" />
 
-export function TopBar({ onFinal, onOutput, languages, history, recent, onRecent, onDuplicate, onCheck, projectDir, ready, dirty, busy, job, selectedScene, onOpen, onExample, onNew, onSettings, onOpenLink, onReveal, canUndo, canRedo, onHistory, onSave, onDiscard, onRun, onStop }: Props) {
+export function TopBar({ onExport, onFiles, onFinal, onOutput, languages, history, recent, onRecent, onDuplicate, onCheck, projectDir, ready, dirty, busy, job, selectedScene, onOpen, onExample, onNew, onSettings, onOpenLink, onReveal, canUndo, canRedo, onHistory, onSave, onDiscard, onRun, onStop }: Props) {
   const recordingAll = job?.kind === 'record' && job.scenes.length === 0
   const blocked = !ready || busy
 
@@ -82,6 +84,7 @@ export function TopBar({ onFinal, onOutput, languages, history, recent, onRecent
             <Button size="icon-sm" variant="ghost" aria-label={t('project.menu')} title={t('project.menu')} disabled={busy}><Folders /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="max-w-[70vw]">
+            <DropdownMenuItem onSelect={onFiles}>{t('export.projects')}</DropdownMenuItem>
             <DropdownMenuItem onSelect={onExample}>{t('welcome.example.title')}</DropdownMenuItem>
             <DropdownMenuItem disabled={!ready || dirty} onSelect={onDuplicate}>{t('project.duplicate')}</DropdownMenuItem>
             {languages.map((language) =>
@@ -155,21 +158,22 @@ export function TopBar({ onFinal, onOutput, languages, history, recent, onRecent
           </RunIcon>
           {t('topbar.recordAll')}
         </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="sm" disabled={!ready} className="bg-teal-300 text-zinc-950 hover:bg-teal-200">
-              <RunIcon active={job?.kind === 'render'}><Download /></RunIcon>
-              {t('workspace.export')}<ChevronDown />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled={blocked} onSelect={() => onRun({ kind: 'render' })}><Film />{t('workspace.mp4')}</DropdownMenuItem>
-            <DropdownMenuItem disabled={blocked} onSelect={() => onRun({ kind: 'render', gif: true })}><Image />{t('workspace.gif')}</DropdownMenuItem>
-            <DropdownMenuSeparator />
+        <div className="flex items-center gap-px">
+          <Button size="sm" data-testid="library" disabled={blocked} className="rounded-r-none bg-teal-300 text-zinc-950 hover:bg-teal-200" onClick={onExport}>
+            <RunIcon active={job?.kind === 'render'}><Download /></RunIcon>
+            {t('workspace.export')}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon-sm" disabled={!ready} title={t('export.more')} aria-label={t('export.more')}
+                className="rounded-l-none bg-teal-300 text-zinc-950 hover:bg-teal-200"><ChevronDown /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={onFinal}><Clapperboard />{t('workspace.last')}</DropdownMenuItem>
             <DropdownMenuItem onSelect={onOutput}><FolderOpen />{t('workspace.folder')}</DropdownMenuItem>
           </DropdownMenuContent>
-        </DropdownMenu>
+          </DropdownMenu>
+        </div>
         {job && <Button variant="ghost" size="sm" className="text-red-300 hover:text-red-200" disabled={job === null} onClick={onStop}>
           <Square />
           {t('topbar.stop')}

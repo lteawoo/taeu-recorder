@@ -14,6 +14,7 @@ import { useEnvironment } from '@/setup/useEnvironment'
 export type SettingsTab = 'general' | 'about' | 'environment' | 'update'
 
 interface Props {
+  general: ReactNode
   tab: SettingsTab
   onTab: (tab: SettingsTab) => void
   onBack: () => void
@@ -160,7 +161,7 @@ function Update({ onOpenLink }: { onOpenLink: (url: string) => void }) {
 }
 
 /** 앱 정보, 실행 환경, 업데이트를 보는 화면. 창을 띄우지 않고 작업 화면 자리를 대신한다 */
-export function SettingsPage({ tab, onTab, onBack, onOpenLink }: Props) {
+export function SettingsPage({ general, tab, onTab, onBack, onOpenLink }: Props) {
   const env = useEnvironment()
   const current = MENU.find((item) => item.id === tab) ?? MENU[0]
 
@@ -188,7 +189,7 @@ export function SettingsPage({ tab, onTab, onBack, onOpenLink }: Props) {
       <div className="min-w-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid w-full max-w-2xl gap-6 px-8 py-8">
           <h1 className="text-lg font-semibold">{t(current.label)}</h1>
-          {tab === 'general' && <General />}
+          {tab === 'general' && <><General />{general}</>}
           {tab === 'about' && <About node={env.node} onOpenLink={onOpenLink} />}
           {tab === 'environment' && <Checklist env={env} />}
           {tab === 'update' && <Update onOpenLink={onOpenLink} />}

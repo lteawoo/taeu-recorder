@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button'
 import { Library } from '@/components/Library'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { explorePrompt } from '@/agents/prompts'
@@ -120,6 +121,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   })
   const [exampleDir, setExampleDir] = useState<string | null>(null)
   const [exampleRendered, setExampleRendered] = useState(false)
+  const [library, setLibrary] = useState<'export' | 'files' | 'storage' | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [completion, setCompletion] = useState('')
   const [notify, setNotify] = useState(() => localStorage.getItem('studio.notify') === 'true')
@@ -466,6 +468,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   return (
       <div className="flex h-screen flex-col overflow-hidden">
       <TopBar
+        onExport={() => setLibrary('export')}
+        onFiles={() => setLibrary('files')}
         onFinal={() => { setTab('properties'); setFinalOpen(true) }}
         onOutput={() => {
           if (dir && view) bridge.reveal(joinPath(dir, 'out', view.name + '.mp4')).catch(error => setNotice(t('app.revealFailed', { error: String(error) })))
@@ -473,13 +477,11 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
         languages={view?.languages ?? []}
         history={<>
           {engineRoot && <Library key={'library-' + dir} root={engineRoot} dir={dir} view={view} engine={engine}
+            panel={library} close={() => setLibrary(null)}
             busy={busy} dirty={project.dirty || !!project.recovery} imported={show} />}
           {dir && engineRoot && <ProjectHistory key={'history-' + dir} dir={dir} engineRoot={engineRoot}
-          dirty={project.dirty || !!project.recovery} busy={busy} open={historyOpen} onOpen={setHistoryOpen}
-          notify={notify} onNotify={(enabled) => {
-            setNotify(enabled)
-            localStorage.setItem('studio.notify', String(enabled))
-          }}
+          labels={new Map(view?.timeline.flatMap(item => item.kind === 'scene' ? [[item.scene, item.section?.[1] || item.scene] as const] : []))}
+          dirty={project.dirty || !!project.recovery || drafts.size > 0} busy={busy} open={historyOpen} onOpen={setHistoryOpen}
           restored={() => {
             select(null)
             void project.reload()
@@ -527,7 +529,19 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
       {completion && <Completion message={completion} onDismiss={() => setCompletion('')} />}
       <Notices onClose={() => setNotice(null)} project={project} extra={notice} onSelect={select} />
       {settings !== null && engineRoot && (
-        <SettingsPage tab={settingsTab} onTab={setSettingsTab} onBack={() => setSettings(null)} onOpenLink={openLink} />
+        <SettingsPage general={<div className="mt-5 grid justify-items-start gap-4">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={notify} onChange={async e => {
+              const enabled = e.target.checked
+              if (enabled && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission().catch(() => {})
+              setNotify(enabled)
+              localStorage.setItem('studio.notify', String(enabled))
+            }}/>
+            {t('history.notify')}
+          </label>
+          {notify && (!('Notification' in window) || Notification.permission !== 'granted') && <p className="text-xs">{t('history.fallback')}</p>}
+          {dir && <Button size="sm" variant="outline" disabled={busy} onClick={() => setLibrary('storage')}>{t('export.storage')}</Button>}
+        </div>} tab={settingsTab} onTab={setSettingsTab} onBack={() => setSettings(null)} onOpenLink={openLink} />
       )}
       {settings === null && !dir && engineRoot && (
         <Welcome

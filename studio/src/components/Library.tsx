@@ -1,9 +1,8 @@
-import { PackageOpen } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { joinPath } from '@/lib/paths'
+import { useEffect, useRef, useState } from 'react'
 import { bridge } from '@/bridge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { t } from '@/i18n'
 import { engineJson } from '@/project/history'
 import type { ProjectView } from '@/project/document'
@@ -14,6 +13,8 @@ type Export = Extract<EngineJob, { kind: 'render' }>
 type Entry = { id: string; job: Export; state: 'pending' | 'active' | 'done' | 'failed' | 'stopped' }
 
 interface Props {
+  panel: 'export' | 'files' | 'storage' | null
+  close: () => void
   dir: string | null
   root: string
   view: ProjectView | null
@@ -23,13 +24,15 @@ interface Props {
   imported: (dir: string) => void
 }
 
-export function Library({ dir, root, view, engine, busy, dirty, imported }: Props) {
-  const [open, setOpen] = useState(false)
+export function Library({ panel, close, dir, root, view, engine, busy, dirty, imported }: Props) {
+
   const [working, setWorking] = useState(false)
   const [usage, setUsage] = useState<Usage>()
   const [message, setMessage] = useState('')
   const [queue, setQueue] = useState<Entry[]>([])
-  const [range, setRange] = useState('')
+  const [part, setPart] = useState(false)
+  const [first, setFirst] = useState(1)
+  const [last, setLast] = useState(0)
   const [translation, setTranslation] = useState('')
   const [cache, setCache] = useState(false)
   const [gif, setGif] = useState(false)
@@ -51,90 +54,111 @@ export function Library({ dir, root, view, engine, busy, dirty, imported }: Prop
     if (!parent) return
     const result = await command<string>(action, source, parent)
     if (action === 'import') {
-      setOpen(false)
+      close()
       imported(result)
     } else setMessage(result)
   })
+  useEffect(() => {
+    setMessage('')
+    if (panel === 'storage') void handle(refresh)
+  }, [panel])
+  const total = view?.timeline.length ?? 0
+  const end = Math.min(last || total, total)
+  const start = Math.min(first, end)
+  const job: Export = { kind: 'render', range: part ? start + '-' + end : '', translation, cache, gif }
+  const pending = queue.filter(e => e.state === 'pending')
+  const output = (item: Export) => view?.name + (item.translation ? '.' + item.translation : '') + (item.range ? '.part-' + item.range : '')
+  const entry = (): Entry => ({ id: crypto.randomUUID(), job, state: 'pending' })
   const run = () => handle(async () => {
-    for (const { id, job, state } of queue) {
-      if (state !== 'pending' || removed.current.has(id)) continue
-      const update = (next: Entry['state']) => setQueue((entries) => entries.map((e) => e.id === id ? { ...e, state: next } : e))
+    if (!dir) return
+    const batch = pending.length ? pending : [entry()]
+    const paths = batch.flatMap(e => ['.mp4', '.srt', ...(e.job.gif ? ['.gif'] : [])].map(ext => joinPath(dir, 'out', output(e.job) + ext)))
+    if ((await Promise.all(paths.map(path => bridge.exists(path)))).some(Boolean) && !window.confirm(t('export.overwrite'))) return
+    if (!pending.length) setQueue(entries => [...entries, ...batch])
+    for (const { id, job } of batch) {
+      if (removed.current.has(id)) continue
+      const update = (state: Entry['state']) => setQueue(entries => entries.map(e => e.id === id ? { ...e, state } : e))
       update('active')
       const result = await engine.run(job)
       update(result?.stopped ? 'stopped' : result?.ok ? 'done' : 'failed')
-      if (result?.stopped || !result) break
+      if (!result || result.stopped) break
     }
     removed.current.clear()
-    await refresh()
   })
-  const bounds = range.split('-').map(Number)
-  const valid = !range || (/^\d+-\d+$/.test(range) && bounds[0] >= 1 && bounds[1] >= bounds[0] && bounds[1] <= (view?.timeline.length ?? 0))
+  const options = view?.timeline.map((item, i) => <option key={i} value={i + 1}>{i + 1} · {item.kind === 'cover' ? item.title : item.scene}</option>)
   const progress = engine.progress
-  return <>
-    <Button size="icon-sm" variant="ghost" data-testid="library" disabled={busy}
-      title={t('lib.title')} aria-label={t('lib.title')} onClick={() => {
-        setOpen(true)
-        void handle(refresh)
-      }}><PackageOpen /></Button>
-    <Dialog open={open} onOpenChange={(next) => { if (!working) setOpen(next) }}>
-      <DialogContent aria-describedby={undefined} className="max-h-[90vh] overflow-y-auto text-sm sm:max-w-2xl">
-        <DialogTitle>{t('lib.title')}</DialogTitle>
-        <p className="text-xs text-muted-foreground">{t('lib.warning')}</p>
-        {dirty && <p className="text-amber-500">{t('history.dirty')}</p>}
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" data-testid="import" disabled={blocked}
-            onClick={() => { if (window.confirm(t('lib.trust'))) void transfer('import') }}>{t('lib.import')}</Button>
-          {view && (['pack', 'template'] as const).map((action) =>
-            <Button key={action} size="sm" variant="outline" disabled={blocked} data-testid={action}
-              onClick={() => void transfer(action)}>{t(`lib.${action}`)}</Button>)}
-        </div>
-        {message && <p role="status" className="select-text break-all rounded bg-muted p-2">{message}</p>}
-        {view && <>
-          <h3 className="border-t pt-3 font-semibold">{t('lib.queue')}</h3>
-          <div className="flex flex-wrap items-end gap-3 text-xs">
-            <label>{t('lib.range', { count: view.timeline.length })}
-              <Input data-testid="range" className="mt-1 w-32" placeholder={t('lib.all')} value={range}
-                aria-invalid={!valid} onChange={(e) => setRange(e.target.value)} />
-            </label>
-            <select className="h-9 rounded border bg-background px-2" aria-label={t('production.locale')} value={translation}
-              onChange={(e) => setTranslation(e.target.value)}>
-              <option value="">{t('lib.original')}</option>
-              {view.languages?.map((language) => <option key={language}>{language}</option>)}
-            </select>
-            <label className="flex h-9 items-center gap-1"><input checked={gif} type="checkbox"
-              onChange={(e) => setGif(e.target.checked)} />+ GIF</label>
-            <label className="flex h-9 items-center gap-1"><input checked={cache} type="checkbox"
-              onChange={(e) => setCache(e.target.checked)} />{t('lib.reuse')}</label>
-            <Button size="sm" disabled={blocked || !valid} data-testid="enqueue"
-              onClick={() => setQueue([...queue, { id: crypto.randomUUID(), job: { kind: 'render', gif, translation, range, cache }, state: 'pending' }])}>
-              {t('lib.add')}
-            </Button>
+  const selectStyle = 'min-w-0 flex-1 rounded-md border bg-background p-2 text-sm'
+  return <Dialog open={!!panel} onOpenChange={next => { if (!next && !working) close() }}>
+    <DialogContent aria-describedby={undefined} className="max-h-[90vh] overflow-y-auto text-sm sm:max-w-lg">
+      <DialogTitle>{t(panel === 'files' ? 'export.projects' : panel === 'storage' ? 'export.storage' : 'workspace.export')}</DialogTitle>
+      {message && <p role="status" className="select-text break-all rounded bg-muted p-2">{message}</p>}
+      {panel === 'files' && <>
+        {dirty && <p className="text-amber-400">{t('history.dirty')}</p>}
+        <Button variant="outline" data-testid="import" disabled={blocked}
+          onClick={() => { if (window.confirm(t('lib.trust'))) void transfer('import') }}>{t('lib.import')}</Button>
+        {view && (['pack', 'template'] as const).map(action =>
+          <Button key={action} variant="outline" disabled={blocked} data-testid={action}
+            onClick={() => { if (window.confirm(t('lib.warning'))) void transfer(action) }}>{t(`lib.${action}`)}</Button>)}
+      </>}
+      {panel === 'storage' && usage && <>
+        {(Object.keys(usage) as (keyof Usage)[]).map(key =>
+          <div key={key} className="flex justify-between"><span>{t(`lib.${key}`)}</span><span>{(usage[key] / 1048576).toFixed(2)} MiB</span></div>)}
+        <Button variant="outline" data-testid="clear-cache" disabled={busy || working || !usage.cache}
+          onClick={() => { if (dir && window.confirm(t('lib.confirm'))) void handle(async () => setUsage(await command<Usage>('clear', dir))) }}>{t('lib.clear')}</Button>
+      </>}
+      {panel === 'export' && view && <>
+        <fieldset disabled={working} className="grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-6 gap-y-4 border-t pt-5">
+          <span>{t('export.format')}</span>
+          <div className="flex flex-wrap items-center gap-2"><b>MP4</b><span className="text-muted-foreground">+ SRT</span>
+            <label className="ml-auto flex gap-2"><input checked={gif} type="checkbox" onChange={e => setGif(e.target.checked)}/>{t('export.gif')}</label>
           </div>
-          <p className="text-xs text-muted-foreground">{t('lib.hint')}</p>
-          <div className="max-h-48 overflow-y-auto">
-            {queue.map(({ id, job, state }) => <div key={id} className="flex items-center gap-3 border-b py-1" data-testid={'queue-' + state}>
-              <span className="flex-1">{job.range || t('lib.all')} · {job.translation || t('lib.original')} · MP4{job.gif && ' + GIF'}{job.cache && ' · ' + t('lib.reuse')}</span>
-              {t(`lib.${state}`)}
-              {state === 'active' && progress && ('percent' in progress ? progress.percent + '%' : progress.current + '/' + progress.total)}
-              {state !== 'active' && <Button variant="ghost" size="xs" onClick={() => {
-                if (working) removed.current.add(id)
-                setQueue((entries) => entries.filter((e) => e.id !== id))
-              }}>{t('fx.remove')}</Button>}
-            </div>)}
+          <span>{t('export.scope')}</span>
+          <div className="flex flex-wrap gap-2">
+            {[false, true].map(value => <Button key={String(value)} size="sm" variant="outline" aria-pressed={part === value}
+              className="aria-pressed:border-teal-400/50 aria-pressed:bg-teal-400/10 aria-pressed:text-teal-200"
+              onClick={() => setPart(value)}>{t(value ? 'export.part' : 'export.all')}</Button>)}
           </div>
-          <div className="flex gap-2">
-            <Button size="sm" data-testid="queue-start" disabled={blocked || !queue.some((e) => e.state === 'pending')} onClick={run}>{t('lib.start')}</Button>
-            {engine.running && <Button size="sm" variant="outline" onClick={engine.stop}>{t('lib.stop')}</Button>}
-          </div>
-          {usage && <div className="flex flex-wrap items-center gap-3 border-t pt-3 text-xs">
-            {(Object.keys(usage) as (keyof Usage)[]).map((key) => <span key={key}>{t(`lib.${key}`)} · {(usage[key] / 1048576).toFixed(2)} MiB</span>)}
-            <Button variant="outline" size="xs" data-testid="clear-cache" disabled={blocked || usage.cache === 0}
-              onClick={() => { if (dir && window.confirm(t('lib.confirm'))) void handle(async () => setUsage(await command<Usage>('clear', dir))) }}>
-              {t('lib.clear')}
-            </Button>
+          {part && <div className="col-span-2 flex min-w-0 items-center gap-2">
+            <select className={selectStyle} data-testid="range" aria-label={t('export.from')} value={start}
+              onChange={e => { const n = Number(e.target.value); setFirst(n); if (n > end) setLast(n) }}>{options}</select>
+            –
+            <select className={selectStyle} aria-label={t('export.to')} value={end}
+              onChange={e => { const n = Number(e.target.value); setLast(n); if (n < start) setFirst(n) }}>{options}</select>
           </div>}
-        </>}
-      </DialogContent>
-    </Dialog>
-  </>
+          <label htmlFor="export-lang">{t('export.language')}</label>
+          <select id="export-lang" className={selectStyle} value={translation} onChange={e => setTranslation(e.target.value)}>
+            <option value="">{t('lib.original')}</option>
+            {view.languages?.map(lang => <option key={lang} value={lang}>{lang}</option>)}
+          </select>
+          <details className="col-span-2 text-muted-foreground">
+            <summary className="cursor-pointer">{t('export.advanced')}</summary>
+            <label className="mt-3 flex gap-2"><input type="checkbox" checked={cache} onChange={e => setCache(e.target.checked)}/>{t('export.reuse')}</label>
+          </details>
+        </fieldset>
+        {queue.length > 0 && <div className="max-h-48 overflow-y-auto border-t pt-2">
+          {queue.map(({ id, job, state }) => <div className="flex items-center gap-2 py-1 text-xs" key={id} data-testid={'queue-' + state}>
+            <span className="flex-1 truncate">{job.range || t('export.all')} · {job.translation || t('lib.original')} · MP4{job.gif && ' + GIF'}</span>
+            {t(`lib.${state}`)}
+            {state === 'active' && progress && ('percent' in progress ? progress.percent + '%' : progress.current + '/' + progress.total)}
+            {state !== 'active' && <Button variant="ghost" size="xs" onClick={() => {
+              if (working) removed.current.add(id)
+              setQueue(entries => entries.filter(e => e.id !== id))
+            }}>{t('fx.remove')}</Button>}
+          </div>)}
+        </div>}
+        <footer className="flex flex-wrap justify-end gap-2 border-t pt-4">
+          {working ? <Button variant="outline" disabled={!engine.running} onClick={engine.stop}>{t('lib.stop')}</Button> : <>
+            <Button variant="outline" disabled={busy || !total} data-testid="enqueue" onClick={() => {
+              if (pending.some(e => output(e.job) === output(job))) return setMessage(t('export.duplicate'))
+              setMessage('')
+              setQueue([...queue, entry()])
+            }}>{t('export.add')}</Button>
+            <Button className="bg-teal-300 text-zinc-950 hover:bg-teal-200" data-testid="queue-start" disabled={busy || !total} onClick={run}>
+              {pending.length ? t('export.start', { count: pending.length }) : t('workspace.export')}
+            </Button>
+          </>}
+        </footer>
+      </>}
+    </DialogContent>
+  </Dialog>
 }
