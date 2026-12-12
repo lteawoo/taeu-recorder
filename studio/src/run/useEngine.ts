@@ -5,7 +5,7 @@ import { joinPath } from '@/lib/paths'
 import { type EngineProgress, parseProgressLine } from '@/run/progress'
 import { useRunner } from '@/run/useRunner'
 
-export type Review = { id: string; scene: string; until?: number; expected?: string }
+export type Review = { draftDir?: string; id: string; scene: string; until?: number; expected?: string }
 export type EngineJob = { kind: 'record'; scenes: string[]; retries?: number; review?: Review & { action: 'preview' | 'adopt' | 'discard' } } | { kind: 'render'; gif?: boolean; translation?: string; range?: string; cache?: boolean } | { kind: 'login' }
 
 export interface EngineResult {
@@ -67,8 +67,8 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
         cliArgs.push('--progress')
       }
       if (next.kind === 'record' && next.review) {
-        const { action, scene, id, until, expected } = next.review
-        cliArgs.splice(0, cliArgs.length, joinPath(engineRoot, 'src', 'sceneReview.ts'), action, projectDir, scene, id)
+        const { action, scene, id, until, expected, draftDir } = next.review
+        cliArgs.splice(0, cliArgs.length, joinPath(engineRoot, 'src', 'sceneReview.ts'), action, draftDir ?? projectDir, scene, id)
         if (action === 'preview') cliArgs.push(until?.toString() ?? '', expected ?? '', '--live')
       }
       const live = next.kind === 'record' && next.review?.action === 'preview'

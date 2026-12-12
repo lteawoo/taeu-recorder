@@ -1,3 +1,4 @@
+import type { SceneDraft } from '@/agents/useSceneDraft'
 import { type Workflow, workflowPrompt, workflows } from '@/agents/workflow'
 import { LoaderCircle, MessageSquarePlus, Send, Square, Target, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -16,6 +17,7 @@ import { captureTimelineTarget } from '@/lib/liveTimeline'
 import type { ProjectView } from '@/project/document'
 
 interface Props {
+  sceneDraft: SceneDraft
   agent: AgentState
   view: ProjectView
   /** 요청을 맡길 범위. null이면 프로젝트 전체 */
@@ -38,7 +40,7 @@ function placeholder(target: AgentTarget | null) {
   return target ? t('agent.placeholder.item') : t('agent.placeholder.project')
 }
 
-export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocked }: Props) {
+export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onApply, blocked }: Props) {
   const { settings, provider, update } = agent
   const [workflow, setWorkflow] = useState<Workflow | ''>('')
   const [language, setLanguage] = useState('en')
@@ -47,9 +49,21 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
   const label = target ? targetLabel(view, target) : null
   const scoped = label === null ? null : target
   const lostPlayhead = !!(target?.kind === 'item' && target.playhead && !label)
-  const task = target ? '' : workflow
+  const pending = sceneDraft.pending
+  const selected = scoped?.kind === 'item' ? view.timeline[scoped.item] : null
+  const intent = pending ?? (selected?.kind === 'scene' && scoped?.kind === 'item'
+    ? { previous: selected.scene, index: scoped.item, seconds: scoped.playhead?.seconds } : null)
+  const [automatic, setAutomatic] = useState(true)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const last = agent.lastEdit
+  const task = target || intent ? '' : workflow
+  useEffect(() => {
+    if (sceneDraft.focusKey) input.current?.focus()
+  }, [sceneDraft.focusKey])
+  useEffect(() => { setPrompt('') }, [agent.conversationId])
+
   const validLanguage = /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/.test(language)
-  const canRun = (task !== 'translate' || validLanguage) && !lostPlayhead && !blocked && !agent.running && provider.enabled && (task !== '' || prompt.trim() !== '') && agent.model !== ''
+  const canRun = (!!pending || !last?.draftId) && (task !== 'translate' || validLanguage) && (!lostPlayhead || !!pending) && !blocked && !agent.running && provider.enabled && (task !== '' || prompt.trim() !== '') && agent.model !== ''
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight })
@@ -58,6 +72,11 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
   const submit = () => {
     if (canRun) {
       const request = prompt.trim() || (task ? t(`production.${task}`) : '')
+      if (intent) {
+        void sceneDraft.submit(intent, request, automatic)
+        setPrompt('')
+        return
+      }
       const instruction = task ? workflowPrompt(task, view.name, request, language) : request
       void agent.run({
         request: task ? t(`production.${task}`) + ' · ' + (task === 'translate' ? language + ' ' : '') + prompt : request,
@@ -78,7 +97,7 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
       <div className="grid min-w-0 shrink-0 gap-2 border-b p-3">
         <div className="flex min-w-0 gap-2">
           <Field label="CLI" className="min-w-0 flex-1">
-            <Select value={settings.providerId} onValueChange={(providerId) => update({ providerId })}>
+            <Select disabled={blocked || agent.running} value={settings.providerId} onValueChange={(providerId) => update({ providerId })}>
               <SelectTrigger size="sm" className="w-full" aria-label="CLI">
                 <SelectValue />
               </SelectTrigger>
@@ -132,7 +151,10 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
             onChange={(event) => update({ customModel: event.target.value })}
           />
         )}
-        <Field label={t('agent.access')} className="min-w-0">
+        {intent ? <label className="flex items-center gap-2 text-xs">
+          <input type="checkbox" data-testid="auto-trial" checked={automatic} disabled={blocked || agent.running}
+            onChange={e => setAutomatic(e.target.checked)} />{t('draft.auto')}
+        </label> : <Field label={t('agent.access')} className="min-w-0">
           <Select value={settings.access} onValueChange={(access) => update({ access: access as typeof settings.access })}>
             <SelectTrigger size="sm" className="w-full min-w-0" aria-label={t('agent.access')}>
               <SelectValue />
@@ -142,11 +164,11 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
               <SelectItem value="run">{t('agent.access.run')}</SelectItem>
             </SelectContent>
           </Select>
-        </Field>
-        {settings.access === 'files' && !provider.capabilities.filesOnlyEdit && (
+        </Field>}
+        {(intent || settings.access === 'files') && !provider.capabilities.filesOnlyEdit && (
           <p className="text-xs leading-5 text-amber-200/90">{t('agent.access.filesUnrestrictedWarning', { name: provider.label })}</p>
         )}
-        {settings.access === 'run' && (
+        {!intent && settings.access === 'run' && (
           <p className="text-xs leading-5 text-amber-200/90">
             {provider.capabilities.restrictRunToEngine ? t('agent.access.warning') : t('agent.access.runUnrestrictedWarning', { name: provider.label })}
           </p>
@@ -154,7 +176,7 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
         <Field label={t('agent.conversation')} className="min-w-0">
           <Select
             value={agent.conversationId ?? NEW_CONVERSATION}
-            disabled={agent.running}
+            disabled={agent.running || !!pending}
             onValueChange={(id) => {
               if (id === NEW_CONVERSATION) {
                 agent.startNew()
@@ -182,7 +204,7 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
       </div>
 
       <div ref={scroller} data-testid="agent-entries" className="grid min-h-0 flex-1 content-start gap-2.5 overflow-y-auto p-3">
-        {agent.entries.length === 0 && (
+        {!intent && agent.entries.length === 0 && (
           <p className="text-xs leading-5 text-muted-foreground">
             {t('agent.intro')}
           </p>
@@ -196,7 +218,7 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
       <div className="grid shrink-0 gap-2 border-t p-3">
         <div data-testid="agent-target" className="flex min-h-6 items-center gap-1.5 text-xs">
           <Target className="size-3.5 shrink-0 text-sky-300" />
-          {scoped || lostPlayhead ? (
+          {pending ? <span className="truncate rounded-md bg-accent px-2 py-0.5 font-medium">{pending.previous || t('draft.new')}</span> : scoped || lostPlayhead ? (
             <>
               <span className="min-w-0 truncate rounded-md bg-accent px-2 py-0.5 font-medium">{label ?? t('agent.targetGone')}</span>
               <span className="min-w-0 flex-1 truncate text-muted-foreground">{isSuggest(scoped) ? t('agent.scope.suggest') : t('agent.scope.item')}</span>
@@ -208,7 +230,16 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
             <span className="text-muted-foreground">{t('agent.scope.project')}</span>
           )}
         </div>
-        {!target && <div className="flex gap-2">
+        {last && !agent.running && !blocked && <div className="flex flex-wrap gap-1">
+          {!pending && last.status === 'stopped' && <span className="self-center text-xs text-amber-300">{t('draft.stopped')}</span>}
+          {last.snapshot && !pending && <Button variant="outline" size="xs" onClick={() => sceneDraft.compare(last.snapshot!)}>{t('history.title')}</Button>}
+          {last.draftId && !pending && <Button size="xs" variant="outline" onClick={() => { setPrompt(last.request); void sceneDraft.reopen(last.draftId!) }}>
+            {t(agent.canResume ? 'draft.resume' : 'draft.reopen')}</Button>}
+          {(!last.draftId || pending || sceneDraft.error) && (last.status !== 'done' || pending && sceneDraft.phase === 'failed') && <Button variant="outline" size="xs"
+            onClick={() => { setPrompt(last.request); input.current?.focus() }}>{t('draft.recall')}</Button>}
+        </div>}
+        {!pending && sceneDraft.error && <span role="alert" className="text-xs text-destructive">{sceneDraft.error}</span>}
+        {!target && !pending && <div className="flex gap-2">
           <select className="min-w-0 flex-1 rounded border bg-background p-1 text-xs" aria-label={t('production.task')}
             data-testid="workflow" value={task} onChange={(e) => setWorkflow(e.target.value as Workflow | '')}>
             <option value="">{t('production.task')}</option>
@@ -219,10 +250,10 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
         </div>}
         {task && <p className="text-xs text-muted-foreground">{t(`production.${task}Hint`)}</p>}
         <Textarea
-          aria-label={t('agent.request')}
+          ref={input} data-testid="agent-prompt" aria-label={t('agent.request')}
           rows={3}
           className="max-h-48 min-h-20 resize-none"
-          placeholder={placeholder(scoped)}
+          placeholder={pending && !pending.previous ? t('draft.placeholder') : placeholder(scoped)}
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
           onKeyDown={(event) => {
@@ -232,20 +263,20 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
           }}
         />
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={agent.startNew} disabled={agent.running || (agent.conversationId === null && agent.entries.length === 0)}>
+          <Button variant="ghost" size="sm" onClick={agent.startNew} disabled={!!pending || agent.running || (agent.conversationId === null && agent.entries.length === 0)}>
             <MessageSquarePlus />
             {t('agent.newConversation')}
           </Button>
-          <span className="flex-1 text-right text-xs text-muted-foreground">Ctrl+Enter</span>
+          <span className="flex-1 text-right text-xs text-muted-foreground">{!intent && 'Ctrl+Enter'}</span>
           {agent.running ? (
             <Button variant="destructive" size="sm" onClick={agent.stop}>
               <Square />
               {t('topbar.stop')}
             </Button>
           ) : (
-            <Button size="sm" onClick={submit} disabled={!canRun}>
+            <Button size="sm" data-testid="agent-send" onClick={submit} disabled={!canRun}>
               <Send />
-              {t('agent.run')}
+              {t(intent ? automatic ? 'draft.send' : 'draft.generate' : 'agent.run')}
             </Button>
           )}
         </div>

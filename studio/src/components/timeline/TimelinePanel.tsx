@@ -1,5 +1,6 @@
+import type { SceneDraft } from '@/agents/useSceneDraft'
 import { editPlan } from '@/lib/editPreview'
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { usePanelSize } from '@/components/PanelResize'
 import { AlertTriangle, Clapperboard, ListChecks, Copy, ClipboardPaste, FileCode2, LoaderCircle, Plus, RectangleHorizontal, Settings2 } from 'lucide-react'
 import { ActionMenu } from '@/components/ActionMenu'
@@ -16,6 +17,9 @@ import type { ProjectFiles } from '@/project/useProjectFiles'
 import type { Problem } from '@/project/validate'
 
 interface Props {
+  pending: SceneDraft['pending']
+  onNewScene: () => void
+  reviewOpen: boolean
   onCopy: (indices: number[]) => ReturnType<typeof copyItems>
   onPaste: (items: ReturnType<typeof copyItems>) => void
   projectDir: string
@@ -39,7 +43,7 @@ interface Props {
 }
 
 export function TimelinePanel({
-  projectDir, onCopy, onPaste,
+  projectDir, onCopy, onPaste, pending, onNewScene, reviewOpen,
   view,
   files,
   problems,
@@ -83,8 +87,13 @@ export function TimelinePanel({
   const toggle = (index: number) => setChecked((rows) => rows.includes(index)
     ? rows.filter((row) => row !== index) : [...rows, index])
 
+  const placeholder = pending && !pending.previous && <div data-testid="pending-scene"
+    ref={node => { node?.scrollIntoView({ block: 'nearest' }) }}
+    className="mx-1 flex items-center gap-2 rounded-lg border border-dashed border-teal-300/50 bg-teal-300/10 p-3 text-sm text-teal-200">
+    <Clapperboard className="size-4"/><span className="truncate">{pending.candidate?.title || t('draft.new')}</span>
+  </div>
   return (
-    <aside style={{ width: `min(${panel.size}px, calc(45vw - 185px))` }} className="@container relative flex shrink-0 flex-col border-r">
+    <aside inert={!!pending} style={{ width: `min(${panel.size}px, calc(45vw - 185px))` }} className="@container relative flex shrink-0 flex-col border-r">
       {panel.separator}
       <button
         type="button"
@@ -129,6 +138,8 @@ export function TimelinePanel({
       >
       <div data-testid="timeline-list" className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-x-hidden overflow-y-auto p-1.5">
         {view.timeline.map((item, index) => (
+          <Fragment key={index}>
+          {pending?.index === index && placeholder}
           <TimelineRow
             projectDir={projectDir}
             key={index}
@@ -159,7 +170,9 @@ export function TimelinePanel({
             onRecord={item.kind === 'scene' && !busy && files.sceneFiles.includes(item.scene) ? () => onRecord(item.scene) : null}
             onAsk={() => onAsk(index)}
           />
+          </Fragment>
         ))}
+        {pending?.index === view.timeline.length && placeholder}
         {draftScenes.length > 0 && (
           <div data-testid="timeline-drafts" className="mt-2 grid gap-1 border-t border-dashed pt-2">
             <span className="px-2 text-[11px] font-medium text-muted-foreground">
@@ -234,9 +247,12 @@ export function TimelinePanel({
             <Plus />
             {t('timeline.cover')}
           </Button>
+          <Button variant="outline" size="sm" data-testid="new-scene" disabled={busy || reviewOpen} className="flex-1" onClick={onNewScene}>
+            <Plus />{t('timeStrip.sceneItem')}
+          </Button>
           <Select value="" onValueChange={onAddScene} disabled={files.sceneFiles.length === 0}>
-            <SelectTrigger size="sm" className="flex-1" aria-label={t('timeline.addScene')}>
-              <SelectValue placeholder={files.sceneFiles.length === 0 ? t('timeline.noSceneFiles') : t('timeline.addScene')} />
+            <SelectTrigger size="sm" className="w-8 justify-center px-1" title={t('draft.reuse')} aria-label={t('draft.reuse')}>
+              <span className="sr-only"><SelectValue placeholder={t('draft.reuse')} /></span>
             </SelectTrigger>
             <SelectContent>
               {files.sceneFiles.map((scene) => (

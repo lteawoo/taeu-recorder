@@ -1,3 +1,4 @@
+import type { SceneDraft } from '@/agents/useSceneDraft'
 import { usePanelSize } from '@/components/PanelResize'
 import { Compass, Palette, SlidersHorizontal, Sparkles } from 'lucide-react'
 import type { AgentTarget, Suggestion } from '@/agents/target'
@@ -19,6 +20,7 @@ import type { ProjectFiles } from '@/project/useProjectFiles'
 import type { SiteSetupState } from '@/project/useSiteSetup'
 
 interface Props {
+  sceneDraft: SceneDraft
   view: ProjectView
   files: ProjectFiles
   project: ProjectState
@@ -92,15 +94,15 @@ export function InspectorPanel(props: Props) {
       {panel.separator}
       <div className="flex h-10 shrink-0 items-center border-b px-2">
         <TabsList className="h-7">
-          <TabsTrigger value="setup">
+          <TabsTrigger disabled={!!props.sceneDraft.pending} value="setup">
             <Compass />
             {t('tab.setup')}
           </TabsTrigger>
-          <TabsTrigger value="properties">
+          <TabsTrigger disabled={!!props.sceneDraft.pending} value="properties">
             <SlidersHorizontal />
             {t('tab.properties')}
           </TabsTrigger>
-          <TabsTrigger value="design">
+          <TabsTrigger disabled={!!props.sceneDraft.pending} value="design">
             <Palette />
             {t('tab.design')}
           </TabsTrigger>
@@ -141,7 +143,7 @@ export function InspectorPanel(props: Props) {
         <ThemeForm view={view} systems={systems} problems={themeProblems} edit={project.edit} onPreview={onPreview} onAsk={(group) => onAsk({ kind: 'theme', group })} />
       </TabsContent>
       <TabsContent value="agent" forceMount className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
-        <AgentPanel agent={agent} view={view} target={target} onClearTarget={onClearTarget} onApply={onApply} blocked={agentBlocked} />
+        <AgentPanel sceneDraft={props.sceneDraft} agent={agent} view={view} target={target} onClearTarget={onClearTarget} onApply={onApply} blocked={agentBlocked} />
       </TabsContent>
     </Tabs>
   )

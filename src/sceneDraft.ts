@@ -107,6 +107,8 @@ export function inspectDraft(root: string, id: string) {
   if (!item || !isScene(item)) throw Error('Invalid scene')
   const name = item.scene
   if (previous) {
+    if (isDeepStrictEqual(old.timeline[index], next.timeline[index]) &&
+      digest(root, [sceneFiles(name)[0]]) === digest(dir, [sceneFiles(name)[0]])) throw Error('No scene changes')
     if (name !== previous || old.timeline[index]?.scene !== previous) throw Error('Wrong scene')
     old.timeline.splice(index, 1)
   } else if (old.timeline.some((row: { scene?: string }) => row.scene === name) ||
@@ -162,6 +164,15 @@ if (import.meta.main) {
   const [, , command, root, id, arg] = process.argv
   try {
     switch (command) {
+      case 'open': {
+        const base = location(root, id)
+        const meta: Base = JSON.parse(readFileSync(local(base, 'base.json'), 'utf8'))
+        if (!Number.isSafeInteger(meta.index) || meta.index < 0 || typeof meta.previous !== 'string' ||
+          (meta.previous && !/^[\w-]+$/.test(meta.previous))) throw Error('Invalid draft')
+        if (compare(root, meta.snapshot).changes.length || version(root, meta.previous) !== meta.version) throw Error('STALE')
+        console.log(JSON.stringify({ ...meta, id, dir: folder(base, 'project') }))
+        break
+      }
       case 'start': console.log(JSON.stringify(startDraft(root, Number(id), arg))); break
       case 'inspect': {
         const result = inspectDraft(root, id)
