@@ -32,7 +32,7 @@ export function Welcome({ onExample, onNew, onOpen }: Props) {
 
   return (
     <div data-testid="welcome" className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto grid w-full max-w-2xl gap-5 px-6 py-10">
+      <div className="mx-auto grid w-full max-w-3xl gap-6 px-6 py-7">
         <header className="flex items-start gap-3">
           <Clapperboard className="mt-1 size-6 shrink-0 text-sky-300" />
           <div className="grid flex-1 gap-1">
@@ -40,8 +40,6 @@ export function Welcome({ onExample, onNew, onOpen }: Props) {
             <p className="text-sm text-muted-foreground">{t('welcome.tagline')}</p>
           </div>
         </header>
-
-        <Checklist env={env} title={t('settings.environment')} />
 
         <section className="grid gap-2">
           <h2 className="text-sm font-medium">{t('welcome.start')}</h2>
@@ -51,6 +49,7 @@ export function Welcome({ onExample, onNew, onOpen }: Props) {
             <StartButton icon={<FolderOpen />} title={t('topbar.openProject')} note={t('welcome.open.note')} onClick={onOpen} />
           </div>
         </section>
+        <Checklist env={env} title={t('settings.environment')} />
       </div>
     </div>
   )

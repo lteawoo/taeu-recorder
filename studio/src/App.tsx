@@ -19,7 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { t, useLanguage } from '@/i18n'
 import { activeRecordingScene, inferAgentActivity } from '@/lib/liveTimeline'
 import { joinPath } from '@/lib/paths'
-import { prepareExample } from '@/project/example'
+import { exampleProjectDir, prepareExample } from '@/project/example'
 import { type ProjectView, duplicateItem, insertCover, insertScene, moveItem, removeItem, setCaptionAt, setCaptionOffset, setCaptionText, setCaptionUntil, setCoverSub, setCoverTitle, setThemeValue } from '@/project/document'
 import { type PreviewMode, themeGroups } from '@/project/themeFields'
 import { useProject } from '@/project/useProject'
@@ -88,6 +88,19 @@ export default function App() {
   )
 }
 
+function ExampleGuide({ recorded, rendered, onClose }: { recorded: boolean; rendered: boolean; onClose: () => void }) {
+  const step = rendered ? 'welcome.review' : recorded ? 'welcome.render' : 'welcome.record'
+  return (
+    <aside data-testid="example-guide" className="flex items-center gap-3 border-b bg-sky-400/5 px-4 py-2 text-xs">
+      <strong className="text-sky-300">{t('welcome.guide')}</strong>
+      <span className="flex-1">{t(step)}</span>
+      <button type="button" className="rounded px-2 py-1 text-muted-foreground hover:bg-accent" onClick={onClose}>
+        {t('welcome.dismiss')}
+      </button>
+    </aside>
+  )
+}
+
 function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const providerReadiness = useAgentReadiness()
   const [dir, setDir] = useState<string | null>(() => localStorage.getItem(DIR_KEY))
@@ -101,6 +114,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
       return []
     }
   })
+  const [exampleDir, setExampleDir] = useState<string | null>(null)
+  const [exampleRendered, setExampleRendered] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [tab, setTab] = useState<InspectorTab>('properties')
   const [designMode, setDesignMode] = useState<PreviewMode>('scene')
@@ -168,12 +183,6 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     bridge.projectsDir().then(setProjectsDir, () => {})
   }, [])
 
-  useEffect(() => {
-    if (!dir && import.meta.env.DEV && engineRoot) {
-      setDir(joinPath(engineRoot, 'examples', 'hello'))
-    }
-  }, [dir, engineRoot])
-
   const historyEnabled = Boolean(view && !settings && !creating)
   const handleHistory = useCallback((direction: 'undo' | 'redo') => {
     if (!historyEnabled || !(direction === 'undo' ? project.canUndo : project.canRedo)) return
@@ -204,6 +213,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
       setLogOpen(true)
       localStorage.setItem(LOG_OPEN_KEY, 'true')
     }
+    if (ok && (job.kind === 'record' || job.kind === 'render')) setExampleRendered(job.kind === 'render')
     if (job.kind === 'render' && ok) {
       setCaptionSelection(null)
       refreshPreview()
@@ -268,6 +278,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const keepEdits = () => project.dirty && !window.confirm(t('app.confirmDiscard'))
 
   const show = (next: string) => {
+    setExampleDir(null)
     setNotice(null)
     setSettings(null)
     localStorage.setItem(DIR_KEY, next)
@@ -343,11 +354,17 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   }
 
   const openExample = async () => {
-    if (!engineRoot || keepEdits()) {
-      return
-    }
+    if (!engineRoot || busy) return
+    const alreadyOpen = projectsDir && dir === exampleProjectDir(projectsDir) && view
+    if (!alreadyOpen && keepEdits()) return
     try {
-      show(await prepareExample(engineRoot))
+      const example = alreadyOpen ? dir : await prepareExample(engineRoot)
+      if (!alreadyOpen) {
+        show(example)
+        setExampleRendered(false)
+      }
+      setExampleDir(example)
+      setTab('properties')
     } catch (error) {
       setNotice(t('app.exampleFailed', { error: error instanceof Error ? error.message : String(error) }))
     }
@@ -405,6 +422,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
         selectedScene={selectedItem?.kind === 'scene' ? selectedItem.scene : null}
         onOpen={() => void openProject()}
         onNew={startNew}
+        onExample={() => void openExample()}
         onSettings={(tab) => {
           setSettingsTab(tab)
           setSettings(tab)
@@ -440,6 +458,13 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
         />
       )}
       {settings === null && dir && !view && !project.loadError && <Loading />}
+      {settings === null && dir && dir === exampleDir && project.dir === dir && view && (
+        <ExampleGuide
+          rendered={exampleRendered}
+          recorded={view.timeline.every((item) => item.kind !== 'scene' || files.takes[item.scene])}
+          onClose={() => setExampleDir(null)}
+        />
+      )}
       {settings === null && dir && view && (
         <SelectedCaption.Provider value={{ selection: captionSelection, clear: () => setCaptionSelection(null) }}>
         <div className="flex min-h-0 flex-1">

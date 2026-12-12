@@ -2,11 +2,69 @@
 
 [한국어](guide.ko.md)
 
-For people and AI agents who write scenes. It covers the project folder, what a scene can do, the commands for exploring a site and checking results, and the theme.
+[First video](../README.md#quick-start) · [Studio](#studio) · [Record and render commands](#two-passes) · [Project folder](#project-folder) · [Scene file](#scene-file) · [Theme](#theme)
 
-Commands are written as `tvr`. An agent started by the app can use `tvr` as is. From source, read it as `node src/cli.ts`.
+## Studio
+
+| Task | Where to work |
+|---|---|
+| Reorder scenes | Drag a row number in **Sequence** on the left. Right-click a scene to duplicate it. Both entries share the same take. |
+| Find a scene | In **Final video**, click a sequence item or a block on the **Video timeline** to jump to its start in the last render. |
+| Check caption timing | Hover over a bar for the text and start and end times. Click it to seek to the start and see its duration. Linked captions open in **Properties**. |
+| Adjust caption timing | Select a scene and open **Scene take**. Drag the middle of a caption bar to move it or either edge to resize it. |
+| Change styles | Preview frames, captions and covers in **Design**. Render again to check final styling and transitions. |
+
+### Captions and timing
+
+Click the seconds ruler or a mark to seek. A mark is a named point in the scene script. In **Scene take**, caption edges move in 0.1-second increments and snap to nearby marks and scene boundaries. Hold Alt (Option on macOS) to bypass snapping. Moving a mark-based start changes its offset and keeps the mark reference.
+
+Use **Insert at playhead** to add a caption at the current time. Duplicating a caption of at least 0.4 seconds splits its interval between two copies. Use **Project settings → Edit all captions** to change several captions in one undo step.
+
+### Playback and layout
+
+Use **− / +** to zoom and click the scale to fit the timeline. Drag panel dividers to resize or double-click to reset. In the preview, Space toggles playback. Left and Right seek by 0.1 seconds, or one second with Shift.
+
+Select a scene or caption and press Loop to repeat it. Esc exits fullscreen. The keyboard icon in the toolbar lists the shortcuts.
+
+**Preview edit** plays the trimmed take at the selected speed with the current caption text.
+
+### Editing and exporting scenes
+
+Scene thumbnails show the midpoint of each source take. Set the start and end in source seconds and the playback rate from 0.25× to 4× in Properties. Scene take shows the original recording. Rendering clips and retimes captions, mark references and SRT cues, then calculates transitions. This example uses four seconds of the take to produce a two-second scene.
+
+```yaml
+output: { width: 960, fps: 24, gifWidth: 480, gifFps: 10 }
+timeline:
+  - scene: search
+    trimStart: 1
+    trimEnd: 5
+    playbackRate: 2
+```
+
+In **Export settings**, choose Original, Demo, Guide or Compact, or set MP4 width and frame rate, GIF maximum width and GIF frame rate. Render creates MP4 and SRT files. GIF also creates the animation. CLI flags `--gif-width` and `--gif-fps` override project settings.
+
+| Preset | MP4 width / fps | GIF max width / fps |
+|---|---|---|
+| Original | Project settings | 960 / 15 |
+| Demo | 1920 / 30 | 960 / 15 |
+| Guide | 1280 / 30 | 800 / 12 |
+| Compact | 960 / 24 | 480 / 10 |
+
+In **Project settings**, use an even MP4 width of 120–7680 px and 1–120 fps. GIF supports a maximum width of 120–3840 px and 1–60 fps. Look in the project's `out/` folder for the results.
+
+### Saving and troubleshooting
+
+- **Undo an edit** within the current session. Studio keeps up to 100 steps, including design preset changes.
+- **Missing take?** Open **Manage projects → Check files**. Restore any missing script in `scenes/*.ts`. If only the take is missing, select and record the scene.
+- **Outdated final video or missing timeline?** Render again. Studio writes `out/<name>.timeline.json` alongside the MP4 so the timeline can show overlapping transitions.
+
+Studio automatically keeps a local recovery draft of unsaved project settings in the app or browser. Reopen the project to restore or discard it. Save, Record and Render write changes to `project.yml`.
+
+**Manage projects** lists recent projects and checks scene files and takes. Duplicate a saved project to create a sibling folder with the project configuration, scenes, site, assets, package files, take videos and timing metadata. Root-level `session.ts` and `site.md`, authentication state, hidden child files, symbolic links, installed dependencies, caches and rendered outputs are excluded.
 
 ## Two passes
+
+Commands are written as `tvr`. An agent started by the app can use `tvr` as is. From source, read it as `node src/cli.ts`.
 
 | Pass | What it holds | When it changes |
 |---|---|---|
@@ -166,43 +224,6 @@ theme:
     glowB: '#a78bfa'
     chromeTitle: demo.example
 ```
-
-## Studio editing and recovery
-
-Drag a row number to reorder the sequence. Right-click a row to duplicate it using the same source take. Duplicating a caption of at least 0.4 seconds divides its interval between the two copies. Use **Insert at playhead** in Scene take to insert text at the current time.
-
-**Preview edit** plays the trimmed take at the selected speed with live caption text. Render to review final styling and transitions. Frame presets and design groups support Undo. The keyboard icon opens the shortcuts.
-
-Studio automatically keeps a local recovery draft of unsaved project settings in the app or browser. Reopen the project to restore or discard it. Save, Record and Render write changes to `project.yml`.
-
-**Manage projects** lists recent projects and checks scene files and takes. Duplicate a saved project to create a sibling folder with the project configuration, scenes, site, assets, package files, take videos and timing metadata. Authentication state, hidden child files, symbolic links, installed dependencies, caches and rendered outputs are excluded.
-
-## Editing and exporting scenes
-
-Scene thumbnails show the midpoint of each source take. Set the start and end in source seconds and the playback rate from 0.25× to 4× in Properties. Scene take shows the original recording. Rendering clips and retimes captions, mark references and SRT cues, then calculates transitions. This example uses four seconds of the take to produce a two-second scene.
-
-```yaml
-output: { width: 960, fps: 24, gifWidth: 480, gifFps: 10 }
-timeline:
-  - scene: search
-    trimStart: 1
-    trimEnd: 5
-    playbackRate: 2
-```
-
-Select a scene or caption and press Loop in the preview to repeat it. Press Esc to exit fullscreen. In project settings, **Edit all captions** applies changes across scenes as a single undo step.
-
-In **Export settings**, choose Original, Demo, Guide or Compact, or set MP4 width and frame rate, GIF maximum width and GIF frame rate. Render creates MP4 and SRT files. GIF also creates the animation. CLI flags `--gif-width` and `--gif-fps` override project settings.
-
-## Preview timelines in Studio
-
-Use **− / +** to zoom and click the scale to fit the timeline. Drag panel dividers to resize or double-click to reset. In the preview, Space toggles playback. Left and Right seek by 0.1 seconds, or one second with Shift.
-
-In **Scene take**, drag the middle of a caption to move it without changing its length. Either edge can snap to a mark or scene boundary. Hold Alt (Option) while dragging to bypass snapping.
-
-Select a recorded scene and open **Scene take** to scrub the seconds ruler, jump to a mark, or drag a caption edge. Edges snap to 0.1 seconds. Moving a caption that starts at a mark changes its offset and keeps the mark reference. Save the project to write the changes to `project.yml`.
-
-The **Video timeline** in the **Final video** tab shows the last render, including any overlapping transitions. Click either a block below the video or its item in the sequence on the left to jump to the rendered start time. Hover over a caption bar for its full text and times. Select it to jump to its start, see its duration and open the matching card in Properties when available. In Scene take, select a bar to reveal its draggable edges. The matching `out/<name>.timeline.json` file is created alongside the MP4. Render older videos again to add the timeline.
 
 ## Good to know
 

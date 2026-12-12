@@ -1,7 +1,7 @@
 <div align="center">
   <img src="studio/src-tauri/icons/128x128.png" width="96" alt="">
   <h1>taeu-recorder</h1>
-  <p><b>Scripted product demo videos, recorded by AI.</b></p>
+  <p><b>Record browser scenes and add captions and covers to create a product demo.</b></p>
   <p>
     <a href="#install">Install</a> ·
     <a href="#quick-start">Quick start</a> ·
@@ -13,20 +13,17 @@
 
 ![Example video: the search box is zoomed while typing, a product is added and ordered, with captions and a section label on top](docs/images/demo.gif)
 
-Give it a URL and describe the scenes you want to show. taeu-recorder explores the site, writes the script, records a real browser and renders the result into one video.
-
-Instead of capturing your screen and editing the footage, what to click and what to show is kept as a script. When the UI changes, run it again and get the same video back.
+Each scene is a script of browser actions such as clicks, typing and zooms. When the site changes, update the script and record that scene again.
 
 ## Features
 
-- **Scripted recording**: the pointer moves, clicks ripple, inputs are zoomed and the important part gets a highlight ring. Waiting time such as loading is cut out.
-- **Edit without re-recording**: covers, captions and the section label are composited on top of the recorded scenes. Change the wording or the look and only render again.
-- **AI explores and records**: for a site it has never seen, the AI opens the pages, learns the screens and button names, writes the scenes, records them, looks at the frames and fixes what is off.
-- **Suggestions for copy and design**: pick one caption or one group of design settings, say "shorter", and choose from the candidates.
-- **Live design preview**: position, size and color of captions, labels and covers, previewed on top of your recorded scene.
-- **Plain files**: a project is a YAML timeline and TypeScript scenes in a folder. No server, no account of its own.
+- **Record** pointer movement, click ripples, zooms and highlights. AI can explore the site and write scene scripts for you.
+- **Arrange** covers and scenes in the sequence. Trim each scene and set its playback speed.
+- **Time captions** on the source take and check their positions on the final video timeline.
+- **Preview designs** for frames, captions and covers. Choose which AI suggestions to apply to text and styling.
+- **Render** an MP4 video with a separate SRT subtitle file. You can also export a GIF.
 
-![The app: timeline on the left, the rendered video in the middle, captions of the selected scene on the right](docs/images/studio.png)
+![Sequence on the left, final video and timeline in the center, caption properties on the right](docs/images/studio.png)
 
 ## Install
 
@@ -34,7 +31,7 @@ Instead of capturing your screen and editing the footage, what to click and what
 
 - Windows 10 or 11 (x64) or macOS (Apple Silicon / Intel).
 - Microsoft Edge or Google Chrome, used for recording.
-- One of Claude Code, Codex, or Antigravity CLI, signed in. It writes and fixes scenes. Editing captions, covers and design, and rendering, work without it.
+- To write or revise scenes with AI, sign in to Claude Code, Codex or Antigravity CLI. You can record, edit and render the example without an AI account.
 
 ### Download
 
@@ -59,15 +56,25 @@ The installer carries its own Node runtime and FFmpeg, so the PC needs nothing e
 
 ## Quick start
 
-1. **Open the app.** The start screen checks the environment and offers a button for anything that is missing.
-2. **Open the example.** It records a fake store with no server and no sign-in, so it is safe to run as often as you like. Press **Record all**, then **Render**.
-3. **Create a project** with a name and the URL you want to record.
-4. **Prepare the site** in the **Setup** tab: sign in through the browser window if the site needs it, then press **Explore with AI**. It only reads; it does not press buttons that change data.
-5. **Ask for a scene** in the **AI** tab with the scope set to **Explore and record too**, then press **Render**.
+### Make your first video with the demo store
+
+1. Choose **Open the example**. If a project is already open, use **Manage projects → Open the example** at the top right. Studio reuses your existing copy, including saved edits.
+2. Click **Record all**. When you see **Recording complete**, select `search` in the sequence on the left and open **Scene take** to watch the search.
+3. Click **Render**. When you see **Render complete**, open **Final video**. Look for a cover between the search and order scenes and a caption track below the video.
+4. Click a caption bar to jump to its start. Edit the text in **Properties** on the right and click **Render** again.
+5. Right-click the final video and choose **Show in folder**. The English example produces `out/hello.mp4` and `out/hello.srt`.
+
+![Start screen with Open the example, New project and Open project](docs/images/welcome.png)
+
+See the [Studio guide](docs/guide.md#studio) for caption timing, trimming, export settings and recovery.
+
+### Record your own site with AI
+
+1. Choose **New project** and enter a name and site URL. Use a test account for actions that change data.
+2. In **Setup**, sign in through the browser if needed, then click **Explore with AI**.
+3. In **AI**, choose **Explore and record too** and describe the scene. Review the take and click **Render**.
 
    > Zoom into the to-do input, add "Buy groceries", then mark the first item as done. Add captions.
-
-![The start screen: four environment checks with install buttons and sign-in commands, and three ways to start](docs/images/welcome.png)
 
 ## How it works
 

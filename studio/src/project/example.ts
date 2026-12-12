@@ -6,6 +6,10 @@ import { joinPath } from '@/lib/paths'
 const EXAMPLES = { en: 'hello', ko: 'hello-ko' }
 const FOLDERS = ['scenes', 'site']
 
+export function exampleProjectDir(parent: string) {
+  return joinPath(parent, EXAMPLES[getLanguage()])
+}
+
 /**
  * 엔진에 든 예제를 사용자의 프로젝트 자리로 복사하고 그 폴더를 돌려준다. 이미 있으면 그대로 둔다
  * <p>설치 폴더의 예제를 직접 열면 업데이트 때 작업물이 덮어써지므로 복사본을 연다
@@ -13,7 +17,7 @@ const FOLDERS = ['scenes', 'site']
 export async function prepareExample(engineRoot: string): Promise<string> {
   const example = EXAMPLES[getLanguage()]
   const source = joinPath(engineRoot, 'examples', example)
-  const target = joinPath(await bridge.projectsDir(), example)
+  const target = exampleProjectDir(await bridge.projectsDir())
   if (await bridge.exists(joinPath(target, 'project.yml'))) {
     return target
   }

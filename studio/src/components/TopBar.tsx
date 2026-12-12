@@ -22,6 +22,7 @@ interface Props {
   job: EngineJob | null
   selectedScene: string | null
   onOpen: () => void
+  onExample: () => void
   onNew: () => void
   /** 버전을 누르면 정보, 톱니바퀴를 누르면 일반으로 설정 화면을 연다 */
   onSettings: (tab: 'about' | 'general') => void
@@ -43,7 +44,7 @@ function RunIcon({ active, children }: { active: boolean; children: ReactNode })
 
 const Divider = () => <div className="mx-1.5 h-5 w-px bg-border" />
 
-export function TopBar({ recent, onRecent, onDuplicate, onCheck, projectDir, ready, dirty, busy, job, selectedScene, onOpen, onNew, onSettings, onOpenLink, onReveal, canUndo, canRedo, onHistory, onSave, onDiscard, onRun, onStop }: Props) {
+export function TopBar({ recent, onRecent, onDuplicate, onCheck, projectDir, ready, dirty, busy, job, selectedScene, onOpen, onExample, onNew, onSettings, onOpenLink, onReveal, canUndo, canRedo, onHistory, onSave, onDiscard, onRun, onStop }: Props) {
   const recordingAll = job?.kind === 'record' && job.scenes.length === 0
   const recordingScene = job?.kind === 'record' && job.scenes.length > 0
   const blocked = !ready || busy
@@ -78,6 +79,7 @@ export function TopBar({ recent, onRecent, onDuplicate, onCheck, projectDir, rea
             <Button size="icon-sm" variant="ghost" aria-label={t('project.menu')} title={t('project.menu')} disabled={busy}><Folders /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="max-w-[70vw]">
+            <DropdownMenuItem onSelect={onExample}>{t('welcome.example.title')}</DropdownMenuItem>
             <DropdownMenuItem disabled={!ready || dirty} onSelect={onDuplicate}>{t('project.duplicate')}</DropdownMenuItem>
             <DropdownMenuItem disabled={!ready} onSelect={onCheck}>{t('project.check')}</DropdownMenuItem>
             <DropdownMenuSeparator />
