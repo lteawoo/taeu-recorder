@@ -248,9 +248,10 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
       duration: total,
       segments: project.timeline.map((item, index) => {
         const { start, duration, overlap } = timing.segments[index]
+        const timingInfo = { start, duration, overlap, itemHash: item.itemHash }
         return isScene(item)
-          ? { kind: 'scene', scene: item.scene, start, duration, overlap }
-          : { kind: 'cover', title: item.cover.title, sub: item.cover.sub ?? '', start, duration, overlap }
+          ? { kind: 'scene', scene: item.scene, ...timingInfo }
+          : { kind: 'cover', title: item.cover.title, sub: item.cover.sub ?? '', ...timingInfo }
       }),
     }
     const metadata = path.join(output, 'timeline.json')

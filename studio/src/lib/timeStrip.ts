@@ -147,14 +147,22 @@ function groupItems(items: readonly TimelineIdentity[]): Map<string, number[]> {
   return groups
 }
 
-export function renderedItemIndices(segments: readonly RenderedSegment[], current: readonly TimelineIdentity[]): (number | null)[] {
+export function renderedItemIndices(segments: readonly RenderedSegment[], current: readonly TimelineIdentity[], projectChanged = false): (number | null)[] {
   const rendered = groupItems(segments)
   const live = groupItems(current)
   const mapped = segments.map((): number | null => null)
   for (const [key, positions] of rendered) {
     const now = live.get(key)
-    if (now?.length === positions.length) {
+    if (now?.length !== positions.length) continue
+    if (positions.length === 1 || !projectChanged) {
       positions.forEach((index, occurrence) => { mapped[index] = now[occurrence] })
+      continue
+    }
+    for (const index of positions) {
+      const hash = segments[index].itemHash
+      if (!hash || positions.some((other) => other !== index && segments[other].itemHash === hash)) continue
+      const matches = now.filter((candidate) => current[candidate].itemHash === hash)
+      if (matches.length === 1) mapped[index] = matches[0]
     }
   }
   return mapped
