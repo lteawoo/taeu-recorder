@@ -29,7 +29,12 @@ export async function drawOverlays(project: Project, overlays: Overlay[], onProg
     const key = createHash('sha1').update(JSON.stringify([css, project.size, overlay])).digest('hex').slice(0, 16)
     return path.join(dir, key + '.png')
   })
-  const missing = overlays.map((overlay, i) => ({ overlay, file: files[i] })).filter(({ file }) => !existsSync(file))
+  const pending = new Set<string>()
+  const missing = overlays.map((overlay, i) => ({ overlay, file: files[i] })).filter(({ file }) => {
+    if (pending.has(file) || existsSync(file)) return false
+    pending.add(file)
+    return true
+  })
   if (!missing.length) {
     return files
   }

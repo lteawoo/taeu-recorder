@@ -270,3 +270,13 @@ translations:
 ```
 
 `tvr render demo --translation ko` writes a separate .ko.mp4 and .ko.srt from the existing takes. Captured website text stays as recorded. Use `tvr review demo --translation ko` for a contact sheet and JSON timing report in out/.
+
+## Packages, exports and storage
+
+Open **Packages, exports and storage** from the toolbar. Save the project first. Save a package to a new folder under the chosen destination or save a reusable template without takes. To import either one, select the folder containing project.tvr and then a destination. Each import creates a new project. Import only trusted files. Scene and session scripts run when recording. A checksum detects damage and does not authenticate the author.
+
+Packages contain project.yml, site.md, session.ts, scene scripts, supported web files in site/ and assets/ (HTML, styles, JS, fonts, images and video), and optionally take.mp4 and take.json. Login storage, dependencies, external resources, AI history, cache, failure captures and exports stay behind. Check scripts, URLs, notes, assets and recordings for secrets before sharing. Restore custom dependencies and sign in again as needed.
+
+Add full or partial exports, then start the queue. Timeline numbers include covers and start at 1. For example, `tvr render demo --range 2-4 --cache` writes .part-2-4.mp4 and corresponding subtitles with a new time origin. Existing outputs with matching names are replaced. Stop pauses the remaining queue. Switching projects or quitting clears it.
+
+Caching stores lossless intermediate video and can take considerable space. Unchanged segments are reused on subsequent cached runs. Check disk usage in the same dialog. Clear cache removes generated segments, overlays and the filter graph. It keeps takes, snapshots, scripts and final videos.
