@@ -79,7 +79,7 @@ check(version)
 assert.equal(await checksum(join(project, 'project.yml')), before)
 console.log('Upgrade passed')
 if (win) {
-  const signature = run('powershell.exe', ['-NoProfile', '-Command', '(Get-AuthenticodeSignature -LiteralPath $env:INSTALLER).Status.ToString()'],
+  const signature = run('pwsh.exe', ['-NoProfile', '-Command', '(Get-AuthenticodeSignature -LiteralPath $env:INSTALLER).Status.ToString()'],
     { env: { ...process.env, INSTALLER: candidate } }).trim()
   console.log('Authenticode', signature)
   assert.ok(['NotSigned', 'Valid'].includes(signature))
