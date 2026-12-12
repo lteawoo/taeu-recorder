@@ -253,3 +253,20 @@ Snapshots in `.studio/snapshots` contain project.yml, scene scripts, session.ts 
 Select a recorded scene and expand **Scene effects** in Properties. Start and end are seconds in the original take. Positions and sizes are percentages. Zoom moves from X and Y to End X and End Y over the interval, with 0 and 100 at opposite ends of the available travel. Blur and mosaic follow the source through a zoom. Spotlight, arrow, callout and number stay on the screen. Check every sensitive region in the exported video before sharing. The preview approximates masks. Blur and mosaic can leave details recognizable.
 
 In Project settings, set brand text and color and add an intro or outro. Each card becomes an editable cover. Portrait export fits the entire composition inside a black 9∶16 frame (1080×1920 by default). Set output width to resize it. For a full-height recording, choose a vertical recording size before capture.
+
+## Planning, recovery and translations
+
+Clear the target in the AI tab and pick a task. Supply the audience and goal for a scenario and timed shot list. Failure diagnosis uses the scene script, failed.yml and failed.png. Final video review first samples the current render, then asks the agent to inspect the images, timestamps and SRT. Render again after editing. Check for sensitive information before using AI. Image support depends on the selected provider. Samples can miss brief issues. These tasks request file access and use the same snapshot and permission settings as other edits.
+
+Recording normally stops on failure. For a scene you know is safe to replay, select it and choose **Record scene with one retry** in the project menu. The CLI accepts `tvr record demo search --retries 1` or 2 retries for a single scene. On a timeout or transient connection issue it repeats preparation and recording in the same browser session. Make preparation reset the page. Browser and server changes persist. Avoid retries for actions that write data. A failed attempt leaves the previous take intact.
+
+Choose **Translate project** and supply a language code or add a dictionary to project.yml. Keys match original text exactly. Unlisted strings retain the original. Check the dictionary in Project history and choose **Render translation** from the project menu.
+
+```yaml
+translations:
+  ko:
+    Demo Store: 예제 상점
+    Search for what you need: 필요한 상품을 검색하세요
+```
+
+`tvr render demo --translation ko` writes a separate .ko.mp4 and .ko.srt from the existing takes. Captured website text stays as recorded. Use `tvr review demo --translation ko` for a contact sheet and JSON timing report in out/.

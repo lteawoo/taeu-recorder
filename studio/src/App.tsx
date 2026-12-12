@@ -5,7 +5,7 @@ import { useAgent } from '@/agents/useAgent'
 import { bridge, isTauri } from '@/bridge'
 import { SelectedCaption, type CaptionSelection } from '@/components/inspector/CaptionSelection'
 import { Completion, ProjectHistory } from '@/components/ProjectHistory'
-import { historyCommand, type Comparison } from '@/project/history'
+import { engineJson, historyCommand, type Comparison } from '@/project/history'
 import { InspectorPanel, type InspectorTab } from '@/components/inspector/InspectorPanel'
 import { NewProjectDialog } from '@/components/NewProjectDialog'
 import { SettingsPage, type SettingsTab } from '@/components/SettingsPage'
@@ -221,15 +221,16 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     }
   }, [notify])
 
-  const prepareAgent = useCallback(async () => {
+  const prepareAgent = useCallback(async (review = false) => {
     if (!dir || !engineRoot || savingSnapshot || project.diskChanged) return false
     setSavingSnapshot(true)
     try {
       if (!(await prepare())) return false
+      if (review) await engineJson(engineRoot, 'cli.ts', 'review', dir)
       snapshotId.current = await historyCommand<string>(engineRoot, dir, 'agent')
       return true
     } catch (e) {
-      setNotice(t('history.error') + ' ' + String(e))
+      setNotice(t(review ? 'production.reviewError' : 'history.error') + ' ' + String(e))
       return false
     } finally {
       setSavingSnapshot(false)
@@ -448,6 +449,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   return (
       <div className="flex h-screen flex-col overflow-hidden">
       <TopBar
+        languages={view?.languages ?? []}
         history={dir && engineRoot && <ProjectHistory key={dir} dir={dir} engineRoot={engineRoot}
           dirty={project.dirty || !!project.recovery} busy={busy} open={historyOpen} onOpen={setHistoryOpen}
           notify={notify} onNotify={(enabled) => {

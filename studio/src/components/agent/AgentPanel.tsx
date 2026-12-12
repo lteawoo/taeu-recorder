@@ -1,3 +1,4 @@
+import { type Workflow, workflowPrompt, workflows } from '@/agents/workflow'
 import { LoaderCircle, MessageSquarePlus, Send, Square, Target, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_EFFORT, DEFAULT_MODEL, providers } from '@/agents/providers'
@@ -39,12 +40,16 @@ function placeholder(target: AgentTarget | null) {
 
 export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocked }: Props) {
   const { settings, provider, update } = agent
+  const [workflow, setWorkflow] = useState<Workflow | ''>('')
+  const [language, setLanguage] = useState('en')
   const [prompt, setPrompt] = useState('')
   const scroller = useRef<HTMLDivElement>(null)
   const label = target ? targetLabel(view, target) : null
   const scoped = label === null ? null : target
   const lostPlayhead = !!(target?.kind === 'item' && target.playhead && !label)
-  const canRun = !lostPlayhead && !blocked && !agent.running && provider.enabled && prompt.trim() !== '' && agent.model !== ''
+  const task = target ? '' : workflow
+  const validLanguage = /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/.test(language)
+  const canRun = (task !== 'translate' || validLanguage) && !lostPlayhead && !blocked && !agent.running && provider.enabled && (task !== '' || prompt.trim() !== '') && agent.model !== ''
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight })
@@ -52,14 +57,18 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
 
   const submit = () => {
     if (canRun) {
-      const request = prompt.trim()
+      const request = prompt.trim() || (task ? t(`production.${task}`) : '')
+      const instruction = task ? workflowPrompt(task, view.name, request, language) : request
       void agent.run({
-        request,
-        prompt: isSuggest(scoped) ? suggestPrompt(view, scoped, request) : editPrompt(view, scoped, request),
+        request: task ? t(`production.${task}`) + ' · ' + (task === 'translate' ? language + ' ' : '') + prompt : request,
+        review: task === 'review',
+        access: task ? 'files' : undefined,
+        prompt: isSuggest(scoped) ? suggestPrompt(view, scoped, request) : editPrompt(view, scoped, instruction),
         target: scoped,
         targetLabel: label,
         timelineTarget: captureTimelineTarget(view.timeline, scoped),
       })
+      setWorkflow('')
       setPrompt('')
     }
   }
@@ -199,6 +208,16 @@ export function AgentPanel({ agent, view, target, onClearTarget, onApply, blocke
             <span className="text-muted-foreground">{t('agent.scope.project')}</span>
           )}
         </div>
+        {!target && <div className="flex gap-2">
+          <select className="min-w-0 flex-1 rounded border bg-background p-1 text-xs" aria-label={t('production.task')}
+            data-testid="workflow" value={task} onChange={(e) => setWorkflow(e.target.value as Workflow | '')}>
+            <option value="">{t('production.task')}</option>
+            {workflows.map((id) => <option key={id} value={id}>{t(`production.${id}`)}</option>)}
+          </select>
+          {task === 'translate' && <Input className="w-24" value={language} placeholder="ko" maxLength={32}
+            aria-label={t('production.locale')} aria-invalid={!validLanguage} onChange={(e) => setLanguage(e.target.value)} />}
+        </div>}
+        {task && <p className="text-xs text-muted-foreground">{t(`production.${task}Hint`)}</p>}
         <Textarea
           aria-label={t('agent.request')}
           rows={3}

@@ -32,6 +32,7 @@ export interface AgentRequest {
   targetLabel: string | null
   timelineTarget?: AgentTimelineTarget | null
   /** 이번 실행에만 쓸 허용 범위. 없으면 설정값 */
+  review?: boolean
   access?: AgentAccess
 }
 
@@ -41,7 +42,7 @@ interface Options {
   /** 환경 점검에서 읽은 프로바이더별 설치·로그인 상태 */
   providerReadiness: Record<string, ProviderReadiness>
   /** 파일을 고치게 하기 전에 저장하지 않은 편집을 디스크에 맞춘다. false면 실행하지 않는다 */
-  prepare: () => Promise<boolean>
+  prepare: (review?: boolean) => Promise<boolean>
   /** 파일을 고치는 실행이 끝났을 때 */
   onFinished: (ok: boolean) => void
 }
@@ -219,7 +220,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
   )
 
   const run = useCallback(
-    async ({ request, prompt, target, targetLabel, timelineTarget, access }: AgentRequest) => {
+    async ({ request, prompt, target, targetLabel, timelineTarget, access, review }: AgentRequest) => {
       if (!engineRoot || !projectDir || runner.running) {
         return
       }
@@ -231,7 +232,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         setConversationId(conversation.id)
       }
       push([{ kind: 'prompt', text: request, target: targetLabel }])
-      if (!suggest && !(await prepare())) {
+      if (!suggest && !(await prepare(review))) {
         push([{ kind: 'error', text: t('agent.saveFailedNotRun') }])
         return
       }

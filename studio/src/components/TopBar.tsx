@@ -11,6 +11,7 @@ import { t } from '@/i18n'
 import type { EngineJob } from '@/run/useEngine'
 
 interface Props {
+  languages: string[]
   history: ReactNode
   recent: string[]
   onRecent: (dir: string) => void
@@ -45,7 +46,7 @@ function RunIcon({ active, children }: { active: boolean; children: ReactNode })
 
 const Divider = () => <div className="mx-1.5 h-5 w-px bg-border" />
 
-export function TopBar({ history, recent, onRecent, onDuplicate, onCheck, projectDir, ready, dirty, busy, job, selectedScene, onOpen, onExample, onNew, onSettings, onOpenLink, onReveal, canUndo, canRedo, onHistory, onSave, onDiscard, onRun, onStop }: Props) {
+export function TopBar({ languages, history, recent, onRecent, onDuplicate, onCheck, projectDir, ready, dirty, busy, job, selectedScene, onOpen, onExample, onNew, onSettings, onOpenLink, onReveal, canUndo, canRedo, onHistory, onSave, onDiscard, onRun, onStop }: Props) {
   const recordingAll = job?.kind === 'record' && job.scenes.length === 0
   const recordingScene = job?.kind === 'record' && job.scenes.length > 0
   const blocked = !ready || busy
@@ -82,6 +83,15 @@ export function TopBar({ history, recent, onRecent, onDuplicate, onCheck, projec
           <DropdownMenuContent align="end" className="max-w-[70vw]">
             <DropdownMenuItem onSelect={onExample}>{t('welcome.example.title')}</DropdownMenuItem>
             <DropdownMenuItem disabled={!ready || dirty} onSelect={onDuplicate}>{t('project.duplicate')}</DropdownMenuItem>
+            {languages.map((language) =>
+              <DropdownMenuItem key={language} disabled={blocked} onSelect={() => onRun({ kind: 'render', translation: language })}>
+                {t('production.render', { language })}
+              </DropdownMenuItem>)}
+            {selectedScene && <DropdownMenuItem disabled={blocked} onSelect={() => {
+              if (window.confirm(t('production.retryConfirm', { scene: selectedScene }))) {
+                onRun({ kind: 'record', scenes: [selectedScene], retries: 1 })
+              }
+            }}>{t('production.retry')}</DropdownMenuItem>}
             <DropdownMenuItem disabled={!ready} onSelect={onCheck}>{t('project.check')}</DropdownMenuItem>
             <DropdownMenuSeparator />
             <p className="px-2 py-1 text-xs text-muted-foreground">{t('project.recent')}</p>

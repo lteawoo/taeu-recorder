@@ -36,6 +36,7 @@ export type TimelineItem = (CoverItem | SceneItem) & { itemHash?: string }
 export type OutputSettings = Partial<Record<'width' | 'fps' | 'gifWidth' | 'gifFps', number>>
 
 export interface ProjectView {
+  languages?: string[]
   brand?: Brand
   portrait?: boolean
   output: OutputSettings
@@ -128,6 +129,7 @@ export function toView(doc: Document): ProjectView {
   const size = asRaw(raw.size)
   const badge = asRaw(raw.brand)
   return {
+    languages: Object.keys(asRaw(raw.translations)),
     portrait: raw.portrait === true,
     brand: raw.brand ? { name: asText(badge.name), color: /^#[0-9a-f]{6}$/i.test(asText(badge.color)) ? asText(badge.color) : '#7c3aed' } : undefined,
     output: asRaw(raw.output),
