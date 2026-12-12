@@ -16,7 +16,7 @@ export interface RecordOptions {
   headed: boolean
   speed?: number
   retries?: number
-  review?: { dir: string; until?: number }
+  review?: { dir: string; until?: number; onFrame?: (data: Buffer) => void }
   onProgress?: ProgressReporter
 }
 
@@ -92,7 +92,7 @@ export async function record(project: Project, options: RecordOptions): Promise<
           }
 
           const marks: Record<string, number> = {}
-          const recorder = await startRecorder(page, path.join(work, 'take.mp4'), project.size, project.fps)
+          const recorder = await startRecorder(page, path.join(work, 'take.mp4'), project.size, project.fps, options.review?.onFrame)
           const { stage, dispose } = createStage({ page, context, recorder, marks, store, projectDir: project.dir, speed, pointer })
           let duration = 0
           let sceneFailed = false
