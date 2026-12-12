@@ -221,7 +221,7 @@ export const ko: Record<keyof typeof en, string> = {
   'live.copy': '선택한 항목 복사',
   'live.paste': '붙여넣기',
   'live.multi': '여러 항목 선택',
-  'live.clear': '선택 해제',
+  'live.cutBefore': '앞 장면과 겹치지 않고 바로 연결',
   'edit.insert': '현재 시각에 추가',
   'edit.shortcuts': '단축키',
   'edit.play': '재생 / 일시 정지',

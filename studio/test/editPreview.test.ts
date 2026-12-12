@@ -24,6 +24,13 @@ describe('edit preview', () => {
     assert.equal(editPlan(view, { ...takes, pending: takes.search }).segments.length, 3)
   })
 
+  it('keeps both halves of a split without adding a transition', () => {
+    const halves = [{ ...scene, trimEnd: 3 }, { ...scene, cutBefore: true, trimStart: 3 }]
+    const plan = editPlan({ ...view, timeline: halves }, takes)
+    assert.equal(plan.duration, 2)
+    assert.deepEqual(plan.captions.map(({ text, from, to }) => [text, from, to]), [['A', 0, 1], ['B', 1, 2]])
+  })
+
   it('converts cuts back to source time and rejects empty clips', () => {
     const clip = editPlan(view, takes).segments[1]
     assert.deepEqual(cutRange(clip, 2.6, 2.6, 30), { left: 3, right: 3 })

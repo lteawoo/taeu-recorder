@@ -418,6 +418,16 @@ describe('scene transitions and framing', () => {
     assert.equal(result.duration, 3.8)
   })
 
+  it('preserves split lengths while keeping transitions on neighboring scenes', () => {
+    const timing = planTimeline([
+      { kind: 'scene', duration: 2 },
+      { kind: 'scene', duration: 2, cutBefore: true },
+      { kind: 'scene', duration: 2 },
+    ], { ...resolveTheme({}).transition, scene: 0.4 }, 30)
+    assert.deepEqual(timing.segments.map((segment) => segment.start), [0, 2, 3.6])
+    assert.equal(timing.duration, 5.6)
+  })
+
   it('uses one frame-aligned timeline and clamps overlaps at short segments', () => {
     const theme = resolveTheme({ transition: { cover: 0.5, scene: 1, sceneStyle: 'wipeleft' } })
     const result = planTimeline([

@@ -4,7 +4,7 @@ import { type Document, isMap, isSeq } from 'yaml'
 import { bridge } from '@/bridge'
 import { useLanguage } from '@/i18n'
 import { joinPath } from '@/lib/paths'
-import { parseProject, stringifyProject, toView } from '@/project/document'
+import { copyItems, parseProject, stringifyProject, toView } from '@/project/document'
 import { validate } from '@/project/validate'
 
 interface Loaded {
@@ -278,6 +278,7 @@ export function useProject(dir: string | null) {
     saveError,
     saveBlocked: saveBlocked && problems.length > 0,
     diskChanged: diskChange !== null,
+    copyItems: (indices: number[]) => loaded ? copyItems(loaded.doc, indices) : [],
     edit,
     save,
     reload,

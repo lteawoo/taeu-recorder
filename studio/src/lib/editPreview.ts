@@ -12,7 +12,7 @@ export function editPlan(view: ProjectView, takes: Record<string, Take>) {
     if (!Number.isFinite(duration) || duration <= 0 || (window && (!take || window.start < 0 ||
         window.rate < 0.25 || window.rate > 4 || duration < 1 / fps))) return []
     const edited = !!(window && take && (window.start > 0 || window.end < take.duration || window.rate !== 1))
-    return [{ kind: item.kind, item, index, take, window, duration, edited }]
+    return [{ kind: item.kind, cutBefore: item.kind === 'scene' && item.cutBefore, item, index, take, window, duration, edited }]
   })
   const timing = planTimeline(clips, view.theme.transition, fps, clips.some((clip) => clip.edited))
   const segments = clips.map((clip, i) => ({ ...clip, ...timing.segments[i] }))

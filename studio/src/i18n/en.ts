@@ -220,7 +220,7 @@ export const en = {
   'live.copy': 'Copy selection',
   'live.paste': 'Paste',
   'live.multi': 'Select multiple items',
-  'live.clear': 'Clear selection',
+  'live.cutBefore': 'Skip the transition from the previous scene',
   'edit.insert': 'Insert at playhead',
   'edit.shortcuts': 'Shortcuts',
   'edit.play': 'Play / pause',
