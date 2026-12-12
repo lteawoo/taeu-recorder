@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from 'react'
+import { type PointerEvent, useMemo, useRef, useState } from 'react'
 import { TimeStrip } from '@/components/preview/TimeStrip'
 import { t } from '@/i18n'
 import { formatSeconds } from '@/lib/format'
 import { sortedTakeMarks } from '@/lib/preview'
-import { type CaptionBar, type CaptionDraft, type CaptionEdge, type CaptionEdgeChange, captionBars, captionEdgeChange, captionEdgeTime, keyTime, timeAt, timePercent } from '@/lib/timeStrip'
+import { type CaptionBar, type CaptionDraft, type CaptionEdge, type CaptionEdgeChange, captionBars, captionEdgeChange, captionEdgeTime, dragCaption, keyTime, timeAt, timePercent } from '@/lib/timeStrip'
 import type { Caption } from '@/project/document'
 import type { Take } from '@/project/useProjectFiles'
 
@@ -20,8 +20,6 @@ interface Props {
 
 interface Drag {
   caption: Caption
-  bar: CaptionBar
-  edge: CaptionEdge
   pointer: number
   startX: number
   origin: DOMRect
@@ -53,6 +51,51 @@ export function SceneTimeStrip({ scene, take, captions, selected, onCaptionSelec
     }
   }
 
+  const dragProps = (bar: CaptionBar, edge: CaptionEdge | 'move') => {
+    const preview = (event: PointerEvent<HTMLButtonElement>) => {
+      const active = drag.current
+      if (!active || active.pointer !== event.pointerId || !captionTrack.current) return
+      const rect = captionTrack.current.getBoundingClientRect()
+      const delta = event.clientX - active.startX + active.origin.left - rect.left
+      if (Math.abs(delta) < 3) return
+      const time = edge === 'move'
+        ? bar.from + delta / rect.width * duration
+        : timeAt(event.clientX, rect, duration)
+      const anchors = event.altKey ? [] : [0, duration, ...marks.map((mark) => mark.time)]
+      return dragCaption(bar, edge, time, duration, anchors, 7 / rect.width * duration)
+    }
+    return {
+      onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+        if (event.button !== 0 || !captionTrack.current || drag.current) return
+        event.currentTarget.setPointerCapture(event.pointerId)
+        drag.current = {
+          caption: captions[bar.index], pointer: event.pointerId, startX: event.clientX,
+          origin: captionTrack.current.getBoundingClientRect(),
+        }
+      },
+      onPointerMove(event: PointerEvent<HTMLButtonElement>) {
+        if (drag.current?.pointer === event.pointerId) setDraft(preview(event) ?? null)
+      },
+      onPointerUp(event: PointerEvent<HTMLButtonElement>) {
+        const active = drag.current
+        if (active?.pointer !== event.pointerId) return
+        const next = preview(event)
+        stopDrag()
+        if (!next || captions[bar.index] !== active.caption) return
+        if (Math.abs(next.from - bar.from) < 1e-8 && Math.abs(next.to - bar.to) < 1e-8) return
+        const change = edge === 'end' ? { until: next.to } : captionEdgeChange(active.caption, 'start', next.from, take)
+        if (edge === 'move') {
+          change.until = Number(next.to.toFixed(8))
+          onCaptionSelect(bar.index)
+        }
+        onEdit(bar.index, change)
+        onSeek(edge === 'end' ? next.to : next.from)
+      },
+      onLostPointerCapture: stopDrag,
+      onPointerCancel: stopDrag,
+    }
+  }
+
   const handle = (bar: CaptionBar, edge: CaptionEdge, time: number) => (
     <button
       type="button"
@@ -69,35 +112,7 @@ export function SceneTimeStrip({ scene, take, captions, selected, onCaptionSelec
           ? `clamp(0px, calc(${timePercent(time, duration)}% - 10px), calc(100% - 24px))`
           : `clamp(12px, calc(${timePercent(time, duration)}% - 2px), calc(100% - 12px))`,
       }}
-      onPointerDown={(event) => {
-        if (event.button !== 0 || !captionTrack.current || drag.current) {
-          return
-        }
-        event.currentTarget.setPointerCapture(event.pointerId)
-        drag.current = {
-          caption: captions[bar.index], bar, edge, pointer: event.pointerId, startX: event.clientX,
-          origin: captionTrack.current.getBoundingClientRect(),
-        }
-      }}
-      onPointerMove={(event) => {
-        const active = drag.current
-        if (active?.pointer === event.pointerId && Math.abs(event.clientX - active.startX) >= 2) {
-          const time = captionEdgeTime(edge, active.bar, timeAt(event.clientX, active.origin, duration), duration)
-          setDraft({ index: active.bar.index, edge, time })
-        }
-      }}
-      onPointerUp={(event) => {
-        const active = drag.current
-        if (active?.pointer !== event.pointerId) {
-          return
-        }
-        if (captions[active.bar.index] === active.caption && Math.abs(event.clientX - active.startX) >= 2) {
-          editEdge(active.bar, active.edge, timeAt(event.clientX, active.origin, duration))
-        }
-        stopDrag()
-      }}
-      onLostPointerCapture={stopDrag}
-      onPointerCancel={stopDrag}
+      {...dragProps(bar, edge)}
       onKeyDown={(event) => {
         const next = keyTime(event.key, time, duration)
         if (next !== null) {
@@ -120,6 +135,7 @@ export function SceneTimeStrip({ scene, take, captions, selected, onCaptionSelec
       playheadTestId="take-playhead"
       captionTrackRef={captionTrack}
       captionDraft={draft}
+      moveProps={(bar) => dragProps(bar, 'move')}
       selectedCaption={selected}
       onCaptionSelect={onCaptionSelect}
       renderCaptionHandles={(bar, { from, to }) => <>{handle(bar, 'start', from)}{handle(bar, 'end', to)}</>}

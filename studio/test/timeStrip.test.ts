@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { type RenderedTimeline, readRenderedTimeline } from '../../src/renderedTimeline.ts'
-import { captionSource, captionBars, captionEdgeChange, captionEdgeTime, captionTracks, renderedCaptionRanges, renderedItemIndices, rulerTicks } from '../src/lib/timeStrip.ts'
+import { captionSource, captionBars, captionEdgeChange, captionEdgeTime, captionTracks, dragCaption, renderedCaptionRanges, renderedItemIndices, rulerTicks } from '../src/lib/timeStrip.ts'
 
 const take = { duration: 6, marks: { hero: 2.35 }, recordedAt: '' }
 
@@ -28,6 +28,19 @@ describe('scene time strip', () => {
     assert.equal(captionEdgeTime('start', bar, 5, 6), 3.8)
     const end = captionEdgeTime('end', bar, 1.24, 6)
     assert.deepEqual(captionEdgeChange({ at: 'hero', until: 'end' }, 'end', end, take), { until: 2.7 })
+  })
+
+  it('moves without stretching, snaps either end and clamps at scene boundaries', () => {
+    const bar = { index: 1, from: 1, to: 2.25 }
+    const move = (time: number) => dragCaption(bar, 'move', time, 6, [0, 2.35, 6], 0.05)
+    assert.equal(move(-1).from, 0)
+    assert.equal(move(5.5).to, 6)
+    assert.equal(move(2.32).from, 2.35)
+    assert.equal(move(1.12).to, 2.35)
+    assert.equal(move(1.12).to - move(1.12).from, 1.25)
+    assert.equal(dragCaption(bar, 'end', 2.32, 6, [], 0.05).to, 2.3)
+    assert.equal(dragCaption(bar, 'end', 2.32, 6, [2.35], 0.05).to, 2.35)
+    assert.ok(rulerTicks(6, 8).length > rulerTicks(6).length)
   })
 
   it('keeps handles for zero-length captions at the same start on separate tracks', () => {

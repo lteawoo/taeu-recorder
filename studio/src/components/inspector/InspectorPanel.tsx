@@ -1,3 +1,4 @@
+import { usePanelSize } from '@/components/PanelResize'
 import { Compass, Palette, SlidersHorizontal, Sparkles } from 'lucide-react'
 import type { AgentTarget, Suggestion } from '@/agents/target'
 import type { ProviderReadiness } from '@/agents/readiness'
@@ -93,8 +94,10 @@ export function InspectorPanel(props: Props) {
   const { projectDir, setup, providerReadiness, busy, filesVersion, onSavedScript, onOpenEnvironment, onLogin, onExplore } = props
   const themeProblems = project.problems.filter((problem) => problem.themePath).map((problem) => problem.message)
 
+  const panel = usePanelSize('right')
   return (
-    <Tabs value={tab} onValueChange={(next) => onTab(next as InspectorTab)} className="flex w-104 shrink-0 flex-col gap-0 border-l">
+    <Tabs value={tab} onValueChange={(next) => onTab(next as InspectorTab)} style={{ width: `min(${panel.size}px, calc(55vw - 185px))` }} className="relative flex shrink-0 flex-col gap-0 border-l">
+      {panel.separator}
       <div className="flex h-10 shrink-0 items-center border-b px-2">
         <TabsList className="h-7">
           <TabsTrigger value="setup">

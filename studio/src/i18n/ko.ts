@@ -163,6 +163,13 @@ export const ko: Record<keyof typeof en, string> = {
   'menu.refineTitle': 'AI로 제목 다듬기…',
   'menu.refine': 'AI로 다듬기…',
 
+  'resize.left': '구성 목록 너비',
+  'resize.right': '속성 패널 너비',
+  'resize.bottom': '타임라인 높이',
+  'timeStrip.zoomIn': '확대',
+  'timeStrip.zoomOut': '축소',
+  'timeStrip.fit': '전체 보기',
+  'timeStrip.move': '자막 이동 · Alt 키로 스냅 해제',
   'timeStrip.scene': '장면 타임라인',
   'timeStrip.project': '영상 타임라인',
   'timeStrip.sceneItem': '장면',

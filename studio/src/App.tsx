@@ -442,9 +442,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
                     return
                   }
                   project.edit((doc) => {
-                    if ('until' in change) {
-                      setCaptionUntil(doc, selected, index, change.until)
-                    } else {
+                    if (change.until !== undefined) setCaptionUntil(doc, selected, index, change.until)
+                    if ('at' in change) {
                       setCaptionAt(doc, selected, index, change.at)
                       setCaptionOffset(doc, selected, index, change.offset)
                     }

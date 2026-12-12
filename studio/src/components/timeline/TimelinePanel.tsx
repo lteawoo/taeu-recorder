@@ -1,3 +1,4 @@
+import { usePanelSize } from '@/components/PanelResize'
 import { AlertTriangle, Clapperboard, FileCode2, LoaderCircle, Plus, RectangleHorizontal, Settings2 } from 'lucide-react'
 import { ActionMenu } from '@/components/ActionMenu'
 import { TimelineRow } from '@/components/timeline/TimelineRow'
@@ -58,8 +59,10 @@ export function TimelinePanel({
     draftScenes.some((scene) => scene === recordingScene || (agentActivity.active && agentActivity.sceneName === scene)) ||
     (agentActivity.active && agentActivity.itemIndex === null && agentActivity.sceneName === null)
 
+  const panel = usePanelSize('left')
   return (
-    <aside className="flex w-76 shrink-0 flex-col border-r">
+    <aside style={{ width: `min(${panel.size}px, calc(45vw - 185px))` }} className="relative flex shrink-0 flex-col border-r">
+      {panel.separator}
       <button
         type="button"
         data-testid="project-settings"

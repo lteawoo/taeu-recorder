@@ -162,6 +162,13 @@ export const en = {
   'menu.refineTitle': 'Refine title with AI…',
   'menu.refine': 'Refine with AI…',
 
+  'resize.left': 'Sequence width',
+  'resize.right': 'Inspector width',
+  'resize.bottom': 'Timeline height',
+  'timeStrip.zoomIn': 'Zoom in',
+  'timeStrip.zoomOut': 'Zoom out',
+  'timeStrip.fit': 'Fit timeline',
+  'timeStrip.move': 'Move caption · Hold Alt to disable snapping',
   'timeStrip.scene': 'Scene timeline',
   'timeStrip.project': 'Video timeline',
   'timeStrip.sceneItem': 'Scene',

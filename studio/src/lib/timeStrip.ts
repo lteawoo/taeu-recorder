@@ -4,8 +4,8 @@ import type { TimelineItem } from '../project/document.ts'
 import type { Take } from '../project/useProjectFiles.ts'
 
 export type CaptionEdge = 'start' | 'end'
-export type CaptionDraft = { index: number; edge: CaptionEdge; time: number }
-export type CaptionEdgeChange = { at: CaptionTiming['at']; offset?: number } | { until: number }
+export type CaptionDraft = CaptionBar & { snap?: number }
+export type CaptionEdgeChange = { at: CaptionTiming['at']; offset?: number; until?: number } | { until: number }
 
 export const clampTime = (time: number, duration: number) => Math.max(0, Math.min(duration, time))
 export const timePercent = (time: number, duration: number) => (clampTime(time, duration) / duration) * 100
@@ -31,11 +31,11 @@ export function timeAt(x: number, rect: Pick<DOMRect, 'left' | 'width'>, duratio
   return clampTime((x - rect.left) / Math.max(1, rect.width) * duration, duration)
 }
 
-export function rulerTicks(duration: number): number[] {
+export function rulerTicks(duration: number, zoom = 1): number[] {
   if (!(duration > 0) || !Number.isFinite(duration)) {
     return [0]
   }
-  const target = duration / 5
+  const target = duration / (5 * zoom)
   const scale = 10 ** Math.floor(Math.log10(target))
   const step = ([1, 2, 5, 10].find((value) => value * scale >= target) ?? 10) * scale
   const ticks = [0]
@@ -88,6 +88,36 @@ export function captionEdgeTime(edge: CaptionEdge, bar: CaptionBar, time: number
   return edge === 'start'
     ? clampTime(Math.min(snapped, upperStart), duration)
     : clampTime(Math.max(snapped, lowerEnd), duration)
+}
+
+export function dragCaption(
+  bar: CaptionBar, part: CaptionEdge | 'move', time: number, duration: number,
+  anchors: readonly number[], tolerance: number,
+): CaptionDraft {
+  const length = Math.max(0, bar.to - bar.from)
+  const min = part === 'end' ? Math.min(duration, bar.from + MIN_CAPTION_SECONDS) : 0
+  const max = part === 'start' ? Math.max(0, bar.to - MIN_CAPTION_SECONDS) : part === 'move' ? duration - length : duration
+  let closest = tolerance
+  let snap: number | undefined
+  let position = part === 'move'
+    ? clampTime(Math.round(time * 10) / 10, max)
+    : captionEdgeTime(part, bar, time, duration)
+  // For a translation either end may meet a mark. Keep the exact duration in both cases.
+  const offsets = part === 'move' ? [0, length] : [0]
+  for (const anchor of anchors) {
+    for (const offset of offsets) {
+      const candidate = anchor - offset
+      const distance = Math.abs(candidate - time)
+      if (candidate >= min && candidate <= max && distance <= closest) {
+        closest = distance
+        snap = anchor
+        position = candidate
+      }
+    }
+  }
+  const from = part === 'end' ? bar.from : position
+  const to = part === 'start' ? bar.to : part === 'move' ? from + length : position
+  return { index: bar.index, from, to, snap }
 }
 
 export function captionEdgeChange(caption: CaptionTiming, edge: CaptionEdge, time: number, take: Take): CaptionEdgeChange {

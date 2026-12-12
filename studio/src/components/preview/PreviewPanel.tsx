@@ -211,6 +211,31 @@ export function PreviewPanel({
     onSeekHandled()
   }, [pendingSeek, mode, finalAsset, renderedSegments, indices, seekFinalVideo, onSeekHandled])
 
+  useEffect(() => {
+    if (hidden || mode === 'failure') return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+      const inTimeline = event.target instanceof HTMLElement && event.target.closest('[data-testid="timeline-viewport"]')
+      if (!inTimeline && event.target instanceof HTMLElement && (event.target.isContentEditable ||
+          event.target.closest('input,textarea,select,video,[role="dialog"],[role="menu"],[role="slider"],[role="tab"],[role="separator"],[role="combobox"]'))) return
+      const video = mode === 'take' ? takeVideoRef.current : finalVideoRef.current
+      if (!video || !Number.isFinite(video.duration)) return
+      if (event.code === 'Space') {
+        if (!inTimeline && event.target instanceof HTMLElement && event.target.closest('button,[role="button"]')) return
+        event.preventDefault()
+        if (event.repeat) return
+        if (video.paused) void video.play().catch(() => {})
+        else video.pause()
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault()
+        const delta = (event.shiftKey ? 1 : 0.1) * (event.key === 'ArrowLeft' ? -1 : 1)
+        video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + delta))
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [hidden, mode])
+
   const headerFile =
     mode === 'take' && selectedScene
       ? `.takes/${selectedScene}/take.mp4`
