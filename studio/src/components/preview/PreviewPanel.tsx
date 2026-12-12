@@ -356,7 +356,13 @@ export function PreviewPanel({
       <div className="flex h-11 shrink-0 items-center gap-1 border-b px-2 text-sm">
         {mode === 'scene' || mode === 'edit' ? <>
           <Tabs value={workspace} onValueChange={(next) => {
-            if (next === 'scene' && editItem !== null && editItem !== selection) onSelect(editItem)
+            if (next === 'scene') {
+              const trialScene = engine.trial?.review.scene
+              const index = trialScene && selectedScene !== trialScene
+                ? timeline.findIndex(item => item.kind === 'scene' && item.scene === trialScene)
+                : trialScene ? selection : editItem
+              if (index !== null && index >= 0 && index !== selection) onSelect(index)
+            }
             setDetail(null)
             setWorkspace(next === 'edit' ? 'edit' : 'scene')
           }}>
@@ -366,10 +372,10 @@ export function PreviewPanel({
             </TabsList>
           </Tabs>
           <span className="flex-1" />
-          {mode === 'scene' && hasFailure &&
+          {mode === 'scene' && engine.trial?.review.scene !== selectedScene && hasFailure &&
             <Button size="icon-sm" variant="ghost" data-testid="preview-tab-failure" aria-label={t('preview.tabFailure')}
               title={t('preview.tabFailure')} onClick={() => setDetail('failure')}><AlertTriangle className="text-amber-300" /></Button>}
-          {mode === 'scene' && hasTake &&
+          {mode === 'scene' && engine.trial?.review.scene !== selectedScene && hasTake &&
             <Button size="sm" variant="outline" data-testid="preview-tab-take" onClick={() => setDetail('take')}>
               <Clapperboard />{t('workspace.take')}
             </Button>}

@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react'
+import { trialStream } from './trial'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getLanguage, t } from '@/i18n'
 import { joinPath } from '@/lib/paths'
 import { type EngineProgress, parseProgressLine } from '@/run/progress'
@@ -25,7 +26,7 @@ interface Options {
   projectDir: string | null
   /** 실행 직전에 부른다. false면 실행하지 않는다(저장 실패 등) */
   prepare: () => Promise<boolean>
-  onDone: (job: EngineJob, ok: boolean) => void
+  onDone: (job: EngineJob, ok: boolean, stopped: boolean) => void
 }
 
 const MAX_LINES = 3000
@@ -37,6 +38,8 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
   const [progress, setProgress] = useState<EngineProgress | null>(null)
   const [startedAt, setStartedAt] = useState<number | null>(null)
   const [lastResult, setLastResult] = useState<EngineResult | null>(null)
+  const [trial, setTrial] = useState<{ projectDir: string; review: Review; stream: ReturnType<typeof trialStream>; failed: boolean }>()
+  useEffect(() => { setTrial(undefined) }, [projectDir])
   const nextKey = useRef(0)
 
   const append = useCallback((text: string, tone: LogLine['tone']) => {
@@ -66,8 +69,11 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
       if (next.kind === 'record' && next.review) {
         const { action, scene, id, until, expected } = next.review
         cliArgs.splice(0, cliArgs.length, joinPath(engineRoot, 'src', 'sceneReview.ts'), action, projectDir, scene, id)
-        if (action === 'preview') cliArgs.push(until?.toString() ?? '', expected ?? '')
+        if (action === 'preview') cliArgs.push(until?.toString() ?? '', expected ?? '', '--live')
       }
+      const live = next.kind === 'record' && next.review?.action === 'preview'
+        ? { projectDir, review: next.review, stream: trialStream(), failed: false } : undefined
+      setTrial(live)
       setLines([])
       setProgress(null)
       setStartedAt(Date.now())
@@ -78,6 +84,7 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
       try {
         const outcome = await runner.start({ program: 'node', args: cliArgs, cwd: engineRoot }, (line, stream) => {
           if (stream === 'stdout') {
+            if (live?.stream.read(line)) return
             const parsed = parseProgressLine(line)
             if (parsed) {
               setProgress(parsed)
@@ -86,7 +93,7 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
           }
           append(line, stream === 'stderr' ? 'err' : 'out')
         })
-        ok = outcome.code === 0
+        ok = outcome.code === 0 && !outcome.stopped
         stopped = outcome.stopped
         if (outcome.stopped) {
           append(t('run.stopped'), 'info')
@@ -98,18 +105,25 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
       } catch (error) {
         append(error instanceof Error ? error.message : String(error), 'err')
       }
+      if (live) setTrial(!ok && !stopped ? { ...live, failed: true } : undefined)
       setJob(null)
       setProgress(null)
       setStartedAt(null)
       setLastResult({ job: next, ok, stopped, finishedAt: Date.now() })
-      onDone(next, ok)
+      onDone(next, ok, stopped)
       return { ok, stopped }
     },
     [engineRoot, projectDir, runner, prepare, onDone, append],
   )
 
   const applying = job?.kind === 'record' && job.review && job.review.action !== 'preview'
-  return { job, lines, progress, startedAt, lastResult, run, stop: applying ? () => {} : runner.stop, running: runner.running }
+  return {
+    trial: trial?.projectDir === projectDir ? trial : undefined,
+    closeTrial: () => setTrial(undefined),
+    job, lines, progress, startedAt, lastResult, run,
+    stop: applying ? () => {} : runner.stop,
+    running: runner.running,
+  }
 }
 
 export type EngineState = ReturnType<typeof useEngine>

@@ -246,11 +246,12 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     }
   }, [dir, engineRoot, savingSnapshot, project.diskChanged, prepare])
 
-  const onEngineDone = useCallback((job: EngineJob, ok: boolean) => {
+  const onEngineDone = useCallback((job: EngineJob, ok: boolean, stopped: boolean) => {
     if (job.kind === 'record' && job.review) {
       if (ok) setReview(job.review.action === 'preview' ? job.review : undefined)
       if (job.review.action !== 'discard') refreshFiles()
-      if (job.review.action === 'preview') announce(t(ok ? 'review.result' : 'history.jobFailed'))
+      if (job.review.action === 'preview' && ok) announce(t('review.result'))
+      else if (stopped) setCompletion(t('run.stopped'))
       else setCompletion('')
       if (!ok && job.review.action === 'adopt') setNotice(t('review.stale'))
       return
@@ -288,6 +289,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   useEffect(() => {
     const result = engine.lastResult
     if (!result || result.ok || result.stopped || engine.running) return
+    if (result.job.kind === 'record' && result.job.review?.action === 'preview') return
     const error = engine.lines.find((line) => line.tone === 'err' && line.text.trim())
     if (error) setNotice(t('project.jobFailed', { reason: error.text.slice(0, 240) }))
   }, [engine.lastResult, engine.running, engine.lines])

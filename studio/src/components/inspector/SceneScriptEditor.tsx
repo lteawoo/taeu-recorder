@@ -1,3 +1,4 @@
+import { TrialPreview } from '../preview/TrialPreview'
 import type { EngineState } from '@/run/useEngine'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -124,14 +125,9 @@ export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, 
   const [target, setTarget] = useState('')
   const targets = adding ? sceneTargets(current.draft) : []
   const steps = actionLines(current.draft)
-  const running = engine.job?.kind === 'record' && engine.job.review?.scene === scene && engine.job.review.action === 'preview'
-  const last = engine.lastResult
-  const failed = !engine.running && last && !last.ok && !last.stopped && last.job.kind === 'record' && last.job.review?.scene === scene && last.job.review.action === 'preview'
-  const active = running || failed ? Number(engine.lines.findLast(l => l.text.startsWith('@step '))?.text.slice(6)) : 0
+  const trial = engine.trial?.review.scene === scene ? engine.trial : undefined
   const ready = !dirty && current.loaded && !current.saving && !busy
-  useEffect(() => {
-    if (running && active) document.querySelector('[data-step-active=true]')?.scrollIntoView({ block: 'nearest' })
-  }, [running, active])
+  if (trial) return <TrialPreview trial={trial} steps={steps} engine={engine} />
   const showCode = source || !steps.length
   return (
     <section className="flex h-full min-h-0 flex-col gap-3 p-3">
@@ -163,7 +159,7 @@ export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, 
             const label = index === 0 ? t('review.first') : t('review.until', { n: index + 1 })
             const choices = { up: t('common.moveUp'), down: t('common.moveDown'), duplicate: t('review.duplicate'), wait: t('review.wait'), delete: t('common.delete') }
             return (
-              <li key={step.line} data-step-active={active === index + 1} className={`flex min-h-12 items-center gap-2 rounded-lg border bg-card px-2 text-sm ${failed ? 'data-[step-active=true]:border-red-400' : 'data-[step-active=true]:border-teal-300'}`}>
+              <li key={step.line} className="flex min-h-12 items-center gap-2 rounded-lg border bg-card px-2 text-sm">
                 <span className="font-mono text-xs text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>
                 <Icon className="size-4 shrink-0 text-teal-300" />
                 <span className="shrink-0 font-medium">{t(`action.${step.kind}`)}</span>
@@ -236,7 +232,7 @@ export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, 
           </DialogContent>
         </Dialog>
         <Button className="ml-auto bg-teal-300 text-zinc-950 hover:bg-teal-200" size="sm" data-testid="run-scene" disabled={!ready} onClick={() => onRecord(current.saved)}>
-          <Play />{t(running ? 'review.working' : 'review.run')}
+          <Play />{t('review.run')}
         </Button>
       </div>
     </section>

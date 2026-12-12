@@ -8,7 +8,7 @@
 
 Select a cover or scene in **Scene**. Edit the cover in **Properties**. For simple scene scripts, edit wait times and typed text in the action list. Open **Edit script** for other actions. Complex scripts open directly in the code editor. Save your changes before running a scene.
 
-**Run** performs real browser actions in the background. Use a test account if actions change data. The play button on a row runs through that step. Only a full run offers **Use take**. It opens the result in **Video** without replaying the scene. **Edit actions** discards the temporary recording. **Run again** repeats the browser actions. **Record all** updates takes directly.
+**Test recording** performs real browser actions in the background. Watch the live screen and current action in the scene editor. Switching to video editing keeps the recording running. If an action fails, check the last frame and highlighted action, then select **Edit actions**. Use a test account if actions change data. The play button on a row runs through that step. Only a full run offers **Use take**. It opens the result in **Video** without replaying the scene. **Edit actions** discards the temporary recording. **Record again** repeats the browser actions. **Record all** updates takes directly.
 
 Record the demo store and open **Video**. Choose **Split** inside a scene or **Mark range**, move within the same scene and choose **Remove range**. Both operations preserve the take. Double-click a visible caption to edit it and save. Studio reflects saved AI changes. Capture stays in the background. Check transitions and masks in the final render.
 
