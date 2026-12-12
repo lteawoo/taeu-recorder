@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { doctor } from './doctor.ts'
+import { ranged } from './exportCache.ts'
 import { frames } from './frames.ts'
 import { login } from './login.ts'
 import { msg, setLang } from './messages.ts'
@@ -53,6 +54,8 @@ async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
+      range: { type: 'string' },
+      cache: { type: 'boolean' },
       retries: { type: 'string' },
       translation: { type: 'string' },
       headed: { type: 'boolean', default: false },
@@ -100,6 +103,7 @@ async function main() {
   }
   const project = loadProject(dir)
   const retries = parsePositiveInt('--retries', values.retries, 1, 2)
+  if ((values.range || values.cache) && command !== 'render') throw new Error('Use --range and --cache with render')
   if (retries && command !== 'record') throw new Error('Use --retries with record only')
   if (values.translation && command !== 'render' && command !== 'review') throw new Error('Use --translation with render or review')
   if (command === 'review') {
@@ -132,7 +136,7 @@ async function main() {
     await record(project, { only: scenes, retries, headed: values.headed, speed, onProgress })
   }
   if (command !== 'record') {
-    const result = await render(translated(project, values.translation), { gif: values.gif, gifWidth, gifFps, onProgress })
+    const result = await render(ranged(translated(project, values.translation), values.range), { cache: values.cache, gif: values.gif, gifWidth, gifFps, onProgress })
     console.log(`✔ ${result.file}  ${result.seconds.toFixed(1)}s`)
     if (result.gif) {
       console.log(`✔ ${result.gif}`)

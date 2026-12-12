@@ -1,3 +1,4 @@
+import { type Boundary, cacheSegments } from './exportCache.ts'
 import { annotation, brandHtml, effectFilters, effectWindow } from './effects.ts'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -76,6 +77,7 @@ export function framedSceneFilters(video: number, backdrop: number, mask: number
 }
 
 export interface RenderOptions {
+  cache?: boolean
   gif?: boolean
   gifWidth?: number
   gifFps?: number
@@ -159,7 +161,9 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
     ? `,tpad=stop_mode=clone:stop=1,trim=end_frame=${Math.round(duration * fps)},setpts=PTS-STARTPTS`
     : ''
 
+  const offsets: Boundary[] = []
   segments.forEach((segment, i) => {
+    offsets.push({ graph: graph.length, input: inputs.length, count: inputCount })
     const { duration } = timing.segments[i]
     if (segment.kind === 'cover') {
       graph.push(`[${still(segment.overlay, duration)}:v]fps=${fps},format=yuv420p,setsar=1${exactFrames(duration)}[s${i}]`)
@@ -185,6 +189,7 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
     graph.push(`[c${i}_${segment.layers.length}]format=yuv420p${exactFrames(duration)}[s${i}]`)
   })
 
+  if (options.cache) await cacheSegments(project, inputs, graph, offsets)
   let joined = 's0'
   for (let i = 1; i < timing.segments.length; i++) {
     const segment = timing.segments[i]
