@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { actionLines, changeAction } from '../src/lib/actionLines.ts'
+import { actionLines, changeAction, arrange } from '../src/lib/actionLines.ts'
 
 const code = "export default {\r\n  async run(s) {\r\n    await s.wait(700)\r\n    await s.type(q, '마우스', 140)\r\n  },\r\n}"
 test('edits only the literal and preserves escaped input, spacing and line endings', () => {
@@ -14,4 +14,13 @@ test('edits only the literal and preserves escaped input, spacing and line endin
 })
 test('complex scene logic stays in source view', () => {
   assert.deepEqual(actionLines(code.replace('await s.wait(700)', 'if (ok) await s.wait(700)')), [])
+})
+
+test('step buttons reorder adjacent actions and preserve setup statements', () => {
+  const more = arrange(code, 1, 'wait')
+  assert.equal(actionLines(more).length, 3)
+  assert.equal(arrange(more, 2, 'delete'), code)
+  assert.equal(arrange(arrange(code, 0, 'down'), 1, 'up'), code)
+  const dependency = code.replace('    await s.type', "    const q = s.page.locator('#q')\n    await s.type")
+  assert.equal(arrange(dependency, 1, 'up'), dependency)
 })

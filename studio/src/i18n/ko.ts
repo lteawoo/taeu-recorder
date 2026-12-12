@@ -1,6 +1,21 @@
 import type { en } from './en'
 
 export const ko: Record<keyof typeof en, string> = {
+  'review.run': '실행',
+  'review.until': '1~{n}번 실행',
+  'review.first': '첫 동작 실행',
+  'review.again': '다시 실행',
+  'review.apply': '촬영본으로 사용',
+  'review.back': '동작 수정',
+  'review.result': '실행 결과',
+  'review.partial': '{n}번까지 실행 결과',
+  'review.failed': '실행 실패',
+  'review.stale': '촬영본을 적용하지 못했습니다. 변경 내역을 확인하고 다시 실행하세요.',
+  'review.pending': '실행 결과 확인',
+  'review.wait': '대기 추가',
+  'review.duplicate': '동작 복제',
+  'review.discard': '결과 닫기',
+  'review.working': '실행 중',
   'workspace.tabs': '편집',
   'workspace.scene': '장면 편집',
   'workspace.video': '영상 편집',

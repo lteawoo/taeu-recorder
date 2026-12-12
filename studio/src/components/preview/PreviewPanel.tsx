@@ -1,3 +1,4 @@
+import type { Review, EngineState } from '@/run/useEngine'
 import { cacheBusted } from './media'
 import { sceneWindow } from '@engine/captionTiming'
 import { type FileStamp, type RenderedTimeline, readRenderedTimeline, renderedTimelineName } from '@engine/renderedTimeline'
@@ -25,6 +26,8 @@ export interface ScenePlayhead {
 }
 
 interface Props {
+  review?: Review
+  engine: EngineState
   sceneEditor: React.ReactNode
   editItem: number | null
   finalOpen: boolean
@@ -53,7 +56,7 @@ interface Props {
 }
 
 export function PreviewPanel({
-  sceneEditor, editItem, finalOpen, closeFinal, editing, hidden, onPlayingItem, projectHash, savedHash, projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, takes, onCaptionSelect, selectedFailure, onSceneTime,
+  review, engine, sceneEditor, editItem, finalOpen, closeFinal, editing, hidden, onPlayingItem, projectHash, savedHash, projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, takes, onCaptionSelect, selectedFailure, onSceneTime,
 }: Props) {
   const finalFile = joinPath(projectDir, 'out', `${name}.mp4`)
   const timelineFile = joinPath(projectDir, 'out', renderedTimelineName(name))
@@ -73,6 +76,15 @@ export function PreviewPanel({
   const [workspace, setWorkspace] = useState<'scene' | 'edit'>('scene')
   const [detail, setDetail] = useState<'take' | 'failure' | null>(null)
   useEffect(() => { setDetail(null) }, [selection])
+  const [adopting, setAdopting] = useState<{ scene: string; at?: string }>()
+  useEffect(() => {
+    if (!adopting || review || !takes[adopting.scene] || takes[adopting.scene].recordedAt === adopting.at) return
+    const index = selectedScene === adopting.scene ? selection : timeline.findIndex(i => i.kind === 'scene' && i.scene === adopting.scene)
+    if (index !== null && index >= 0) onSelect(index)
+    setDetail(null)
+    setWorkspace('edit')
+    setAdopting(undefined)
+  }, [adopting, review, takes, selectedScene, selection, timeline, onSelect])
   const requestedMode: PreviewSource = finalOpen ? 'final' : detail ?? workspace
   const [positions, setPositions] = useState<Record<string, number>>({})
   const [legacy, setLegacy] = useState<{ stamp: FileStamp; hash?: string }>()
@@ -302,6 +314,34 @@ export function PreviewPanel({
     setPreviewEdit(false)
   }, [mode])
 
+  if (review && !hidden) {
+    const job = { kind: 'record' as const, scenes: [review.scene] }
+    const blocked = engine.running || editing.busy
+    const dismiss = () => engine.run({ ...job, review: { ...review, action: 'discard' } })
+    return <section data-testid="review" className="flex min-h-0 flex-1 flex-col">
+      <div className="flex h-11 shrink-0 items-center justify-between border-b px-4 text-sm">
+        <b>{review.until ? t('review.partial', { n: review.until }) : t('review.result')}</b>
+        <span className="truncate text-muted-foreground">{review.scene}</span>
+      </div>
+      <div className="flex min-h-0 flex-1 items-center justify-center bg-black/40 p-3">
+        <video key={review.id} className="max-h-full max-w-full rounded-lg" autoPlay muted controls playsInline
+          src={bridge.fileUrl(joinPath(projectDir, '.cache', 'reviews', review.id, 'take.mp4'))}/>
+      </div>
+      <footer className="flex flex-wrap items-center gap-2 border-t p-3">
+        <Button size="sm" variant="outline" disabled={blocked} onClick={() => void dismiss()}>{t('review.back')}</Button>
+        <Button size="sm" variant="outline" disabled={blocked} onClick={async () => {
+          const result = await dismiss()
+          if (result?.ok) await engine.run({ ...job, review: { ...review, id: crypto.randomUUID(), action: 'preview' } })
+        }}>{t('review.again')}</Button>
+        {!review.until && <Button size="sm" className="ml-auto bg-teal-300 text-zinc-950 hover:bg-teal-200" disabled={blocked}
+          data-testid="adopt" onClick={async () => {
+            setAdopting({ scene: review.scene, at: takes[review.scene]?.recordedAt })
+            const result = await engine.run({ ...job, review: { ...review, action: 'adopt' } })
+            if (!result?.ok) setAdopting(undefined)
+          }}>{t('review.apply')}</Button>}
+      </footer>
+    </section>
+  }
   return (
     <section className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
       <div className="flex h-11 shrink-0 items-center gap-1 border-b px-2 text-sm">

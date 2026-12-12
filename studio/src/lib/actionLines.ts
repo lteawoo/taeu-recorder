@@ -45,3 +45,24 @@ export function changeAction(code: string, action: ActionLine, value: string) {
   lines[line] = lines[line].slice(0, field.start) + token + lines[line].slice(field.end)
   return lines.join('\n')
 }
+
+export function arrange(code: string, index: number, change: 'up' | 'down' | 'duplicate' | 'delete' | 'wait') {
+  const steps = actionLines(code)
+  if (!steps[index]) return code
+  const rows = code.split('\n')
+  const at = steps[index].line
+  if (change === 'up' || change === 'down') {
+    const other = steps[index + (change === 'up' ? -1 : 1)]?.line
+    if (other === undefined || Math.abs(at - other) !== 1) return code
+    const temp = rows[at]
+    rows[at] = rows[other]
+    rows[other] = temp
+  } else if (change === 'delete') {
+    if (steps.length < 2) return code
+    rows.splice(at, 1)
+  } else {
+    const wait = rows[at].match(/^\s*/)?.[0] + 'await s.wait(500)' + (rows[at].endsWith('\r') ? '\r' : '')
+    rows.splice(at + 1, 0, change === 'duplicate' ? rows[at] : wait)
+  }
+  return rows.join('\n')
+}

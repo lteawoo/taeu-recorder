@@ -1,5 +1,7 @@
-import { actionLines, changeAction } from '@/lib/actionLines'
-import { Code2, ListOrdered, Save, Undo2, Video, Hourglass, MousePointerClick, Type, ZoomIn, ZoomOut, Flag, Scan, ScanLine, MousePointer2, Hand, MoveVertical } from 'lucide-react'
+import type { EngineState } from '@/run/useEngine'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { actionLines, changeAction, arrange } from '@/lib/actionLines'
+import { Code2, ListOrdered, Save, Undo2, Play, Ellipsis, Plus, Hourglass, MousePointerClick, Type, ZoomIn, ZoomOut, Flag, Scan, ScanLine, MousePointer2, Hand, MoveVertical } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useState } from 'react'
 import { bridge } from '@/bridge'
 import { Badge } from '@/components/ui/badge'
@@ -19,7 +21,8 @@ interface Props {
   scene: string
   fileExists: boolean
   filesVersion: number
-  onRecord: () => void
+  engine: EngineState
+  onRecord: (code: string, until?: number) => void
   busy: boolean
   onSaved: () => void
 }
@@ -42,7 +45,7 @@ interface EditorState {
 
 const EMPTY: EditorState = { path: '', loaded: false, saved: '', draft: '', saving: false, error: null }
 
-export function SceneScriptEditor({ drafts, onRecord, busy, projectDir, scene, fileExists, filesVersion, onSaved }: Props) {
+export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, scene, fileExists, filesVersion, onSaved }: Props) {
   const filePath = joinPath(projectDir, 'scenes', `${scene}.ts`)
   const [source, setSource] = useState(false)
   const [state, setState] = useState<EditorState>(() => drafts.get(filePath) ?? EMPTY)
@@ -117,6 +120,14 @@ export function SceneScriptEditor({ drafts, onRecord, busy, projectDir, scene, f
   }
 
   const steps = actionLines(current.draft)
+  const running = engine.job?.kind === 'record' && engine.job.review?.scene === scene && engine.job.review.action === 'preview'
+  const last = engine.lastResult
+  const failed = !engine.running && last && !last.ok && !last.stopped && last.job.kind === 'record' && last.job.review?.scene === scene && last.job.review.action === 'preview'
+  const active = running || failed ? Number(engine.lines.findLast(l => l.text.startsWith('@step '))?.text.slice(6)) : 0
+  const ready = !dirty && current.loaded && !current.saving && !busy
+  useEffect(() => {
+    if (running && active) document.querySelector('[data-step-active=true]')?.scrollIntoView({ block: 'nearest' })
+  }, [running, active])
   const showCode = source || !steps.length
   return (
     <section className="flex h-full min-h-0 flex-col gap-3 p-3">
@@ -135,7 +146,7 @@ export function SceneScriptEditor({ drafts, onRecord, busy, projectDir, scene, f
           aria-label={`scenes/${scene}.ts`}
           rows={12}
           spellCheck={false}
-          disabled={!current.loaded || current.saving}
+          disabled={!current.loaded || current.saving || busy}
           className="min-h-0 flex-1 resize-none overflow-auto font-mono text-xs leading-5"
           value={current.draft}
           onKeyDown={onKeyDown}
@@ -145,32 +156,47 @@ export function SceneScriptEditor({ drafts, onRecord, busy, projectDir, scene, f
         <ol className="min-h-0 flex-1 space-y-2 overflow-auto">
           {steps.map((step, index) => {
             const Icon = icons[step.kind]
+            const label = index === 0 ? t('review.first') : t('review.until', { n: index + 1 })
+            const choices = { up: t('common.moveUp'), down: t('common.moveDown'), duplicate: t('review.duplicate'), wait: t('review.wait'), delete: t('common.delete') }
             return (
-              <li key={step.line} className="flex min-h-12 items-center gap-3 rounded-lg border bg-card px-3 text-sm">
+              <li key={step.line} data-step-active={active === index + 1} className={`flex min-h-12 items-center gap-2 rounded-lg border bg-card px-2 text-sm ${failed ? 'data-[step-active=true]:border-red-400' : 'data-[step-active=true]:border-teal-300'}`}>
                 <span className="font-mono text-xs text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>
                 <Icon className="size-4 shrink-0 text-teal-300" />
                 <span className="shrink-0 font-medium">{t(`action.${step.kind}`)}</span>
                 {step.field ? <>
                   {step.kind === 'type' && <code className="truncate text-xs text-muted-foreground">{step.args.split(',')[0]}</code>}
-                  <input className="min-w-0 flex-1 rounded border bg-background px-2 py-1" disabled={current.saving}
+                  <input className="min-w-0 flex-1 rounded border bg-background px-2 py-1" disabled={current.saving || busy}
                     aria-label={t(`action.${step.kind}`) + ' ' + (index + 1)} value={step.field.value}
                     onChange={event => setState({ ...current, draft: changeAction(current.draft, step, event.target.value) })}/>
                   {step.field.type === 'ms' && <span className="text-xs text-muted-foreground">ms</span>}
                 </> : <code className="truncate text-xs text-muted-foreground" title={step.args}>{step.args}</code>}
-              </li>
+                  <div className="ml-auto flex shrink-0">
+                    <Button size="icon-xs" variant="ghost" className="text-teal-300" aria-label={label} title={label}
+                      disabled={!ready} onClick={() => onRecord(current.saved, index + 1)}><Play /></Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild><Button size="icon-xs" variant="ghost" disabled={busy || current.saving}
+                        title={t('workspace.actions')} aria-label={t('workspace.actions')}><Ellipsis /></Button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {(Object.keys(choices) as (keyof typeof choices)[]).map(choice =>
+                          <DropdownMenuItem key={choice} disabled={arrange(current.draft, index, choice) === current.draft}
+                            onSelect={() => setState({ ...current, draft: arrange(current.draft, index, choice) })}>{choices[choice]}</DropdownMenuItem>)}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </li>
             )
           })}
         </ol>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
-        <Button size="xs" disabled={!dirty || current.saving} onClick={() => void save()}>
+        <Button size="xs" disabled={!dirty || current.saving || busy} onClick={() => void save()}>
           <Save />
           {fileExists ? t('topbar.save') : t('scene.scriptCreate')}
         </Button>
         <Button
           variant="ghost"
           size="xs"
-          disabled={!dirty || current.saving}
+          disabled={!dirty || current.saving || busy}
           onClick={() =>
             setState((prev) =>
               prev.path === filePath ? { ...prev, draft: fileExists ? prev.saved : STARTER_SCRIPT, error: null } : prev,
@@ -180,8 +206,10 @@ export function SceneScriptEditor({ drafts, onRecord, busy, projectDir, scene, f
           <Undo2 />
           {t('scene.scriptRevert')}
         </Button>
-        <Button className="ml-auto bg-teal-300 text-zinc-950 hover:bg-teal-200" size="sm" disabled={dirty || !current.loaded || current.saving || busy} onClick={onRecord}>
-          <Video />{t('topbar.recordScene')}
+        {!showCode && <Button size="xs" variant="ghost" disabled={busy || current.saving}
+          onClick={() => setState({ ...current, draft: arrange(current.draft, steps.length - 1, 'wait') })}><Plus />{t('review.wait')}</Button>}
+        <Button className="ml-auto bg-teal-300 text-zinc-950 hover:bg-teal-200" size="sm" data-testid="run-scene" disabled={!ready} onClick={() => onRecord(current.saved)}>
+          <Play />{t(running ? 'review.working' : 'review.run')}
         </Button>
       </div>
     </section>

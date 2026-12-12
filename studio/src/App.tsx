@@ -137,6 +137,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const [logOpen, setLogOpen] = useState(() => localStorage.getItem(LOG_OPEN_KEY) !== 'false')
   const [filesKey, bumpFiles] = useReducer(increment, 0)
   const drafts = useMemo<ScriptDrafts>(() => new Map(), [dir])
+  const [review, setReview] = useState<import('@/run/useEngine').Review>()
   const [finalOpen, setFinalOpen] = useState(false)
   const [previewKey, refreshPreview] = useReducer(increment, 0)
   const [pendingSeek, setPendingSeek] = useState<number | null>(null)
@@ -244,6 +245,13 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   }, [dir, engineRoot, savingSnapshot, project.diskChanged, prepare])
 
   const onEngineDone = useCallback((job: EngineJob, ok: boolean) => {
+    if (job.kind === 'record' && job.review) {
+      if (ok) setReview(job.review.action === 'preview' ? job.review : undefined)
+      if (job.review.action !== 'discard') refreshFiles()
+      if (job.review.action === 'preview') announce(t(ok ? 'history.jobDone' : 'history.jobFailed'))
+      if (!ok && job.review.action === 'adopt') setNotice(t('review.stale'))
+      return
+    }
     if (job.kind === 'record' || job.kind === 'render') announce(t(ok ? 'history.jobDone' : 'history.jobFailed'))
     refreshFiles()
     if (!ok) {
@@ -329,6 +337,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     setSettings(null)
     localStorage.setItem(DIR_KEY, next)
     select(null)
+    setReview(undefined)
     setFinalOpen(false)
     setDir(next)
   }
@@ -600,13 +609,21 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
               <PreviewPanel
                 key={dir}
                 projectDir={dir}
+                review={review}
+                engine={engine}
                 finalOpen={finalOpen}
                 closeFinal={() => setFinalOpen(false)}
                 editItem={playingItem}
                 sceneEditor={selectedSceneName ?
                   <SceneScriptEditor key={selectedSceneName} drafts={drafts} projectDir={dir} scene={selectedSceneName}
                     fileExists={files.sceneFiles.includes(selectedSceneName)} filesVersion={filesKey} onSaved={refreshFiles}
-                    busy={busy} onRecord={() => void engine.run({ kind: 'record', scenes: [selectedSceneName] })} />
+                    busy={busy || !!review} engine={engine} onRecord={async (code, until) => {
+                      const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))
+                      const expected = Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('')
+                      void engine.run({ kind: 'record', scenes: [selectedSceneName], review: {
+                        action: 'preview', scene: selectedSceneName, id: crypto.randomUUID(), until, expected,
+                      } })
+                    }} />
                   : selectedItem?.kind === 'cover' ?
                     <DesignPreview projectDir={dir} view={view} files={files} systems={systems} selection={selected} mode="cover" />
                   : <div className="m-auto text-sm text-muted-foreground">{t('workspace.select')}</div>}
@@ -659,7 +676,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
                 selectedFailure={selectedSceneName ? files.failures[selectedSceneName] : undefined}
                 onSceneTime={setScenePlayhead}
               />
-            {logOpen && <LogPanel lines={engine.lines} running={engine.running} onClose={toggleLog} />}
+            {logOpen && !review && <LogPanel lines={engine.lines} running={engine.running} onClose={toggleLog} />}
           </main>
           <InspectorPanel
             view={view}
