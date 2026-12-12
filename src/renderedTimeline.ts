@@ -11,9 +11,20 @@ export type RenderedSegment = TimelineIdentity & Pick<SegmentTiming, 'start' | '
 
 export interface RenderedTimeline {
   version: 1
+  projectHash?: string
   video: FileStamp
   duration: number
   segments: RenderedSegment[]
+}
+
+// Compare the parsed input, so YAML comments and formatting do not invalidate a render.
+export function projectHash(project: unknown): string {
+  const input = JSON.stringify(project)
+  let hash = 2166136261
+  for (let i = 0; i < input.length; i++) {
+    hash = Math.imul(hash ^ input.charCodeAt(i), 16777619)
+  }
+  return (hash >>> 0).toString(16)
 }
 
 export const renderedTimelineName = (name: string) => `${name}.timeline.json`
@@ -62,5 +73,7 @@ export function readRenderedTimeline(text: string, video: FileStamp): RenderedTi
   if (Math.abs(end - duration) > epsilon) {
     return null
   }
-  return { version: 1, video, duration, segments }
+  const timeline: RenderedTimeline = { version: 1, video, duration, segments }
+  if (typeof raw.projectHash === 'string') timeline.projectHash = raw.projectHash
+  return timeline
 }

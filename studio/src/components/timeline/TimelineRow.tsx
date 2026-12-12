@@ -17,6 +17,7 @@ interface Props {
   hasFailure: boolean
   fileMissing: boolean
   selected: boolean
+  playing: boolean
   invalid: boolean
   activity?: RowActivity | null
   onSelect: () => void
@@ -39,7 +40,7 @@ function TakeStatus({ take }: { take: Take | undefined }) {
   )
 }
 
-export function TimelineRow({ item, index, count, take, hasFailure, fileMissing, selected, invalid, activity = null, onSelect, onMove, onRemove, onRecord, onAsk }: Props) {
+export function TimelineRow({ item, index, count, take, hasFailure, fileMissing, selected, playing, invalid, activity = null, onSelect, onMove, onRemove, onRecord, onAsk }: Props) {
   const isCover = item.kind === 'cover'
   const Icon = isCover ? RectangleHorizontal : Clapperboard
   const title = isCover ? item.title || t('timeline.untitledCover') : item.scene
@@ -59,6 +60,7 @@ export function TimelineRow({ item, index, count, take, hasFailure, fileMissing,
       role="button"
       tabIndex={0}
       aria-pressed={selected}
+      aria-current={playing ? 'time' : undefined}
       data-testid={`timeline-item-${index}`}
       onClick={onSelect}
       onKeyDown={(event) => {
@@ -70,6 +72,7 @@ export function TimelineRow({ item, index, count, take, hasFailure, fileMissing,
       className={cn(
         'group flex select-none items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 outline-none hover:bg-accent/50 focus-visible:border-ring',
         selected && 'border-border bg-accent',
+        playing && 'shadow-[inset_3px_0_0_var(--color-sky-400)]',
         activity === 'recording' && 'border-sky-400/40 bg-sky-400/8',
         activity === 'working' && 'border-sky-400/30 bg-sky-400/5',
         selected && activity && 'bg-accent',

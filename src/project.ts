@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
+import { projectHash } from './renderedTimeline.ts'
 import { CAPTION_POSITIONS, CHROME_TITLE_MAX, FRAME_STYLES, SCENE_TRANSITIONS, type Theme, resolveTheme } from './theme.ts'
 
 const caption = z.strictObject({
@@ -111,7 +112,7 @@ const schema = z.strictObject({
   timeline: z.array(z.union([cover, scene])).min(1),
 })
 
-export type Project = Omit<z.infer<typeof schema>, 'theme'> & { theme: Theme; dir: string }
+export type Project = Omit<z.infer<typeof schema>, 'theme'> & { theme: Theme; dir: string; projectHash?: string }
 export type TimelineItem = Project['timeline'][number]
 export type SceneItem = z.infer<typeof scene>
 export type CoverItem = z.infer<typeof cover>
@@ -127,7 +128,7 @@ export function loadProject(dir: string): Project {
   if (!result.success) {
     throw new Error('project.yml\n' + z.prettifyError(result.error))
   }
-  return { ...result.data, theme: resolveTheme(result.data.theme), dir: root }
+  return { ...result.data, theme: resolveTheme(result.data.theme), dir: root, projectHash: projectHash(raw) }
 }
 
 export const takeDir = (project: Project, sceneName: string) => path.join(project.dir, '.takes', sceneName)

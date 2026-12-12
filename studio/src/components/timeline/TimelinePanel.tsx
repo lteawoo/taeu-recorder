@@ -17,6 +17,7 @@ interface Props {
   files: ProjectFiles
   problems: Problem[]
   selection: number | null
+  playingItem: number | null
   onSelect: (item: number | null) => void
   onMove: (item: number, delta: number) => void
   onRemove: (item: number) => void
@@ -39,6 +40,7 @@ export function TimelinePanel({
   files,
   problems,
   selection,
+  playingItem,
   onSelect,
   onMove,
   onRemove,
@@ -98,6 +100,7 @@ export function TimelinePanel({
             take={item.kind === 'scene' ? files.takes[item.scene] : undefined}
             hasFailure={item.kind === 'scene' && Boolean(files.failures[item.scene])}
             fileMissing={item.kind === 'scene' && !files.sceneFiles.includes(item.scene)}
+            playing={playingItem === index}
             selected={selection === index}
             invalid={invalidItems.has(index)}
             activity={timelineRowActivity(item, index, recordingScene, agentActivity)}

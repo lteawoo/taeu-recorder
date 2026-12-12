@@ -91,6 +91,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const providerReadiness = useAgentReadiness()
   const [dir, setDir] = useState<string | null>(() => localStorage.getItem(DIR_KEY))
   const [captionSelection, setCaptionSelection] = useState<CaptionSelection | null>(null)
+  const [playingItem, setPlayingItem] = useState<number | null>(null)
   const [selection, setSelection] = useState<number | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [tab, setTab] = useState<InspectorTab>('properties')
@@ -154,6 +155,28 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     }
   }, [dir, engineRoot])
 
+  const historyEnabled = Boolean(view && !settings && !creating)
+  const handleHistory = useCallback((direction: 'undo' | 'redo') => {
+    if (!historyEnabled || !(direction === 'undo' ? project.canUndo : project.canRedo)) return
+    setCaptionSelection(null)
+    clearPendingSeek()
+    project.restore(direction)
+  }, [historyEnabled, project.canUndo, project.canRedo, project.restore, clearPendingSeek])
+
+  useEffect(() => {
+    const keyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || !(event.metaKey || event.ctrlKey)) return
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest('input, textarea, [role="dialog"]'))) return
+      const key = event.key.toLowerCase()
+      if (key !== 'z' && !(event.ctrlKey && key === 'y')) return
+      if (!historyEnabled) return
+      event.preventDefault()
+      handleHistory(event.shiftKey || key === 'y' ? 'redo' : 'undo')
+    }
+    window.addEventListener('keydown', keyDown)
+    return () => window.removeEventListener('keydown', keyDown)
+  }, [handleHistory, historyEnabled])
+
   const prepare = useCallback(async () => !project.dirty || (await project.save()), [project.dirty, project.save])
 
   const onEngineDone = useCallback((job: EngineJob, ok: boolean) => {
@@ -163,6 +186,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
       localStorage.setItem(LOG_OPEN_KEY, 'true')
     }
     if (job.kind === 'render' && ok) {
+      setCaptionSelection(null)
       refreshPreview()
     }
   }, [refreshFiles])
@@ -327,6 +351,9 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             })
           }
         }}
+        canUndo={historyEnabled && project.canUndo}
+        canRedo={historyEnabled && project.canRedo}
+        onHistory={handleHistory}
         onSave={() => void project.save()}
         onDiscard={() => void project.reload(true)}
         onRun={(job) => void engine.run(job)}
@@ -351,6 +378,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             view={view}
             files={files}
             problems={project.problems}
+            playingItem={designing ? null : playingItem}
             selection={selected}
             onSelect={(item) => {
               select(item)
@@ -391,13 +419,17 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             }}
           />
           <main className="flex min-w-0 flex-1 flex-col">
-            {designing ? (
+            {designing && (
               <DesignPreview projectDir={dir} view={view} files={files} systems={systems} selection={selected} mode={designMode} onMode={setDesignMode} />
-            ) : (
+            )}
               <PreviewPanel
                 key={dir}
                 projectDir={dir}
                 name={view.name}
+                hidden={designing}
+                onPlayingItem={setPlayingItem}
+                projectHash={project.hash}
+                savedHash={project.savedHash}
                 version={previewKey}
                 filesVersion={filesKey}
                 timeline={view.timeline}
@@ -420,8 +452,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
                 }}
                 takes={files.takes}
                 onCaptionSelect={(target) => {
+                  select(target.item)
                   if (target.item !== null) {
-                    select(target.item)
                     setTab('properties')
                   }
                   setCaptionSelection(target)
@@ -429,7 +461,6 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
                 selectedFailure={selectedSceneName ? files.failures[selectedSceneName] : undefined}
                 onSceneTime={setScenePlayhead}
               />
-            )}
             {logOpen && <LogPanel lines={engine.lines} running={engine.running} onClose={toggleLog} />}
           </main>
           <InspectorPanel

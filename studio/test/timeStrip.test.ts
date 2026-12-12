@@ -63,6 +63,8 @@ describe('rendered time strip', () => {
 
   it('only reads well-formed segments tied to the actual MP4', () => {
     assert.deepEqual(readRenderedTimeline(JSON.stringify(overview), overview.video), overview)
+    const stamped = { ...overview, projectHash: '8a701fa1' }
+    assert.deepEqual(readRenderedTimeline(JSON.stringify(stamped), overview.video), stamped)
     assert.equal(readRenderedTimeline(JSON.stringify(overview), { ...overview.video, modifiedMs: 1 }), null)
     assert.equal(readRenderedTimeline(JSON.stringify({ ...overview, duration: 11 }), overview.video), null)
     assert.equal(readRenderedTimeline(JSON.stringify({ ...overview, segments: overview.segments.slice(1) }), overview.video), null)
@@ -88,6 +90,12 @@ describe('rendered time strip', () => {
     const cue = { index: 2, from: 5, to: 5.5, text: 'Next' }
     const match = () => captionSource(cue, overview.segments, [null, 0, 1], scenes, { search: take, checkout: take })
     assert.equal(match()?.item, 1)
+    scenes[1].captions[0].text = 'Revised'
+    assert.equal(match(), null) // Text and timing point at different scenes.
+    scenes[0].captions[0].text = 'First'
+    assert.equal(match()?.item, 1) // Unique timing survives a text edit.
+    scenes[0].captions[0].text = 'Next'
+    scenes[1].captions[0].text = 'Next'
     scenes[0].captions[0] = { at: 3.5, until: 4, text: 'Next' }
     assert.equal(match(), null)
   })

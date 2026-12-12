@@ -169,15 +169,19 @@ export function captionSource(
     const take = takes[scene.scene]
     const intervals = take ? captionIntervals(scene.captions, take) : []
     return scene.captions.flatMap((caption, index) => {
-      if (caption.text.replace(/\r\n?/g, '\n').trim() !== cue.text) return []
+      const sameText = caption.text.replace(/\r\n?/g, '\n').trim() === cue.text
       const span = intervals[index]
       const exact = span?.kind === 'interval' &&
         Math.round((segment.start + span.from) * 1000) === Math.round(cue.from * 1000) &&
         Math.round((segment.start + Math.min(span.to, segment.duration)) * 1000) === Math.round(cue.to * 1000)
-      return [{ item, index, exact }]
+      return [{ item, index, exact, sameText }]
     })
   })
+  const sameText = matches.filter((match) => match.sameText)
   const exact = matches.filter((match) => match.exact)
-  if (exact.length === 1) return exact[0]
-  return matches.length === 1 ? matches[0] : null
+  const both = exact.filter((match) => match.sameText)
+  if (both.length === 1) return both[0]
+  if (sameText.length === 1 && !exact.length) return sameText[0]
+  if (exact.length === 1 && !sameText.length) return exact[0]
+  return null
 }

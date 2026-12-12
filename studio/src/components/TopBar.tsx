@@ -1,4 +1,4 @@
-import { Clapperboard, Copy, Film, FolderOpen, FolderPlus, Image, LoaderCircle, Save, Settings, Square, Undo2, Video } from 'lucide-react'
+import { Clapperboard, Copy, Film, FolderOpen, FolderPlus, Image, LoaderCircle, Save, Settings, Square, Redo2, RotateCcw, Undo2, Video } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { APP_VERSION, REPO_URL } from '@/about'
 import { ActionMenu, copyText } from '@/components/ActionMenu'
@@ -22,6 +22,9 @@ interface Props {
   onOpenLink: (url: string) => void
   /** 탐색기에서 프로젝트 폴더를 연다 */
   onReveal: () => void
+  canUndo: boolean
+  canRedo: boolean
+  onHistory: (direction: 'undo' | 'redo') => void
   onSave: () => void
   onDiscard: () => void
   onRun: (job: EngineJob) => void
@@ -34,7 +37,7 @@ function RunIcon({ active, children }: { active: boolean; children: ReactNode })
 
 const Divider = () => <div className="mx-1.5 h-5 w-px bg-border" />
 
-export function TopBar({ projectDir, ready, dirty, busy, job, selectedScene, onOpen, onNew, onSettings, onOpenLink, onReveal, onSave, onDiscard, onRun, onStop }: Props) {
+export function TopBar({ projectDir, ready, dirty, busy, job, selectedScene, onOpen, onNew, onSettings, onOpenLink, onReveal, canUndo, canRedo, onHistory, onSave, onDiscard, onRun, onStop }: Props) {
   const recordingAll = job?.kind === 'record' && job.scenes.length === 0
   const recordingScene = job?.kind === 'record' && job.scenes.length > 0
   const blocked = !ready || busy
@@ -86,7 +89,13 @@ export function TopBar({ projectDir, ready, dirty, busy, job, selectedScene, onO
           {t('topbar.save')}
         </Button>
         <Button variant="ghost" size="icon-sm" onClick={onDiscard} disabled={!dirty} title={t('topbar.discard')} aria-label={t('topbar.discard')}>
+          <RotateCcw />
+        </Button>
+        <Button variant="ghost" size="icon-sm" disabled={!canUndo} onClick={() => onHistory('undo')} title={t('topbar.undo')} aria-label={t('topbar.undo')}>
           <Undo2 />
+        </Button>
+        <Button variant="ghost" size="icon-sm" disabled={!canRedo} onClick={() => onHistory('redo')} title={t('topbar.redo')} aria-label={t('topbar.redo')}>
+          <Redo2 />
         </Button>
         {ready && <Badge variant={dirty ? 'destructive' : 'outline'}>{dirty ? t('topbar.unsaved') : t('topbar.saved')}</Badge>}
 

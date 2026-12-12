@@ -226,6 +226,7 @@ export async function render(project: Project, options: RenderOptions = {}): Pro
     const { size, mtimeMs } = statSync(stagedVideo)
     const timeline: RenderedTimeline = {
       version: 1,
+      projectHash: project.projectHash,
       video: { size, modifiedMs: Math.trunc(mtimeMs) },
       duration: total,
       segments: project.timeline.map((item, index) => {

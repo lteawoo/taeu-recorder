@@ -1,3 +1,4 @@
+import { projectHash } from '@engine/renderedTimeline'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { type Document, isMap, isSeq } from 'yaml'
 import { bridge } from '@/bridge'
@@ -10,13 +11,16 @@ interface Loaded {
   dir: string
   doc: Document
   savedText: string
+  savedHash: string
+  past: string[]
+  future: string[]
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 async function readProject(dir: string): Promise<Loaded> {
   const doc = parseProject(await bridge.readText(joinPath(dir, 'project.yml')))
-  return { dir, doc, savedText: stringifyProject(doc) }
+  return { dir, doc, savedText: stringifyProject(doc), savedHash: projectHash(doc.toJS()), past: [], future: [] }
 }
 
 function hasTimelineItems(doc: Document): boolean {
@@ -82,6 +86,7 @@ export function useProject(dir: string | null) {
   // doc은 제자리에서 고치므로 revision이 바뀔 때 다시 읽는다
   const view = useMemo(() => (loaded ? toView(loaded.doc) : null), [loaded, revision])
   const text = useMemo(() => (loaded ? stringifyProject(loaded.doc) : ''), [loaded, revision])
+  const hash = useMemo(() => loaded ? projectHash(loaded.doc.toJS()) : '', [loaded, revision])
   const language = useLanguage()
   // 고칠 곳의 문구는 언어를 따르므로 언어가 바뀌면 다시 만든다
   const problems = useMemo(() => (view ? validate(view) : []), [view, language])
@@ -95,13 +100,35 @@ export function useProject(dir: string | null) {
   const edit = useCallback(
     (change: (doc: Document) => void) => {
       if (loaded) {
+        const before = stringifyProject(loaded.doc)
         change(loaded.doc)
-        dirtyRef.current = stringifyProject(loaded.doc) !== loaded.savedText
+        const after = stringifyProject(loaded.doc)
+        if (before === after) return
+        loaded.past.push(before)
+        if (loaded.past.length > 100) loaded.past.shift()
+        loaded.future.length = 0
+        dirtyRef.current = after !== loaded.savedText
         touch()
       }
     },
     [loaded],
   )
+
+  const restore = useCallback((direction: 'undo' | 'redo') => {
+    const state = loadedRef.current
+    if (!state || state.dir !== currentDir.current) return
+    const source = direction === 'undo' ? state.past : state.future
+    const destination = direction === 'undo' ? state.future : state.past
+    const snapshot = source.at(-1)
+    if (snapshot === undefined) return
+    const restored = parseProject(snapshot)
+    destination.push(stringifyProject(state.doc))
+    source.pop()
+    state.doc = restored
+    dirtyRef.current = snapshot !== state.savedText
+    setSaveBlocked(false)
+    touch()
+  }, [])
 
   const save = useCallback(async () => {
     if (!loaded) {
@@ -127,9 +154,9 @@ export function useProject(dir: string | null) {
     setSaveBlocked(false)
     dismissedDiskChange.current = null
     setDiskChange(null)
-    setLoaded({ ...loaded, savedText: text })
+    setLoaded((current) => current?.past === loaded.past ? { ...current, savedText: text, savedHash: hash } : current)
     return true
-  }, [loaded, problems, text])
+  }, [loaded, problems, text, hash])
 
   const reload = useCallback(async (options: boolean | { force?: boolean; silent?: boolean } = false) => {
     const targetDir = loadedRef.current?.dir
@@ -184,6 +211,11 @@ export function useProject(dir: string | null) {
 
   return {
     ready: loaded !== null,
+    hash,
+    savedHash: loaded?.savedHash,
+    canUndo: Boolean(loaded?.past.length),
+    canRedo: Boolean(loaded?.future.length),
+    restore,
     view,
     problems,
     dirty,

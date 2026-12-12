@@ -22,6 +22,10 @@ export interface ScenePlayhead {
 }
 
 interface Props {
+  hidden: boolean
+  onPlayingItem: (index: number | null) => void
+  projectHash: string
+  savedHash: string | undefined
   projectDir: string
   name: string
   /** 합성이 끝날 때마다 바뀌어 완성 영상을 다시 읽게 한다 */
@@ -46,7 +50,7 @@ const cacheBusted = (file: string, version: number) => {
 }
 
 export function PreviewPanel({
-  projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, takes, onCaptionSelect, selectedFailure, onSceneTime,
+  hidden, onPlayingItem, projectHash, savedHash, projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, takes, onCaptionSelect, selectedFailure, onSceneTime,
 }: Props) {
   const finalFile = joinPath(projectDir, 'out', `${name}.mp4`)
   const timelineFile = joinPath(projectDir, 'out', renderedTimelineName(name))
@@ -58,11 +62,12 @@ export function PreviewPanel({
   const renderedSegments = finalAsset?.overview?.segments
   const indices = useMemo(() => renderedSegments ? renderedItemIndices(renderedSegments, timeline) : [], [renderedSegments, timeline])
   const [finalPosition, setFinalPosition] = useState<{ key: string; seconds: number }>()
-  const finalSeconds = finalPosition?.key === finalKey ? finalPosition.seconds : 0
+  const finalSeconds = finalPosition?.key === finalFile ? finalPosition.seconds : 0
   const selectedItem = selection === null ? undefined : timeline[selection]
   const selectedScene = selectedItem?.kind === 'scene' ? selectedItem.scene : null
   const [requestedMode, setRequestedMode] = useState<PreviewSource>('final')
-  const [playheadState, setPlayheadState] = useState<{ key: string; seconds: number }>({ key: '', seconds: 0 })
+  const [positions, setPositions] = useState<Record<string, number>>({})
+  const [legacy, setLegacy] = useState<{ stamp: FileStamp; hash?: string }>()
   const [snapshotState, setSnapshotState] = useState<{ key: string; open: boolean; text: string | null }>({ key: '', open: false, text: null })
   const takeVideoRef = useRef<HTMLVideoElement>(null)
 
@@ -72,7 +77,37 @@ export function PreviewPanel({
   const hasFailure = Boolean(selectedScene && selectedFailure && (selectedFailure.hasImage || selectedFailure.hasSnapshot))
   const mode = resolvePreviewMode(requestedMode, hasTake, hasFailure)
   const sceneKey = selectedScene ? `${selectedScene}:${filesVersion}` : ''
-  const takeSeconds = mode === 'take' && playheadState.key === sceneKey ? playheadState.seconds : 0
+  const takeKey = selectedScene + ':' + selectedTake?.recordedAt
+  const takeSeconds = positions[takeKey] ?? 0
+  const videoStamp = finalAsset?.stamp
+  const renderedHash = finalAsset?.overview?.projectHash
+  const needsRender = videoStamp && (
+    (renderedHash ? renderedHash !== projectHash : legacy?.stamp === videoStamp && legacy?.hash !== projectHash) ||
+    renderedSegments?.some((segment) => segment.kind === 'scene' && Date.parse(takes[segment.scene]?.recordedAt) > videoStamp.modifiedMs)
+  )
+  const activeSegment = renderedSegments?.findLastIndex((segment) => segment.start <= finalSeconds) ?? -1
+  const playingItem = mode === 'take' ? selection : mode === 'final' ? indices[activeSegment] ?? null : null
+  useEffect(() => {
+    onPlayingItem(playingItem)
+    return () => onPlayingItem(null)
+  }, [playingItem, onPlayingItem])
+
+  useEffect(() => {
+    if (hidden) {
+      finalVideoRef.current?.pause()
+      takeVideoRef.current?.pause()
+    }
+  }, [hidden])
+
+  useEffect(() => {
+    // Older sidecars have no project hash. Only trust the saved input if it predates the video.
+    if (!videoStamp || renderedHash || legacy?.stamp === videoStamp) return
+    let stale = false
+    bridge.fileStamp(joinPath(projectDir, 'project.yml')).then((stamp) => {
+      if (!stale) setLegacy({ stamp: videoStamp, hash: stamp && stamp.modifiedMs <= videoStamp.modifiedMs ? savedHash : undefined })
+    }).catch(() => {})
+    return () => { stale = true }
+  }, [projectDir, videoStamp, renderedHash, savedHash, legacy])
   const showSnapshot = mode === 'failure' && snapshotState.key === sceneKey && snapshotState.open
   const snapshotText = snapshotState.key === sceneKey ? snapshotState.text : null
 
@@ -136,14 +171,7 @@ export function PreviewPanel({
   }, [showSnapshot, failureSnapshotFile, selectedFailure?.hasSnapshot, sceneKey])
 
   const updateTakeSeconds = (seconds: number) => {
-    setPlayheadState({ key: sceneKey, seconds })
-  }
-
-  const switchMode = (next: PreviewSource) => {
-    setRequestedMode(next)
-    if (next === 'take') {
-      setPlayheadState({ key: sceneKey, seconds: 0 })
-    }
+    setPositions((previous) => ({ ...previous, [takeKey]: seconds }))
   }
 
   const seekTake = (seconds: number) => {
@@ -155,15 +183,15 @@ export function PreviewPanel({
     updateTakeSeconds(video.currentTime)
   }
 
-  const updateFinalSeconds = (seconds: number) => setFinalPosition({ key: finalKey, seconds })
+  const updateFinalSeconds = (seconds: number) => setFinalPosition({ key: finalFile, seconds })
 
   const seekFinalVideo = useCallback((seconds: number) => {
     const video = finalVideoRef.current
     if (video) {
       video.currentTime = Number.isFinite(video.duration) ? Math.min(seconds, video.duration) : seconds
-      setFinalPosition({ key: finalKey, seconds: video.currentTime })
+      setFinalPosition({ key: finalFile, seconds: video.currentTime })
     }
-  }, [finalKey])
+  }, [finalFile])
 
   const seekFinal = (seconds: number, index: number | null) => {
     seekFinalVideo(seconds)
@@ -191,13 +219,16 @@ export function PreviewPanel({
         : `out/${name}.mp4`
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
+    <section className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
       <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-sm">
         <Film className="size-4 text-muted-foreground" />
         <span>{t('preview.title')}</span>
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{headerFile}</span>
+        {needsRender && (
+          <span data-testid="render-needed" className="shrink-0 rounded bg-amber-400/10 px-1.5 py-0.5 text-xs text-amber-300">{t('preview.outdated')}</span>
+        )}
         {(hasTake || hasFailure) && (
-          <Tabs value={mode} onValueChange={(next) => switchMode(next as PreviewSource)}>
+          <Tabs value={mode} onValueChange={(next) => setRequestedMode(next as PreviewSource)}>
             <TabsList className="h-7">
               <TabsTrigger value="final">{t('preview.tabFinal')}</TabsTrigger>
               {hasTake && (
@@ -245,7 +276,7 @@ export function PreviewPanel({
                   data-testid="preview-video"
                   controls
                   src={cacheBusted(finalFile, version)}
-                  onLoadedMetadata={(event) => updateFinalSeconds(event.currentTarget.currentTime)}
+                  onLoadedMetadata={() => seekFinalVideo(finalSeconds)}
                   onSeeked={(event) => updateFinalSeconds(event.currentTarget.currentTime)}
                   onTimeUpdate={(event) => updateFinalSeconds(event.currentTarget.currentTime)}
                   className="max-h-full max-w-full rounded-lg bg-black shadow-lg"
@@ -253,6 +284,9 @@ export function PreviewPanel({
               </ActionMenu>
             )}
           </div>
+          {captionSelection?.item === null && captionSelection.cue !== null && (
+            <p role="status" className="px-4 py-1 text-xs text-amber-300">{t('preview.unmatched')}</p>
+          )}
           {finalAsset?.overview
             ? <ProjectTimeStrip
                 overview={finalAsset.overview}
@@ -288,7 +322,7 @@ export function PreviewPanel({
                 data-testid="preview-take-video"
                 controls
                 src={cacheBusted(takeFile, filesVersion)}
-                onLoadedMetadata={(event) => updateTakeSeconds(event.currentTarget.currentTime)}
+                onLoadedMetadata={() => seekTake(takeSeconds)}
                 onTimeUpdate={(event) => updateTakeSeconds(event.currentTarget.currentTime)}
                 onSeeked={(event) => updateTakeSeconds(event.currentTarget.currentTime)}
                 className="max-h-full max-w-full rounded-lg bg-black shadow-lg"
