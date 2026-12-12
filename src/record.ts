@@ -2,6 +2,7 @@ import { retryScene, SceneFailure } from './retry.ts'
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Page } from 'playwright-core'
+import type { Stage } from './stage.ts'
 import type { Scene } from './index.ts'
 import { type Project, type Take, isScene, takeDir } from './project.ts'
 import type { ProgressReporter } from './progress.ts'
@@ -15,11 +16,13 @@ export interface RecordOptions {
   headed: boolean
   speed?: number
   retries?: number
+  review?: { dir: string; until?: number }
   onProgress?: ProgressReporter
 }
 
 /** 실패한 순간의 화면과 요소 목록을 남겨, 다시 돌리지 않고도 어디서 막혔는지 알 수 있게 한다 */
 async function saveFailure(page: Page, dir: string): Promise<string> {
+  mkdirSync(dir, { recursive: true })
   const shot = path.join(dir, 'failed.png')
   await page.screenshot({ path: shot }).catch(() => {})
   const snapshot = await page.locator('body').ariaSnapshot({ timeout: 3000 }).catch(() => null)
@@ -27,6 +30,29 @@ async function saveFailure(page: Page, dir: string): Promise<string> {
     writeFileSync(path.join(dir, 'failed.yml'), `# ${page.url()}\n${snapshot}`)
   }
   return shot
+}
+
+export async function runSteps(scene: Scene, stage: Stage, until?: number) {
+  let index = 0
+  const done = Symbol()
+  const tracked = new Proxy(stage, {
+    get(target, key) {
+      const value = Reflect.get(target, key)
+      if (typeof value !== 'function' || key === 'fileUrl') return value
+      return (...args: unknown[]) => {
+        console.log('@step ' + ++index)
+        const result = value.apply(target, args)
+        if (index !== until) return result
+        if (result instanceof Promise) return result.then(() => { throw done })
+        throw done
+      }
+    },
+  })
+  try { await scene.run(tracked) } catch (error) {
+    if (error !== done) throw error
+    return
+  }
+  if (until !== undefined) throw Error('Step unavailable')
 }
 
 /** 타임라인 순서대로 장면을 찍어 장면별 영상과 시점 기록을 남긴다 */
@@ -50,7 +76,7 @@ export async function record(project: Project, options: RecordOptions): Promise<
       const name = targets[i]
       options.onProgress?.({ stage: 'record', current: i + 1, total: targets.length, scene: name })
       const scene = await load<Scene>(path.join(project.dir, 'scenes', name + '.ts'))
-      const dir = takeDir(project, name)
+      const dir = options.review?.dir ?? takeDir(project, name)
       mkdirSync(dir, { recursive: true })
       console.log(`● ${name}`)
       const work = mkdtempSync(path.join(dir, '.record-'))
@@ -62,7 +88,7 @@ export async function record(project: Project, options: RecordOptions): Promise<
           try {
             await scene.prepare?.(sceneContext)
           } catch (error) {
-            throw new SceneFailure(name, 'prepare', error, await saveFailure(page, dir))
+            throw new SceneFailure(name, 'prepare', error, await saveFailure(page, takeDir(project, name)))
           }
 
           const marks: Record<string, number> = {}
@@ -76,10 +102,11 @@ export async function record(project: Project, options: RecordOptions): Promise<
               await page.evaluate(([x, y]) => (window as any).__tvr?.restore(x, y), [pointer.x, pointer.y]).catch(() => {})
             }
             await recorder.resume()
-            await scene.run(stage)
+            if (options.review) await runSteps(scene, stage, options.review.until)
+            else await scene.run(stage)
           } catch (error) {
             sceneFailed = true
-            throw new SceneFailure(name, 'run', error, await saveFailure(page, dir))
+            throw new SceneFailure(name, 'run', error, await saveFailure(page, takeDir(project, name)))
           } finally {
             dispose()
             if (sceneFailed) {
@@ -103,9 +130,10 @@ export async function record(project: Project, options: RecordOptions): Promise<
       }
       rmSync(path.join(dir, 'failed.png'), { force: true })
       rmSync(path.join(dir, 'failed.yml'), { force: true })
-      saveStore()
+      if (!options.review) saveStore()
       await scene.cleanup?.(sceneContext)
-      saveStore()
+      if (options.review) writeFileSync(path.join(dir, 'store.json'), JSON.stringify(store), { mode: 0o600 })
+      else saveStore()
       console.log(`  ${take.duration.toFixed(1)}s  marks: ${Object.keys(take.marks).join(', ') || '-'}`)
     }
   } finally {
