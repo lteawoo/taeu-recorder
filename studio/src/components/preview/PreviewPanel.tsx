@@ -5,8 +5,8 @@ import type { Review, EngineState } from '@/run/useEngine'
 import { cacheBusted } from './media'
 import { sceneWindow } from '@engine/captionTiming'
 import { type FileStamp, type RenderedTimeline, readRenderedTimeline, renderedTimelineName } from '@engine/renderedTimeline'
-import { X, Layers, PanelsTopLeft, AlertTriangle, Clapperboard, Copy, FileText, Film, FolderOpen, Maximize, Repeat } from 'lucide-react'
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { X, Layers, PanelsTopLeft, AlertTriangle, Columns2, Copy, FileText, Film, FolderOpen, Maximize, Repeat } from 'lucide-react'
+import { useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { bridge } from '@/bridge'
 import { ActionMenu, copyText } from '@/components/ActionMenu'
 import { SelectedCaption, type CaptionSelection } from '@/components/inspector/CaptionSelection'
@@ -29,6 +29,7 @@ export interface ScenePlayhead {
 }
 
 interface Props {
+  timing: React.Ref<() => void>
   sceneDraft: SceneDraft
   review?: Review
   engine: EngineState
@@ -60,7 +61,7 @@ interface Props {
 }
 
 export function PreviewPanel({
-  sceneDraft, review, engine, sceneEditor, editItem, finalOpen, closeFinal, editing, hidden, onPlayingItem, projectHash, savedHash, projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, takes, onCaptionSelect, selectedFailure, onSceneTime,
+  timing, sceneDraft, review, engine, sceneEditor, editItem, finalOpen, closeFinal, editing, hidden, onPlayingItem, projectHash, savedHash, projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, takes, onCaptionSelect, selectedFailure, onSceneTime,
 }: Props) {
   const finalFile = joinPath(projectDir, 'out', `${name}.mp4`)
   const timelineFile = joinPath(projectDir, 'out', renderedTimelineName(name))
@@ -323,22 +324,38 @@ export function PreviewPanel({
     }
     setLooping(!looping)
   }
-  const original = mode === 'take'
+  const timingOpen = mode === 'take'
+  const [hold, setHold] = useState<number | string | null>(null)
   const activeItem = editItem === null ? null : timeline[editItem]
-  const toggleOriginal = () => {
-    if (original) {
-      if (selection !== null) playback.current?.seekSource(selection, takeVideoRef.current?.currentTime ?? takeSeconds)
-      setDetail(null)
-      return
-    }
-    const at = playback.current?.pauseAtSource()
-    if (!at) return
-    const take = takes[at.scene]
-    if (!take) return
-    if (selection !== at.index) onSelect(at.index)
-    setPositions({ [at.scene + ':' + take.recordedAt]: at.seconds })
-    setDetail({ kind: 'take', row: at.index })
+  const canCompare = mode === 'edit' && !hidden && !review && activeItem?.kind === 'scene' && !!takes[activeItem.scene]
+  const comparing = canCompare && hold !== null
+  const releasePointer = (event: React.PointerEvent) => {
+    if (hold === event.pointerId) setHold(null)
   }
+  useEffect(() => {
+    if (hold === null) return
+    const release = () => setHold(null)
+    if (!canCompare) release()
+    window.addEventListener('blur', release)
+    document.addEventListener('visibilitychange', release)
+    return () => {
+      window.removeEventListener('blur', release)
+      document.removeEventListener('visibilitychange', release)
+    }
+  }, [hold, canCompare])
+  const closeTiming = () => {
+    if (selection !== null) playback.current?.seekSource(selection, takeVideoRef.current?.currentTime ?? takeSeconds)
+    setDetail(null)
+  }
+  useImperativeHandle(timing, () => () => {
+    if (timingOpen) return closeTiming()
+    if (!selectedTake || selection === null) return
+    if (finalOpen) closeFinal()
+    const at = playback.current?.pauseAtSource()
+    setPositions({ [takeKey]: at?.index === selection ? at.seconds : clip.start })
+    setWorkspace('edit')
+    setDetail({ kind: 'take', row: selection })
+  })
 
   if (review && !hidden) {
     const job = { kind: 'record' as const, scenes: [review.scene] }
@@ -380,7 +397,7 @@ export function PreviewPanel({
   return (
     <section className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col fullscreen:bg-background'}>
       <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1 text-sm">
-        {mode === 'scene' || mode === 'edit' || original ? <>
+        {mode === 'scene' || mode === 'edit' ? <>
           <Tabs value={workspace} onValueChange={(next) => {
             if (next === 'scene') {
               const trialScene = engine.trial?.review.scene
@@ -401,15 +418,30 @@ export function PreviewPanel({
           {mode === 'scene' && engine.trial?.review.scene !== selectedScene && hasFailure &&
             <Button size="icon-sm" variant="ghost" data-testid="preview-tab-failure" aria-label={t('preview.tabFailure')}
               title={t('preview.tabFailure')} onClick={() => setDetail({ kind: 'failure', row: selection })}><AlertTriangle className="text-amber-300" /></Button>}
-          {workspace === 'edit' && <Button size="xs" variant="ghost" data-testid="view-original"
-            disabled={!original && (activeItem?.kind !== 'scene' || !takes[activeItem.scene])}
-            aria-pressed={original} onClick={toggleOriginal} className="aria-pressed:bg-teal-300/15 aria-pressed:text-teal-300">
-            <Clapperboard />{t('workspace.original')}
+          {mode === 'edit' && <Button size="xs" variant="ghost" data-testid="compare-original"
+            title={t('workspace.hold')} aria-pressed={comparing} disabled={!canCompare}
+            className="touch-none select-none aria-pressed:bg-teal-300/15 aria-pressed:text-teal-300"
+            onPointerDown={event => {
+              if (event.button !== 0 || !event.isPrimary || hold !== null) return
+              event.currentTarget.setPointerCapture(event.pointerId)
+              setHold(event.pointerId)
+            }}
+            onPointerUp={releasePointer} onPointerCancel={releasePointer} onLostPointerCapture={releasePointer}
+            onContextMenu={event => event.preventDefault()}
+            onKeyDown={event => {
+              if (event.key === 'Escape') setHold(null)
+              if (event.code !== 'Space' && event.code !== 'Enter') return
+              event.preventDefault()
+              if (!event.repeat && hold === null) setHold(event.code)
+            }}
+            onKeyUp={event => { if (event.code === hold) setHold(null) }}
+            onBlur={() => setHold(null)}>
+            <Columns2 />{t('workspace.compare')}
           </Button>}
         </> : <>
           <Button size="icon-sm" variant="ghost" aria-label={t('common.close')} title={t('common.close')}
-            onClick={() => finalOpen ? closeFinal() : setDetail(null)}><X /></Button>
-          <span className="truncate">{t(mode === 'final' ? 'preview.tabFinal' : 'preview.tabFailure')}</span>
+            onClick={() => finalOpen ? closeFinal() : timingOpen ? closeTiming() : setDetail(null)}><X /></Button>
+          <span className="truncate">{t(mode === 'final' ? 'preview.tabFinal' : timingOpen ? 'scene.timing' : 'preview.tabFailure')}</span>
           <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{mode === 'final' ? name + '.mp4' : selectedScene}</span>
           {mode === 'final' && needsRender &&
             <span data-testid="render-needed" className="rounded bg-amber-400/10 px-2 text-xs text-amber-300">{t('preview.outdated')}</span>}
@@ -426,7 +458,7 @@ export function PreviewPanel({
         )}
       </div>
       <div className={mode === 'scene' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>{sceneEditor}</div>
-      {(mode === 'edit' || original) && <EditPreview ref={playback} original={original} sceneDraft={sceneDraft} {...editing} projectDir={projectDir} takes={takes} hidden={hidden}
+      {(mode === 'edit' || timingOpen) && <EditPreview ref={playback} timingOpen={timingOpen} comparing={comparing} sceneDraft={sceneDraft} {...editing} projectDir={projectDir} takes={takes} hidden={hidden}
         selection={selection} pendingSeek={pendingSeek} onSeekHandled={onSeekHandled} onSelect={onSelect}
         onPlayingItem={onPlayingItem} onCaption={(item, index) => onCaptionSelect({ item, index, cue: null })} />}
 

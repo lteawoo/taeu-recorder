@@ -32,7 +32,8 @@ export interface EditPlayback {
 
 interface Props extends EditActions {
   ref: Ref<EditPlayback>
-  original: boolean
+  timingOpen: boolean
+  comparing: boolean
   sceneDraft: SceneDraft
   projectDir: string
   takes: Record<string, Take>
@@ -64,8 +65,9 @@ function transitionStyle(clip: EditClip, time: number): CSSProperties {
   }
 }
 
-function Layer({ clip, view, dir, time, playing, cues, edit, systems, picker }: {
+function Layer({ clip, view, dir, time, playing, comparing, cues, edit, systems, picker }: {
   picker?: { toolbar: HTMLDivElement; draft: SceneDraft; busy: boolean; pause: (time: number) => void; select: () => void }
+  comparing: boolean
   clip: EditClip; view: ProjectView; dir: string; time: number; playing: boolean
   cues: Cue[]; edit: (cue: Cue) => void; systems: string[]
 }) {
@@ -101,19 +103,20 @@ function Layer({ clip, view, dir, time, playing, cues, edit, systems, picker }: 
     else el.addEventListener('loadedmetadata', sync)
     return () => el.removeEventListener('loadedmetadata', sync)
   }, [body, time, playing, active, range, clip, src])
-  const rect = stageRect(size, theme)
+  const rect = comparing ? { x: 0, y: 0, ...size } : stageRect(size, theme)
   const at = range ? range.start + (time - clip.start) * range.rate : 0
   const effects = item.kind === 'scene' ? item.effects?.filter((e) => at >= e.from && at < e.to) ?? [] : []
-  const cameras = effects.filter((e) => e.kind === 'zoom').reverse().map((e) => {
+  const visibleEffects = comparing ? [] : effects
+  const cameras = visibleEffects.filter((e) => e.kind === 'zoom').reverse().map((e) => {
     const progress = (at - e.from) / (e.to - e.from)
     const x = e.x + ((e.endX ?? e.x) - e.x) * progress
     const y = e.y + ((e.endY ?? e.y) - e.y) * progress
     const zoom = e.zoom ?? 2
     return `translate(${x * (1 - zoom)}%,${y * (1 - zoom)}%) scale(${zoom})`
   }).join(' ')
-  const framed = frameGeometry(size, theme) !== null
+  const framed = !comparing && frameGeometry(size, theme) !== null
   const section = item.kind === 'scene' && item.section
-  return <div className="absolute inset-0" style={transitionStyle(clip, time)}>
+  return <div className="absolute inset-0" style={comparing ? undefined : transitionStyle(clip, time)}>
     <iframe title={t('live.tab') + ' ' + (clip.index + 1)} ref={mount} className="absolute inset-0 size-full border-0" />
     {body && createPortal(<>
       <style>{css + 'body{background:' + theme.caption.barBackground + '}.caption{cursor:text}body:has(.frame-picking) *:not(.frame-picking){pointer-events:none}'}</style>
@@ -122,14 +125,14 @@ function Layer({ clip, view, dir, time, playing, cues, edit, systems, picker }: 
         <div className={framed ? 'frame-video' : ''} style={framed ? undefined : { position: 'fixed', overflow: 'hidden', left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
           <div style={{ position: 'relative', width: '100%', height: '100%', transformOrigin: '0 0', transform: cameras }}>
           <video ref={video} key={src} src={src} muted playsInline preload="auto" onError={() => setFailed(src)}
-            style={{ display: 'block', width: '100%', height: '100%', objectFit: 'fill' }} />
-          {effects.map((e, i) => (e.kind === 'mosaic' || e.kind === 'blur') &&
+            style={{ display: 'block', width: '100%', height: '100%', objectFit: comparing ? 'contain' : 'fill' }} />
+          {visibleEffects.map((e, i) => (e.kind === 'mosaic' || e.kind === 'blur') &&
             <EffectMask key={i} source={video} effect={e} size={size} />)}
           </div>
         </div>
-        {effects.map((e, i) => <div key={i} dangerouslySetInnerHTML={{ __html: annotation(e, rect, view.brand?.color) }} />)}
-        {section && <div dangerouslySetInnerHTML={{ __html: sectionHtml(systemColor(view.systems, systems, section[0]), ...section) }} />}
-        {cues.map((cue) => {
+        {visibleEffects.map((e, i) => <div key={i} dangerouslySetInnerHTML={{ __html: annotation(e, rect, view.brand?.color) }} />)}
+        {!comparing && section && <div dangerouslySetInnerHTML={{ __html: sectionHtml(systemColor(view.systems, systems, section[0]), ...section) }} />}
+        {!comparing && cues.map((cue) => {
           if (cue.item !== clip.index || time < cue.from || time >= cue.to) return null
           const pos = item.captions[cue.caption].position as CaptionPosition
           const fade = Math.min(theme.transition.caption, (cue.to - cue.from) / 2)
@@ -138,7 +141,7 @@ function Layer({ clip, view, dir, time, playing, cues, edit, systems, picker }: 
             dangerouslySetInnerHTML={{ __html: captionHtml(cue.text, CAPTION_POSITIONS.includes(pos) ? pos : undefined) }} />
         })}
       </>}
-      {view.brand && <div dangerouslySetInnerHTML={{ __html: brandHtml(view.brand) }} />}
+      {!comparing && view.brand && <div dangerouslySetInnerHTML={{ __html: brandHtml(view.brand) }} />}
     </>, body)}
     {picker && body && src && failed !== src && !effects.some(e => e.kind === 'mosaic' || e.kind === 'blur') && createPortal(
       <FramePicker key={src + ':' + item.itemHash} draft={picker.draft} videoRef={video} source="recorded"
@@ -147,7 +150,7 @@ function Layer({ clip, view, dir, time, playing, cues, edit, systems, picker }: 
   </div>
 }
 
-export function EditPreview({ ref, original, sceneDraft, view, projectDir, takes, hidden, selection, pendingSeek, onSeekHandled, onSelect,
+export function EditPreview({ ref, timingOpen, comparing, sceneDraft, view, projectDir, takes, hidden, selection, pendingSeek, onSeekHandled, onSelect,
   onPlayingItem, onCaption, onCut, onText, onAskAt, busy }: Props) {
   const plan = useMemo(() => editPlan(view, takes), [view, takes])
   const { duration, segments, captions } = plan
@@ -161,7 +164,7 @@ export function EditPreview({ ref, original, sceneDraft, view, projectDir, takes
   const active = segments.findLastIndex((clip) => clip.start <= time)
   const clip = segments[active]
   const loopEnd = segments[active + 1]?.start ?? duration
-  const looping = !!loop && loop === clip && !original
+  const looping = !!loop && loop === clip && !timingOpen
   useEffect(() => { if (!looping) setLoop(undefined) }, [looping])
   const { width, height } = view.size
   const outerWidth = view.portrait ? Math.max(width, height * 9 / 16) : width
@@ -170,22 +173,22 @@ export function EditPreview({ ref, original, sceneDraft, view, projectDir, takes
   const systems = useMemo(() => [...new Set(view.timeline.flatMap((item) => item.kind === 'scene' && item.section ? [item.section[0]] : []))], [view])
   const seek = useCallback((at: number) => setPosition(Math.min(duration, Math.max(0, at))), [duration])
   useEffect(() => {
-    if (original) return
+    if (timingOpen) return
     if (!hidden) onPlayingItem(clip?.index ?? null)
     return () => onPlayingItem(null)
-  }, [original, hidden, clip?.index, onPlayingItem])
+  }, [timingOpen, hidden, clip?.index, onPlayingItem])
   useEffect(() => {
-    if (original || pendingSeek === null) return
+    if (timingOpen || pendingSeek === null) return
     const next = segments.find((s) => s.index === pendingSeek)
     if (next) seek(sceneEntry(next))
     onSeekHandled()
-  }, [original, pendingSeek, segments, onSeekHandled, seek])
+  }, [timingOpen, pendingSeek, segments, onSeekHandled, seek])
   useEffect(() => {
     if (hidden || position >= duration) setPlaying(false)
     if (position > duration) seek(duration)
   }, [hidden, position, duration, seek])
   useEffect(() => {
-    if (!playing || hidden) return
+    if (!playing || hidden || comparing) return
     let previous = performance.now()
     let id: number
     const tick = (now: number) => {
@@ -196,7 +199,7 @@ export function EditPreview({ ref, original, sceneDraft, view, projectDir, takes
     }
     id = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(id)
-  }, [playing, hidden, duration, looping, loop, loopEnd])
+  }, [playing, hidden, comparing, duration, looping, loop, loopEnd])
   useImperativeHandle(ref, () => ({
     pauseAtSource() {
       if (clip?.item.kind !== 'scene' || !clip.window) return null
@@ -232,7 +235,7 @@ export function EditPreview({ ref, original, sceneDraft, view, projectDir, takes
     select: () => onSelect(clip.index),
   } : undefined
   if (!duration) return <div className="grid flex-1 place-items-center text-sm text-muted-foreground">{t('live.empty')}</div>
-  return <div data-testid="edit-preview" className={original ? 'hidden' : 'flex min-h-0 flex-1 flex-col bg-black/40'} tabIndex={0}
+  return <div data-testid="edit-preview" className={timingOpen ? 'hidden' : 'flex min-h-0 flex-1 flex-col bg-black/40'} tabIndex={0}
     onKeyDown={(event) => {
       if (event.defaultPrevented || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
       if (event.code === 'Space' && event.target === event.currentTarget) { event.preventDefault(); toggle() }
@@ -245,13 +248,13 @@ export function EditPreview({ ref, original, sceneDraft, view, projectDir, takes
       <div ref={box} className="flex h-full items-center justify-center overflow-hidden">
         <div className="relative shrink-0 overflow-hidden bg-black shadow-lg" style={{ width: outerWidth * scale, height: outerHeight * scale }}>
           <div className="absolute origin-top-left" style={{ width, height, left: (outerWidth - width) * scale / 2, top: (outerHeight - height) * scale / 2, transform: `scale(${scale})` }}>
-            {!original && segments.slice(start, start + 2).map((segment) =>
-              <Layer key={segment.index} view={view} clip={segment} time={time} dir={projectDir} playing={playing && !hidden}
+            {!timingOpen && segments.slice(start, start + 2).map((segment) =>
+              <Layer key={segment.index} view={view} clip={segment} time={time} dir={projectDir} playing={playing && !hidden && !comparing} comparing={comparing && segment === clip}
                 cues={captions} edit={edit} systems={systems} picker={segment === clip ? picker : undefined} />)}
           </div>
         </div>
       </div>
-      {draft && <form className="absolute inset-x-3 bottom-3 flex items-center gap-2 rounded-lg border bg-background p-2 shadow-xl"
+      {draft && !comparing && <form className="absolute inset-x-3 bottom-3 flex items-center gap-2 rounded-lg border bg-background p-2 shadow-xl"
         onSubmit={(event) => {
           event.preventDefault()
           if (busy || !draft.text.trim() || !captions.includes(draft.cue)) return
@@ -287,7 +290,7 @@ export function EditPreview({ ref, original, sceneDraft, view, projectDir, takes
       info={plan.skipped ? t('live.skipped', { count: plan.skipped }) : undefined}>
       <div ref={setToolbar} className="contents" />
     </PlayerControls>
-    {!original && <TimeStrip title={t('live.tab')} testId="edit-strip" rulerTestId="edit-ruler" duration={duration} seconds={time}
+    {!timingOpen && <TimeStrip title={t('live.tab')} testId="edit-strip" rulerTestId="edit-ruler" duration={duration} seconds={time}
       captions={captions} onSeek={seek} onCaptionSelect={(index) => edit(captions[index])}
       selectedCaption={draft?.cue.index}
       videoTrack={segments.map((s) => (

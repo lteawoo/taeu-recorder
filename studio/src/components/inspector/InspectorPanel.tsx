@@ -30,6 +30,7 @@ interface Props {
   tab: InspectorTab
   onTab: (tab: InspectorTab) => void
   onPreview: (mode: PreviewMode) => void
+  onTiming?: () => void
   scenePlayhead: ScenePlayhead | null
   target: AgentTarget | null
   /** 속성이나 디자인 옆 AI 버튼. 그 값을 대상으로 잡고 AI 탭으로 넘어간다 */
@@ -59,8 +60,9 @@ function Properties({
   selection,
   systems,
   scenePlayhead,
+  onTiming,
   onAsk,
-}: Pick<Props, 'view' | 'files' | 'project' | 'selection' | 'systems' | 'scenePlayhead' | 'onAsk'>) {
+}: Pick<Props, 'view' | 'files' | 'project' | 'selection' | 'systems' | 'scenePlayhead' | 'onTiming' | 'onAsk'>) {
   const problems = project.problems.filter((problem) => problem.item === selection && !problem.themePath).map((problem) => problem.message)
   const item = selection === null ? undefined : view.timeline[selection]
   if (selection === null || !item) {
@@ -71,6 +73,7 @@ function Properties({
   }
   return (
     <SceneForm
+      onTiming={onTiming}
       item={item}
       index={selection}
       take={files.takes[item.scene]}
@@ -136,6 +139,7 @@ export function InspectorPanel(props: Props) {
           selection={selection}
           systems={systems}
           scenePlayhead={scenePlayhead}
+          onTiming={props.onTiming}
           onAsk={onAsk}
         />
       </TabsContent>

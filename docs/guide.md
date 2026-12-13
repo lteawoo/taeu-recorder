@@ -31,7 +31,7 @@ New English examples include a Korean dictionary. Try **Render translation · ko
 | Reorder scenes | Drag a row number in **Sequence** on the left. Right-click a scene to duplicate it. Both entries share the same take. |
 | Find a scene | Open the arrow next to **Export** and choose **View last export**. Click a sequence item or a block on the **Video timeline** to jump to its start in the last render. |
 | Check caption timing | Hover over a bar for the text and start and end times. Click it to seek to the start and see its duration. Linked captions open in **Properties**. |
-| Adjust caption timing | Select a scene and choose **Show original** in **Video**. Drag the middle of a caption bar to move it or either edge to resize it. |
+| Adjust caption timing | Select a scene and choose **Edit scene timing** in **Properties**. Drag the middle of a caption bar to move it or either edge to resize it. |
 | Change styles | Preview frames, captions and covers in **Design**. Render again to check final styling and transitions. |
 
 ### Edit before rendering
@@ -45,7 +45,7 @@ Open **Video** and press play to review the available takes and covers in sequen
 
 ### Captions and timing
 
-Click the seconds ruler or a mark to seek. A mark is a named point in the scene script. With **Show original** enabled, caption edges move in 0.1-second increments and snap to nearby marks and scene boundaries. Hold Alt (Option on macOS) to bypass snapping. Moving a mark-based start changes its offset and keeps the mark reference.
+Click the seconds ruler or a mark to seek. A mark is a named point in the scene script. In **Edit scene timing**, caption edges move in 0.1-second increments and snap to nearby marks and scene boundaries. Hold Alt (Option on macOS) to bypass snapping. Moving a mark-based start changes its offset and keeps the mark reference.
 
 Use **Insert at playhead** to add a caption at the current time. Duplicating a caption of at least 0.4 seconds splits its interval between two copies. Use **Project settings → Edit all captions** to change several captions in one undo step.
 
@@ -55,7 +55,9 @@ Use **− / +** to zoom and click the scale to fit the timeline. Drag panel divi
 
 Select a scene or caption and press Loop to repeat it. Esc exits fullscreen. The keyboard icon in the toolbar lists the shortcuts.
 
-In **Video**, toggle **Show original** to inspect the source at the current scene time. Toggle it again to return to the edit with captions and effects. Times outside the edited range move to the nearest available boundary.
+In **Video**, hold **Compare original** to see the same frame before editing. This reveals areas hidden by blur or mosaic, so take care when sharing your screen. Release to return to the edit and resume playback if it was running. With the button focused, hold Space or Enter to compare.
+
+Open **Properties → Edit scene timing** to review the full recording, including trimmed footage. When you close it, times outside the edited range move to the nearest available boundary.
 
 ### Editing and exporting scenes
 
@@ -264,7 +266,7 @@ theme:
 
 ## Review AI changes
 
-Pause on a scene in Edit or Take and choose **Ask AI here**. The request includes the timeline item and time in the original recording. Choose the position again if the target changes. Studio saves a local snapshot before an AI file edit. Open **Version history** in the top bar to compare saved files, create a snapshot or restore checked files. Restoring removes selected files added since that snapshot. Studio backs up the current files first. Reopen history if a file changed during review.
+Pause on a scene in **Video** or **Edit scene timing** and choose **Ask AI here**. The request includes the timeline item and time in the original recording. Choose the position again if the target changes. Studio saves a local snapshot before an AI file edit. Open **Version history** in the top bar to compare saved files, create a snapshot or restore checked files. Restoring removes selected files added since that snapshot. Studio backs up the current files first. Reopen history if a file changed during review.
 
 Snapshots in `.studio/snapshots` contain project.yml, scene scripts, session.ts and site.md. Keep secrets out of those files. Recordings, authentication storage and conversations are excluded. Studio reports completion in the app. Enable desktop alerts in **Settings**, under **General**, for background work on supported systems.
 
