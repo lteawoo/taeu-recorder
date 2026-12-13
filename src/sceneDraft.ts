@@ -1,3 +1,5 @@
+import { ffmpeg } from './ffmpeg.ts'
+import { region, withDisplayText } from './displayText.ts'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { openSync, readSync, closeSync, copyFileSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -160,6 +162,27 @@ export async function applyDraft(root: string, id: string, take: string) {
   } finally { rmSync(lock, { force: true, recursive: true }) }
 }
 
+export async function frameImages(root: string, id: string, input: string) {
+  const base = location(root, id)
+  const dir = folder(base, 'project')
+  const meta: Base = JSON.parse(readFileSync(local(base, 'base.json'), 'utf8'))
+  const { review, seconds, box } = JSON.parse(input)
+  if (!Number.isFinite(seconds) || seconds < 0 || (review ? !valid.test(review) : !/^[\w-]+$/.test(meta.previous))) throw Error('Invalid frame')
+  const source = review ? local(dir, '.cache/reviews/' + review + '/take.mp4') : local(root, sceneFiles(meta.previous)[1])
+  if (version(root, meta.previous) !== meta.version) throw Error('STALE')
+  const { x, y, width, height } = region.parse(box)
+  const images = folder(base, randomUUID(), true)
+  const full = path.join(images, 'frame.png')
+  const crop = path.join(images, 'selection.png')
+  const w = width || 0.16, h = height || 0.16
+  const left = width ? x : Math.max(0, Math.min(1 - w, x - w / 2))
+  const top = height ? y : Math.max(0, Math.min(1 - h, y - h / 2))
+  await ffmpeg(['-ss', seconds.toFixed(3), '-i', source, '-frames:v', '1', full])
+  await ffmpeg(['-i', full, '-vf', 'crop=max(2\\,iw*' + w + '):max(2\\,ih*' + h + '):iw*' + left + ':ih*' + top, '-frames:v', '1', crop])
+  if (!exists(crop)) throw Error('Missing frame')
+  return { dir: images, full, crop }
+}
+
 if (import.meta.main) {
   const [, , command, root, id, arg] = process.argv
   try {
@@ -171,6 +194,18 @@ if (import.meta.main) {
           (meta.previous && !/^[\w-]+$/.test(meta.previous))) throw Error('Invalid draft')
         if (compare(root, meta.snapshot).changes.length || version(root, meta.previous) !== meta.version) throw Error('STALE')
         console.log(JSON.stringify({ ...meta, id, dir: folder(base, 'project') }))
+        break
+      }
+      case 'frame': console.log(JSON.stringify(await frameImages(root, id, arg))); break
+      case 'display': {
+        const base = location(root, id)
+        const dir = folder(base, 'project')
+        const meta: Base = JSON.parse(readFileSync(local(base, 'base.json'), 'utf8'))
+        const item = loadProject(dir).timeline[meta.index]
+        if (!item || !isScene(item) || (meta.previous && item.scene !== meta.previous)) throw Error('Invalid scene')
+        const file = local(dir, sceneFiles(item.scene)[0])
+        writeFileSync(file, withDisplayText(readFileSync(file, 'utf8'), JSON.parse(arg)))
+        console.log('true')
         break
       }
       case 'start': console.log(JSON.stringify(startDraft(root, Number(id), arg))); break

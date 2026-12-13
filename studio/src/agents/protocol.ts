@@ -43,6 +43,7 @@ export interface ProviderModelDiscovery {
 }
 
 export interface ProtocolCommandInput {
+  images?: string[]
   mode: 'edit' | 'suggest'
   access: AgentAccess
   prompt: string
@@ -135,14 +136,14 @@ function claudeResultEvent(data: Json): AgentEvent {
   }
 }
 
-export function buildClaudeCommand({ mode, access, prompt, systemPrompt, engineCommand, model, effort, engineRoot, sessionId }: ProtocolCommandInput): { program: string; args: string[] } {
+export function buildClaudeCommand({ images, mode, access, prompt, systemPrompt, engineCommand, model, effort, engineRoot, sessionId }: ProtocolCommandInput): { program: string; args: string[] } {
   const args = ['-p', '--output-format', 'stream-json', '--verbose']
   if (sessionId) {
     args.push('--resume', sessionId)
   }
   if (mode === 'suggest') {
     // Disabling tools and MCP prevents file writes and keeps suggestion turns fast
-    args.push('--tools', '', '--strict-mcp-config')
+    args.push('--tools', images?.length ? 'Read' : '', '--strict-mcp-config')
   } else {
     args.push('--permission-mode', 'acceptEdits', '--add-dir', engineRoot, '--append-system-prompt', systemPrompt)
     if (access === 'run') {
@@ -333,7 +334,7 @@ export function createAgyParser(formatSessionStart: SessionStartFormatter = defa
   }
 }
 
-export function buildCodexCommand({ mode, prompt, systemPrompt, model, effort, engineRoot, sessionId }: ProtocolCommandInput): { program: string; args: string[] } {
+export function buildCodexCommand({ images, mode, prompt, systemPrompt, model, effort, engineRoot, sessionId }: ProtocolCommandInput): { program: string; args: string[] } {
   // approval_policy="never" avoids immediate rejection in non-interactive codex exec when user config expects human approval
   const base = ['--json', '--skip-git-repo-check', '-c', 'approval_policy="never"']
   if (sessionId) {
@@ -360,6 +361,7 @@ export function buildCodexCommand({ mode, prompt, systemPrompt, model, effort, e
     args.push('-c', `model_reasoning_effort="${effort}"`)
   }
   const fullPrompt = mode === 'edit' ? withSystemPrompt(systemPrompt, prompt) : prompt
+  for (const file of images ?? []) args.push('--image', file)
   args.push('--', fullPrompt)
   return { program: 'codex', args }
 }

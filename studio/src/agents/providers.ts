@@ -29,6 +29,7 @@ export interface AgentOption {
 }
 
 export interface AgentCommandInput {
+  images?: string[]
   /** edit는 프로젝트 파일을 직접 고치고, suggest는 도구 없이 답만 받는다 */
   mode: 'edit' | 'suggest'
   /** edit일 때 파일 수정 말고 엔진 명령까지 실행하게 할지 */
