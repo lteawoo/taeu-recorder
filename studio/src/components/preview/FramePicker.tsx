@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Scan } from 'lucide-react'
 import type { SceneDraft } from '@/agents/useSceneDraft'
@@ -49,18 +49,28 @@ export function FramePicker({ videoRef, draft, source, disabled, onSelect }: {
 
   useLayoutEffect(() => () => setFrame(undefined), [setFrame])
 
+  const cancel = useCallback(() => {
+    setCursor(undefined)
+    setAnchor(undefined)
+    button.current?.focus()
+  }, [])
+
   useLayoutEffect(() => {
     if (!active || !video) return
     video.controls = false
     plane.current?.focus()
-    return () => { video.controls = true }
-  }, [active, video])
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      event.preventDefault()
+      cancel()
+    }
+    window.addEventListener('keydown', onEscape)
+    return () => {
+      window.removeEventListener('keydown', onEscape)
+      video.controls = true
+    }
+  }, [active, video, cancel])
 
-  const cancel = () => {
-    setCursor(undefined)
-    setAnchor(undefined)
-    button.current?.focus()
-  }
   const commit = (end: Point) => {
     if (!video || disabled) return
     const start = anchor ?? end
@@ -104,8 +114,7 @@ export function FramePicker({ videoRef, draft, source, disabled, onSelect }: {
           if (dx || dy) {
             setAnchor(e.shiftKey ? anchor ?? cursor : undefined)
             setCursor({ x: clamp(cursor.x + dx * step), y: clamp(cursor.y + dy * step) })
-          } else if (e.key === 'Escape') cancel()
-          else if (e.key === 'Enter' || e.key === ' ') commit(cursor)
+          } else if (e.key === 'Enter' || e.key === ' ') commit(cursor)
           else return
           e.preventDefault()
           e.stopPropagation()
