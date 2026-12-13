@@ -51,7 +51,6 @@ export const en = {
   'scene.scale': 'Zoom level',
   'scene.delay': 'Typing delay',
   'scene.waitTime': 'Wait time',
-  'scene.settings': 'Action settings',
   'review.run': 'Test recording',
   'review.until': 'Test through step {n}',
   'review.first': 'Test first step',

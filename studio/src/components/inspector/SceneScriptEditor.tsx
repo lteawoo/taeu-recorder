@@ -1,9 +1,10 @@
+import { StepSetting } from './StepSetting'
 import { editStep, travel, type ActionHistory } from '@/lib/actionHistory'
 import { TrialPreview } from '../preview/TrialPreview'
 import type { EngineState } from '@/run/useEngine'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { canMoveStep, moveStep, actionLines, changeAction, arrange, additions, sceneTargets, addStep } from '@/lib/actionLines'
+import { actionSetting, changeSetting, canMoveStep, moveStep, actionLines, changeAction, arrange, additions, sceneTargets, addStep } from '@/lib/actionLines'
 import { GripVertical, Code2, ListOrdered, Save, Undo2, Redo2, RotateCcw, Play, Ellipsis, Plus, Hourglass, MousePointerClick, Type, ZoomIn, ZoomOut, Flag, Scan, ScanLine, MousePointer2, Hand, MoveVertical } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useState } from 'react'
 import { bridge } from '@/bridge'
@@ -187,6 +188,7 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
       ) : (
         <ol className="min-h-0 flex-1 space-y-2 overflow-auto">
           {steps.map((step, index) => {
+            const setting = actionSetting(step)
             const Icon = icons[step.kind]
             const label = index === 0 ? t('review.first') : t('review.until', { n: index + 1 })
             const choices = { up: t('common.moveUp'), down: t('common.moveDown'), duplicate: t('review.duplicate'), wait: t('review.wait'), delete: t('common.delete') }
@@ -231,13 +233,14 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
                 </button>
                 <Icon className="size-4 shrink-0 text-teal-300" />
                 <span className="shrink-0 font-medium">{t(`action.${step.kind}`)}</span>
-                {step.field ? <>
+                {step.field?.type === 'text' ? <>
                   {step.kind === 'type' && <code className="truncate text-xs text-muted-foreground">{step.args.split(',')[0]}</code>}
                   <input className="min-w-0 flex-1 rounded border bg-background px-2 py-1" disabled={current.saving || busy}
                     aria-label={t(`action.${step.kind}`) + ' ' + (index + 1)} value={step.field.value}
                     onChange={event => change(changeAction(current.draft, step, event.target.value), 'field-' + index)}/>
-                  {step.field.type === 'ms' && <span className="text-xs text-muted-foreground">ms</span>}
-                </> : <code className="truncate text-xs text-muted-foreground" title={step.args}>{step.args}</code>}
+                </> : <code className="truncate text-xs text-muted-foreground" title={step.args}>{setting ? step.kind === 'wait' ? '' : step.args.split(',')[0] : step.args}</code>}
+                {setting && <StepSetting setting={setting} disabled={busy || current.saving}
+                  change={value => change(changeSetting(current.draft, step, value), 'setting-' + index)} />}
                   <div className="ml-auto flex shrink-0">
                     <Button size="icon-xs" variant="ghost" className="text-teal-300" aria-label={label} title={label}
                       disabled={!ready} onClick={() => onRecord(current.saved, index + 1)}><Play /></Button>

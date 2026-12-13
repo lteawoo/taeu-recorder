@@ -52,7 +52,6 @@ export const ko: Record<keyof typeof en, string> = {
   'scene.scale': '확대 배율',
   'scene.delay': '글자 입력 간격',
   'scene.waitTime': '대기 시간',
-  'scene.settings': '동작 설정',
   'review.run': '시험 촬영',
   'review.until': '1~{n}번 시험 촬영',
   'review.first': '첫 동작 시험 촬영',

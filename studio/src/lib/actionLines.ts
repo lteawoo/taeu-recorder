@@ -105,3 +105,43 @@ export function moveStep(code: string, from: number, to: number) {
   })
   return rows.join('\n')
 }
+
+export interface ActionSetting {
+  kind: 'scale' | 'delay' | 'waitTime'
+  value: number
+  start: number
+  end: number
+  min: number
+  max: number
+  step: number
+}
+
+export function actionSetting(action: ActionLine): ActionSetting | undefined {
+  const { args, kind, field } = action
+  if (kind === 'wait' && field) {
+    return { kind: 'waitTime', value: Number(args), start: 0, end: args.length, min: 0, max: 10000, step: 50 }
+  }
+  const zoom = kind === 'zoom'
+  if (!zoom && !(kind === 'type' && field)) return
+  const match = zoom
+    ? /^(\s*\w+)(?:\s*,\s*(\d+(?:\.\d+)?)(?=\s*(?:,|$))|\s*$)/d.exec(args)
+    : /^(\w+,\s*(?:"(?:[^"\\]|\\["\\])*"|'[^'\\]*'))(?:,\s*(\d+))?$/d.exec(args)
+  if (!match) return
+  const [start, end] = match.indices![2] ?? [match[1].length, match[1].length]
+  const value = match[2] === undefined ? (zoom ? 1.6 : 70) : Number(match[2])
+  return zoom ? { kind: 'scale', value, start, end, min: 1, max: 4, step: 0.1 }
+    : { kind: 'delay', value, start, end, min: 0, max: 500, step: 10 }
+}
+
+export function changeSetting(code: string, action: ActionLine, value: number) {
+  const setting = actionSetting(action)
+  if (!setting || !Number.isFinite(value) || value === setting.value || value < setting.min ||
+    value > (setting.kind === 'scale' ? 100 : 9999999) || (setting.kind !== 'scale' && !Number.isInteger(value))) return code
+  const rows = code.split('\n')
+  const row = rows[action.line]
+  const offset = row.indexOf('(') + 1
+  if (row.slice(offset, offset + action.args.length) !== action.args) return code
+  const insert = (setting.start === setting.end ? ', ' : '') + value
+  rows[action.line] = row.slice(0, offset + setting.start) + insert + row.slice(offset + setting.end)
+  return rows.join('\n')
+}

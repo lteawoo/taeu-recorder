@@ -16,7 +16,11 @@ In **Video** or a completed **Proposed** take, select **Mark position** to pause
 
 Reopen an interrupted conversation in the AI panel. With a compatible session, choose **Continue draft**, check the request and send it. Version history restores files and excludes recordings. Project-wide requests edit the original files directly.
 
-Select a cover or scene in **Scene**. Edit the cover in **Properties**. For simple scene scripts, edit wait times and typed text in the action list. Open **Edit script** for other actions. Complex scripts open directly in the code editor. Save your changes before running a scene.
+In **Scene**, select a cover to edit its properties or a scene to edit its actions. Click a wait time, zoom level or typing delay to adjust the number or use the slider. Use **Edit script** for expressions and complex scenes.
+
+Drag the handle beside a step number or focus it and use the up and down arrows. You can move actions within consecutive lines. Blank lines, comments and variable declarations separate groups. Undo and redo in the scene header apply to the current script. Save before test recording.
+
+**Record again** appears when the saved scene script differs from the script used for the take. A test recording keeps the existing take until you choose **Use take**. Restoring the recorded script also clears the indicator. Older takes without a script hash still play and do not show the indicator.
 
 **Test recording** performs real browser actions in the background. Watch the live screen and current action in the scene editor. Switching to video editing keeps the recording running. If an action fails, check the last frame and highlighted action, then select **Edit actions**. Use a test account if actions change data. The play button on a row runs through that step. Only a full run offers **Use take**. It opens the result in **Video** without replaying the scene. **Edit actions** discards the temporary recording. **Record again** repeats the browser actions. **Record all** updates takes directly.
 
