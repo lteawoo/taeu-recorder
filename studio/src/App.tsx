@@ -659,7 +659,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
                 closeFinal={() => setFinalOpen(false)}
                 editItem={playingItem}
                 sceneEditor={selectedSceneName ?
-                  <SceneScriptEditor key={selectedSceneName} drafts={drafts} projectDir={dir} scene={selectedSceneName}
+                  <SceneScriptEditor needsRecording={files.takes[selectedSceneName]?.needsRecording} key={selectedSceneName} drafts={drafts} projectDir={dir} scene={selectedSceneName}
                     fileExists={files.sceneFiles.includes(selectedSceneName)} filesVersion={filesKey} onSaved={refreshFiles}
                     busy={busy || !!review} engine={engine} onRecord={async (code, until) => {
                       const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))

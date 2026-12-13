@@ -1,6 +1,7 @@
 import { showDisplayText } from './displayText.ts'
 import { retryScene, SceneFailure } from './retry.ts'
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Page } from 'playwright-core'
 import type { Stage } from './stage.ts'
@@ -76,7 +77,9 @@ export async function record(project: Project, options: RecordOptions): Promise<
     for (let i = 0; i < targets.length; i++) {
       const name = targets[i]
       options.onProgress?.({ stage: 'record', current: i + 1, total: targets.length, scene: name })
-      const scene = await load<Scene>(path.join(project.dir, 'scenes', name + '.ts'))
+      const file = path.join(project.dir, 'scenes', name + '.ts')
+      const scriptHash = createHash('sha256').update(readFileSync(file)).digest('hex')
+      const scene = await load<Scene>(file)
       const dir = options.review?.dir ?? takeDir(project, name)
       mkdirSync(dir, { recursive: true })
       console.log(`● ${name}`)
@@ -118,7 +121,7 @@ export async function record(project: Project, options: RecordOptions): Promise<
                 duration = await recorder.stop()
               }
             }
-            return { duration, marks, recordedAt: new Date().toISOString() }
+            return { duration, marks, scriptHash, recordedAt: new Date().toISOString() }
           } finally { await restoreText?.() }
         }, options.retries ?? 0, (error, attempt) => {
           console.warn(`Retry ${attempt}/${options.retries}: ${error.message.split('\n')[0]}`)

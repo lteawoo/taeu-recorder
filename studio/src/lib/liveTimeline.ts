@@ -25,6 +25,7 @@ function sameTake(a: Take, b: Take): boolean {
   return (
     a.duration === b.duration &&
     a.recordedAt === b.recordedAt &&
+    a.needsRecording === b.needsRecording &&
     sameRecord(a.marks, b.marks, (x, y) => x === y)
   )
 }

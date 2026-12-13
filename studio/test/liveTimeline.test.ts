@@ -158,3 +158,9 @@ describe('sameProjectFiles', () => {
     )
   })
 })
+
+it('updates the timeline when only the recorded script match changes', () => {
+  const take = { recordedAt: '2026', duration: 1, marks: {} }
+  const files = { sceneFiles: ['a'], failures: {}, takes: { a: take } }
+  assert.equal(sameProjectFiles(files, { ...files, takes: { a: { ...take, needsRecording: true } } }), false)
+})

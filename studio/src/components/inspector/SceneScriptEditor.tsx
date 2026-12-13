@@ -18,6 +18,7 @@ const icons = { wait: Hourglass, click: MousePointerClick, type: Type, zoom: Zoo
 export type ScriptDrafts = Map<string, EditorState>
 
 interface Props {
+  needsRecording?: boolean
   drafts: ScriptDrafts
   projectDir: string
   scene: string
@@ -47,7 +48,7 @@ interface EditorState {
 
 const EMPTY: EditorState = { path: '', loaded: false, saved: '', draft: '', saving: false, error: null }
 
-export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, scene, fileExists, filesVersion, onSaved }: Props) {
+export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, busy, projectDir, scene, fileExists, filesVersion, onSaved }: Props) {
   const filePath = joinPath(projectDir, 'scenes', `${scene}.ts`)
   const [source, setSource] = useState(false)
   const [state, setState] = useState<EditorState>(() => drafts.get(filePath) ?? EMPTY)
@@ -133,6 +134,7 @@ export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, 
     <section className="flex h-full min-h-0 flex-col gap-3 p-3">
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-base font-semibold">{scene}</span>
+        {!dirty && needsRecording && <Badge variant="outline" className="text-amber-300" data-testid="retake">{t('scene.retake')}</Badge>}
         {dirty && <Badge variant="destructive">{t('topbar.unsaved')}</Badge>}
         {steps.length > 0 && <Button variant="ghost" size="xs" data-testid="toggle-scene-script" onClick={() => setSource(!source)}>
           {source ? <ListOrdered /> : <Code2 />}

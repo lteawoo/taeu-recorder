@@ -173,6 +173,7 @@ export const takeDir = (project: Project, sceneName: string) => path.join(projec
 export const storeFile = (project: Project) => path.join(project.dir, '.takes', 'store.json')
 
 export interface Take {
+  scriptHash?: string
   /** 장면 영상 길이(초) */
   duration: number
   /** 장면이 남긴 시점 이름 → 장면 시작부터의 초 */

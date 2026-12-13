@@ -7,6 +7,7 @@ export interface Take {
   duration: number
   marks: Record<string, number>
   recordedAt: string
+  needsRecording?: boolean
 }
 
 export interface SceneFailure {
@@ -27,13 +28,21 @@ async function listIfExists(dir: string) {
   return (await bridge.exists(dir)) ? bridge.listDir(dir) : []
 }
 
-async function readTake(file: string): Promise<Take | null> {
+async function readTake(file: string, script: string): Promise<Take | null> {
   if (!(await bridge.exists(file))) {
     return null
   }
   try {
-    const raw = JSON.parse(await bridge.readText(file)) as Partial<Take>
-    return { duration: Number(raw.duration ?? 0), marks: raw.marks ?? {}, recordedAt: raw.recordedAt ?? '' }
+    const raw = JSON.parse(await bridge.readText(file)) as Partial<Take> & { scriptHash?: string }
+    let needsRecording = false
+    if (typeof raw.scriptHash === 'string' && /^[a-f0-9]{64}$/.test(raw.scriptHash)) {
+      const text = await bridge.readText(script).catch(() => null)
+      if (text !== null && crypto.subtle) {
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+        needsRecording = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('') !== raw.scriptHash
+      }
+    }
+    return { needsRecording, duration: Number(raw.duration ?? 0), marks: raw.marks ?? {}, recordedAt: raw.recordedAt ?? '' }
   } catch {
     return null
   }
@@ -50,7 +59,7 @@ export async function readFiles(dir: string): Promise<ProjectFiles> {
   const scanTake = async (entry: typeof folders[number]) => {
     const takeDir = joinPath(dir, '.takes', entry.name)
     const [take, video, hasImage, hasSnapshot] = await Promise.all([
-      readTake(joinPath(takeDir, 'take.json')),
+      readTake(joinPath(takeDir, 'take.json'), joinPath(dir, 'scenes', entry.name + '.ts')),
       bridge.fileStamp(joinPath(takeDir, 'take.mp4')),
       bridge.exists(joinPath(takeDir, 'failed.png')),
       bridge.exists(joinPath(takeDir, 'failed.yml')),
