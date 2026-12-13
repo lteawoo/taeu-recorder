@@ -52,3 +52,9 @@ it('keeps the active timeline row when switching between a repeated take and the
   const cover = editPlan({ ...view, timeline: [{ kind: 'cover', title: 'A', sub: '', seconds: 2 }] }, takes)
   assert.equal(sourceTime(cover.segments[0], 1), null)
 })
+
+it('keeps the first selectable frame when a media seek truncates one source microsecond', () => {
+  const plan = editPlan(view, takes)
+  assert.equal(editTime(plan, 2, 1.799999, 30), 2)
+  assert.ok(editTime(plan, 2, 1.799998, 30)! < 2)
+})
