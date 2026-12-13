@@ -57,5 +57,8 @@ export function editTime(plan: EditPlan, index: number, seconds: number, fps: nu
   const next = plan.segments[i + 1]
   const at = clip.start + Math.max(0, seconds - clip.window.start) / clip.window.rate
   if (next && at >= next.start) return Math.max(clip.start, next.start - 1 / fps)
+  const entry = clip.start + clip.overlap
+  const sourceGap = (entry - at) * clip.window.rate
+  if (sourceGap > 0 && sourceGap <= 0.000001 + 1e-10) return entry
   return Math.min(plan.duration, at)
 }
