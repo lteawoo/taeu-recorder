@@ -145,12 +145,13 @@ export function useSceneDraft(options: Options) {
       const images = prior?.images ?? await command<Images>('frame', workspace.id, JSON.stringify({
         seconds: target.seconds, box: boxOf(target), review: target.source === 'proposed' ? pending?.review?.id : undefined,
       }))
-      const identification: Identification = { target, images, request }
+      const context = prior?.request && prior.request !== request ? prior.request + '\nClarification: ' + request : request
+      const identification: Identification = { target, images, request: context }
       setPending({ ...next, identification })
       let answer = ''
       const status = await agent.run({ ...scope, request,
         identify: { dir: images.dir, images: [images.crop, images.full], result: text => { answer = text } },
-        prompt: identifyPrompt(target, prior ? prior.request + '\nClarification: ' + request : request),
+        prompt: identifyPrompt(target, context),
       })
       if (status !== 'done') { setPhase(status === 'stopped' ? 'stopped' : 'failed'); return }
       const proposal = parseFrameProposal(answer) ?? { kind: 'question' as const, question: t('frame.unclear') }
