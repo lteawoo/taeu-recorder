@@ -188,7 +188,7 @@ export function TimelineRow({ projectDir, theme, size, clip, item, index, count,
           {invalid && <span className="size-1.5 shrink-0 rounded-full bg-destructive" title={t('timeline.needsFix')} />}
         </span>
         {clip && <span className="col-start-1 row-start-2 truncate text-xs tabular-nums text-muted-foreground" title={take && formatDateTime(take.recordedAt)}>
-          {formatSeconds(clip.duration)}
+          {take?.needsRecording ? <span className="text-amber-300" title={t('scene.retake')}>{t('scene.retake')}</span> : formatSeconds(clip.duration)}
         </span>}
         <div className={cn('col-start-2 row-start-2 flex shrink-0 @max-[280px]:[&>button]:size-5 @[280px]:row-span-2 @[280px]:row-start-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100', selected && 'opacity-100')} onClick={(event) => event.stopPropagation()}>
           <Button variant="ghost" size="icon-xs" aria-label={t('timeline.up')} title={t('timeline.up')} disabled={index === 0} onClick={() => onMove(-1)}>

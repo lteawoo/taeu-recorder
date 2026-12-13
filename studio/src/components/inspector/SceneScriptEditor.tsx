@@ -1,9 +1,11 @@
+import { StepSetting } from './StepSetting'
+import { editStep, travel, type ActionHistory } from '@/lib/actionHistory'
 import { TrialPreview } from '../preview/TrialPreview'
 import type { EngineState } from '@/run/useEngine'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { actionLines, changeAction, arrange, additions, sceneTargets, addStep } from '@/lib/actionLines'
-import { Code2, ListOrdered, Save, Undo2, Play, Ellipsis, Plus, Hourglass, MousePointerClick, Type, ZoomIn, ZoomOut, Flag, Scan, ScanLine, MousePointer2, Hand, MoveVertical } from 'lucide-react'
+import { actionSetting, changeSetting, canMoveStep, moveStep, actionLines, changeAction, arrange, additions, sceneTargets, addStep } from '@/lib/actionLines'
+import { GripVertical, Code2, ListOrdered, Save, Undo2, Redo2, RotateCcw, Play, Ellipsis, Plus, Hourglass, MousePointerClick, Type, ZoomIn, ZoomOut, Flag, Scan, ScanLine, MousePointer2, Hand, MoveVertical } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useState } from 'react'
 import { bridge } from '@/bridge'
 import { Badge } from '@/components/ui/badge'
@@ -18,6 +20,7 @@ const icons = { wait: Hourglass, click: MousePointerClick, type: Type, zoom: Zoo
 export type ScriptDrafts = Map<string, EditorState>
 
 interface Props {
+  needsRecording?: boolean
   drafts: ScriptDrafts
   projectDir: string
   scene: string
@@ -36,18 +39,17 @@ const STARTER_SCRIPT = `export default {
 }
 `
 
-interface EditorState {
+interface EditorState extends ActionHistory {
   path: string
   loaded: boolean
   saved: string
-  draft: string
   saving: boolean
   error: string | null
 }
 
-const EMPTY: EditorState = { path: '', loaded: false, saved: '', draft: '', saving: false, error: null }
+const EMPTY: EditorState = { past: [], future: [], path: '', loaded: false, saved: '', draft: '', saving: false, error: null }
 
-export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, scene, fileExists, filesVersion, onSaved }: Props) {
+export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, busy, projectDir, scene, fileExists, filesVersion, onSaved }: Props) {
   const filePath = joinPath(projectDir, 'scenes', `${scene}.ts`)
   const [source, setSource] = useState(false)
   const [state, setState] = useState<EditorState>(() => drafts.get(filePath) ?? EMPTY)
@@ -66,7 +68,8 @@ export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, 
       const exists = fileExists || await bridge.exists(filePath)
       const text = exists ? await bridge.readText(filePath) : ''
       if (stale) return
-      setState(prev => prev.loaded && prev.draft !== prev.saved ? prev : {
+      setState(prev => prev.loaded && (prev.draft !== prev.saved || prev.saved === text) ? prev : {
+        ...EMPTY,
         path: filePath, loaded: true, saved: text, draft: exists ? text : STARTER_SCRIPT, saving: false, error: null,
       })
     }
@@ -100,6 +103,12 @@ export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, 
     }
   }
 
+  const change = (draft: string, group?: string) => setState(prev => editStep(prev, draft, group))
+  const history = (redo: boolean) => {
+    if (busy || current.saving) return
+    setState(prev => travel(prev, redo))
+  }
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
       event.preventDefault()
@@ -114,26 +123,50 @@ export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, 
       const start = el.selectionStart
       const end = el.selectionEnd
       const next = `${current.draft.slice(0, start)}  ${current.draft.slice(end)}`
-      setState((prev) => (prev.path === filePath ? { ...prev, draft: next } : prev))
+      change(next)
       requestAnimationFrame(() => {
         el.selectionStart = el.selectionEnd = start + 2
       })
     }
   }
 
+  const [drag, setDrag] = useState<{ from: number; to: number; code: string }>()
   const [adding, setAdding] = useState(false)
   const [target, setTarget] = useState('')
   const targets = adding ? sceneTargets(current.draft) : []
   const steps = actionLines(current.draft)
   const trial = engine.trial?.review.scene === scene ? engine.trial : undefined
   const ready = !dirty && current.loaded && !current.saving && !busy
+  const dropIndex = (x: number, y: number) => {
+    const target = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-action-index]')
+    const to = Number(target?.dataset.actionIndex)
+    return drag && drag.code === current.draft && canMoveStep(steps, drag.from, to) ? to : -1
+  }
   if (trial) return <TrialPreview trial={trial} steps={steps} engine={engine} />
   const showCode = source || !steps.length
   return (
-    <section className="flex h-full min-h-0 flex-col gap-3 p-3">
+    <section className="flex h-full min-h-0 flex-col gap-3 p-3"
+      onBlur={() => setState(prev => prev.group ? { ...prev, group: undefined } : prev)}
+      onKeyDown={event => {
+        if (event.key === 'Escape') setDrag(undefined)
+        if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return
+        const key = event.key.toLowerCase()
+        if (key !== 'z' && !(event.ctrlKey && key === 'y')) return
+        event.preventDefault()
+        history(key === 'y' || event.shiftKey)
+      }}>
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-base font-semibold">{scene}</span>
+        {!dirty && needsRecording && <Badge variant="outline" className="text-amber-300" data-testid="retake">{t('scene.retake')}</Badge>}
         {dirty && <Badge variant="destructive">{t('topbar.unsaved')}</Badge>}
+        <div className="flex">
+          {([false, true] as const).map(redo => {
+            const label = t(redo ? 'scene.redoStep' : 'scene.undoStep')
+            return <Button key={label} size="icon-xs" variant="ghost" data-testid={redo ? 'redo-step' : 'undo-step'}
+              aria-label={label} title={label} disabled={busy || current.saving || !(redo ? current.future : current.past).length}
+              onClick={() => history(redo)}>{redo ? <Redo2 /> : <Undo2 />}</Button>
+          })}
+        </div>
         {steps.length > 0 && <Button variant="ghost" size="xs" data-testid="toggle-scene-script" onClick={() => setSource(!source)}>
           {source ? <ListOrdered /> : <Code2 />}
           {source ? t('workspace.actions') : t('scene.scriptShow')}
@@ -150,26 +183,64 @@ export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, 
           className="min-h-0 flex-1 resize-none overflow-auto font-mono text-xs leading-5"
           value={current.draft}
           onKeyDown={onKeyDown}
-          onChange={(event) => setState((prev) => (prev.path === filePath ? { ...prev, draft: event.target.value } : prev))}
+          onChange={(event) => change(event.target.value, 'source')}
         />
       ) : (
         <ol className="min-h-0 flex-1 space-y-2 overflow-auto">
           {steps.map((step, index) => {
+            const setting = actionSetting(step)
             const Icon = icons[step.kind]
             const label = index === 0 ? t('review.first') : t('review.until', { n: index + 1 })
             const choices = { up: t('common.moveUp'), down: t('common.moveDown'), duplicate: t('review.duplicate'), wait: t('review.wait'), delete: t('common.delete') }
             return (
-              <li key={step.line} className="flex min-h-12 items-center gap-2 rounded-lg border bg-card px-2 text-sm">
-                <span className="font-mono text-xs text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>
+              <li key={step.line} data-action-index={index}
+                className="flex min-h-12 items-center gap-1.5 rounded-lg border bg-card px-2 text-sm data-[drop=true]:border-teal-300 data-[drop=true]:bg-teal-300/10"
+                data-drop={drag?.to === index}>
+                <button type="button" aria-label={t('scene.reorder') + ' ' + (index + 1)} title={t('scene.reorder')}
+                  className="group flex h-8 shrink-0 touch-none select-none items-center gap-0.5 font-mono text-xs text-muted-foreground enabled:cursor-grab enabled:hover:text-teal-300 active:cursor-grabbing"
+                  disabled={busy || current.saving || !(canMoveStep(steps, index, index - 1) || canMoveStep(steps, index, index + 1))}
+                  onKeyDown={event => {
+                    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+                    event.preventDefault()
+                    const to = index + (event.key === 'ArrowUp' ? -1 : 1)
+                    if (!canMoveStep(steps, index, to)) return
+                    change(moveStep(current.draft, index, to))
+                    event.currentTarget.closest('ol')?.querySelector<HTMLButtonElement>('[data-action-index="' + to + '"] button')?.focus()
+                  }}
+                  onPointerDown={event => {
+                    if (!event.isPrimary || event.button !== 0) return
+                    event.currentTarget.focus()
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                    setDrag({ from: index, to: -1, code: current.draft })
+                  }}
+                  onPointerMove={event => {
+                    if (!drag || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+                    const list = event.currentTarget.closest('ol')!
+                    const bounds = list.getBoundingClientRect()
+                    if (event.clientY < bounds.top + 24) list.scrollTop -= 12
+                    if (event.clientY > bounds.bottom - 24) list.scrollTop += 12
+                    const to = dropIndex(event.clientX, event.clientY)
+                    if (to !== drag.to) setDrag({ ...drag, to })
+                  }}
+                  onLostPointerCapture={() => setDrag(undefined)}
+                  onPointerUp={event => {
+                    if (drag && event.currentTarget.hasPointerCapture(event.pointerId) && !busy && !current.saving) {
+                      change(moveStep(current.draft, drag.from, dropIndex(event.clientX, event.clientY)))
+                    }
+                    setDrag(undefined)
+                  }}>
+                  <GripVertical className="size-3 group-disabled:invisible" />{String(index + 1).padStart(2, '0')}
+                </button>
                 <Icon className="size-4 shrink-0 text-teal-300" />
                 <span className="shrink-0 font-medium">{t(`action.${step.kind}`)}</span>
-                {step.field ? <>
+                {step.field?.type === 'text' ? <>
                   {step.kind === 'type' && <code className="truncate text-xs text-muted-foreground">{step.args.split(',')[0]}</code>}
                   <input className="min-w-0 flex-1 rounded border bg-background px-2 py-1" disabled={current.saving || busy}
                     aria-label={t(`action.${step.kind}`) + ' ' + (index + 1)} value={step.field.value}
-                    onChange={event => setState({ ...current, draft: changeAction(current.draft, step, event.target.value) })}/>
-                  {step.field.type === 'ms' && <span className="text-xs text-muted-foreground">ms</span>}
-                </> : <code className="truncate text-xs text-muted-foreground" title={step.args}>{step.args}</code>}
+                    onChange={event => change(changeAction(current.draft, step, event.target.value), 'field-' + index)}/>
+                </> : <code className="truncate text-xs text-muted-foreground" title={step.args}>{setting ? step.kind === 'wait' ? '' : step.args.split(',')[0] : step.args}</code>}
+                {setting && <StepSetting setting={setting} disabled={busy || current.saving}
+                  change={value => change(changeSetting(current.draft, step, value), 'setting-' + index)} />}
                   <div className="ml-auto flex shrink-0">
                     <Button size="icon-xs" variant="ghost" className="text-teal-300" aria-label={label} title={label}
                       disabled={!ready} onClick={() => onRecord(current.saved, index + 1)}><Play /></Button>
@@ -179,7 +250,7 @@ export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, 
                       <DropdownMenuContent align="end">
                         {(Object.keys(choices) as (keyof typeof choices)[]).map(choice =>
                           <DropdownMenuItem key={choice} disabled={arrange(current.draft, index, choice) === current.draft}
-                            onSelect={() => setState({ ...current, draft: arrange(current.draft, index, choice) })}>{choices[choice]}</DropdownMenuItem>)}
+                            onSelect={() => change(arrange(current.draft, index, choice))}>{choices[choice]}</DropdownMenuItem>)}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -197,13 +268,9 @@ export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, 
           variant="ghost"
           size="xs"
           disabled={!dirty || current.saving || busy}
-          onClick={() =>
-            setState((prev) =>
-              prev.path === filePath ? { ...prev, draft: fileExists ? prev.saved : STARTER_SCRIPT, error: null } : prev,
-            )
-          }
+          onClick={() => change(fileExists ? current.saved : STARTER_SCRIPT)}
         >
-          <Undo2 />
+          <RotateCcw />
           {t('scene.scriptRevert')}
         </Button>
         {!showCode && <Button size="xs" variant="ghost" disabled={busy || current.saving}
@@ -224,7 +291,7 @@ export function SceneScriptEditor({ engine, drafts, onRecord, busy, projectDir, 
                 const Icon = icons[kind]
                 const draft = addStep(current.draft, kind, target)
                 return <Button key={kind} variant="outline" className="h-16 flex-col" disabled={draft === current.draft}
-                  onClick={() => { setState({ ...current, draft }); setAdding(false) }}>
+                  onClick={() => { change(draft); setAdding(false) }}>
                   <Icon className="text-teal-300" />{t(`action.${kind}`)}
                 </Button>
               })}
