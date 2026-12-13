@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { DEFAULT_THEME } from '../../src/theme.ts'
-import { cutRange, editPlan } from '../src/lib/editPreview.ts'
+import { cutRange, editPlan, editTime, sourceTime } from '../src/lib/editPreview.ts'
 import type { ProjectView, SceneItem } from '../src/project/document.ts'
 
 const scene: SceneItem = { kind: 'scene', scene: 'search', section: null, trimStart: 1, trimEnd: 5, playbackRate: 2,
@@ -39,4 +39,16 @@ describe('edit preview', () => {
     assert.deepEqual(cutRange(clip, 2.1, 3.6, 30), { left: 2, right: null })
     for (const [a, b] of [[1.6, 3.6], [1.6, 1.6], [1.61, 2], [3, 2], [0, 1]]) assert.equal(cutRange(clip, a, b, 30), null)
   })
+})
+
+it('keeps the active timeline row when switching between a repeated take and the edit', () => {
+  const plan = editPlan(view, takes)
+  assert.equal(sourceTime(plan.segments[1], 2.6), 3)
+  assert.equal(editTime(plan, 2, 3, 30), 2.6)
+  assert.equal(editTime(plan, 0, 3, 30), 1)
+  assert.equal(editTime(plan, 2, 0, 30), 1.6)
+  assert.equal(editTime(plan, 0, 6, 30), 1.6 - 1/30)
+  assert.equal(editTime(plan, 1, 2, 30), null)
+  const cover = editPlan({ ...view, timeline: [{ kind: 'cover', title: 'A', sub: '', seconds: 2 }] }, takes)
+  assert.equal(sourceTime(cover.segments[0], 1), null)
 })

@@ -44,3 +44,18 @@ export function cutRange(clip: EditClip, from: number, to: number, fps: number) 
   if (from === to && (left === start || right === end)) return null
   return { left: left > start ? left : null, right: right < end ? right : null }
 }
+
+export function sourceTime(clip: EditClip, time: number) {
+  const range = clip.window
+  return range ? Math.min(range.end, range.start + Math.max(0, time - clip.start) * range.rate) : null
+}
+
+export function editTime(plan: EditPlan, index: number, seconds: number, fps: number) {
+  const i = plan.segments.findIndex(segment => segment.index === index)
+  const clip = plan.segments[i]
+  if (!clip?.window) return null
+  const next = plan.segments[i + 1]
+  const at = clip.start + Math.max(0, seconds - clip.window.start) / clip.window.rate
+  if (next && at >= next.start) return Math.max(clip.start, next.start - 1 / fps)
+  return Math.min(plan.duration, at)
+}
