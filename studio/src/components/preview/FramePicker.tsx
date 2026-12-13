@@ -104,7 +104,7 @@ export function FramePicker({ videoRef, draft, source, disabled, onSelect, pause
         setCursor({ x: 0.5, y: 0.5 })
       }}><Scan />{t('frame.pick')}</Button>
     {shape && video?.parentElement && bounds && createPortal(
-      <div ref={plane} data-testid="frame-plane" tabIndex={active ? 0 : -1} aria-label={t('frame.pick')}
+      <div ref={plane} className={active ? 'frame-picking' : undefined} data-testid="frame-plane" tabIndex={active ? 0 : -1} aria-label={t('frame.pick')}
         style={{ ...bounds, position: 'absolute', zIndex: 10, overflow: 'hidden', touchAction: 'none',
           cursor: 'crosshair', pointerEvents: active ? 'auto' : 'none',
           outline: active ? '3px solid #2dd4bf' : 'none', outlineOffset: -3 }}

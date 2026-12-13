@@ -116,7 +116,7 @@ function Layer({ clip, view, dir, time, playing, cues, edit, systems, picker }: 
   return <div className="absolute inset-0" style={transitionStyle(clip, time)}>
     <iframe title={t('live.tab') + ' ' + (clip.index + 1)} ref={mount} className="absolute inset-0 size-full border-0" />
     {body && createPortal(<>
-      <style>{css + 'body{background:' + theme.caption.barBackground + '}.caption{cursor:text}'}</style>
+      <style>{css + 'body{background:' + theme.caption.barBackground + '}.caption{cursor:text}body:has(.frame-picking) *:not(.frame-picking){pointer-events:none}'}</style>
       {item.kind === 'cover' ? <div dangerouslySetInnerHTML={{ __html: coverHtml(item.title, item.sub) }} /> : <>
         {framed && <div dangerouslySetInnerHTML={{ __html: frameBackdropHtml(theme) }} />}
         <div className={framed ? 'frame-video' : ''} style={framed ? undefined : { position: 'fixed', overflow: 'hidden', left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
