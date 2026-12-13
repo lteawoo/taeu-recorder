@@ -1,3 +1,4 @@
+import { showDisplayText } from './displayText.ts'
 import { retryScene, SceneFailure } from './retry.ts'
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -91,31 +92,34 @@ export async function record(project: Project, options: RecordOptions): Promise<
             throw new SceneFailure(name, 'prepare', error, await saveFailure(page, takeDir(project, name)))
           }
 
-          const marks: Record<string, number> = {}
-          const recorder = await startRecorder(page, path.join(work, 'take.mp4'), project.size, project.fps, options.review?.onFrame)
-          const { stage, dispose } = createStage({ page, context, recorder, marks, store, projectDir: project.dir, speed, pointer })
-          let duration = 0
-          let sceneFailed = false
+          const restoreText = scene.displayText?.length ? await showDisplayText(page, scene.displayText) : undefined
           try {
-            // prepare가 다른 사이트로 넘어갔으면 새 화면은 포인터 위치를 모른다. 녹화를 켜기 전에 다시 놓는다
-            if (pointer.placed) {
-              await page.evaluate(([x, y]) => (window as any).__tvr?.restore(x, y), [pointer.x, pointer.y]).catch(() => {})
+            const marks: Record<string, number> = {}
+            const recorder = await startRecorder(page, path.join(work, 'take.mp4'), project.size, project.fps, options.review?.onFrame)
+            const { stage, dispose } = createStage({ page, context, recorder, marks, store, projectDir: project.dir, speed, pointer })
+            let duration = 0
+            let sceneFailed = false
+            try {
+              // prepare가 다른 사이트로 넘어갔으면 새 화면은 포인터 위치를 모른다. 녹화를 켜기 전에 다시 놓는다
+              if (pointer.placed) {
+                await page.evaluate(([x, y]) => (window as any).__tvr?.restore(x, y), [pointer.x, pointer.y]).catch(() => {})
+              }
+              await recorder.resume()
+              if (options.review) await runSteps(scene, stage, options.review.until)
+              else await scene.run(stage)
+            } catch (error) {
+              sceneFailed = true
+              throw new SceneFailure(name, 'run', error, await saveFailure(page, takeDir(project, name)))
+            } finally {
+              dispose()
+              if (sceneFailed) {
+                await recorder.stop().catch(() => {})
+              } else {
+                duration = await recorder.stop()
+              }
             }
-            await recorder.resume()
-            if (options.review) await runSteps(scene, stage, options.review.until)
-            else await scene.run(stage)
-          } catch (error) {
-            sceneFailed = true
-            throw new SceneFailure(name, 'run', error, await saveFailure(page, takeDir(project, name)))
-          } finally {
-            dispose()
-            if (sceneFailed) {
-              await recorder.stop().catch(() => {})
-            } else {
-              duration = await recorder.stop()
-            }
-          }
-          return { duration, marks, recordedAt: new Date().toISOString() }
+            return { duration, marks, recordedAt: new Date().toISOString() }
+          } finally { await restoreText?.() }
         }, options.retries ?? 0, (error, attempt) => {
           console.warn(`Retry ${attempt}/${options.retries}: ${error.message.split('\n')[0]}`)
           for (const key of Object.keys(store)) delete store[key]

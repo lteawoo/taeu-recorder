@@ -19,6 +19,7 @@ export interface SceneContext {
  * <p>prepare와 cleanup은 영상에 담기지 않음. 장면 하나만 다시 찍을 수 있도록 prepare가 그 장면의 시작 화면을 스스로 만들어야 함
  */
 export interface Scene {
+  displayText?: import('./displayText.ts').DisplayText[]
   prepare?(context: SceneContext): Promise<void>
   run(stage: Stage): Promise<void>
   cleanup?(context: SceneContext): Promise<void>

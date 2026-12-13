@@ -293,3 +293,12 @@ describe('model discovery and DEFAULT_MODEL', () => {
     ])
   })
 })
+
+it('sends the selected keyboard crop and its frame for read-only identification', () => {
+  const input: ProtocolCommandInput = { ...baseInput, mode: 'suggest', prompt: '흑축으로 바꿔줘', images: ['crop.png', 'frame.png'] }
+  const { args } = buildCodexCommand(input)
+  assert.ok(args.includes('read-only'))
+  assert.deepEqual(args.slice(-6), ['--image', 'crop.png', '--image', 'frame.png', '--', input.prompt])
+  const claude = buildClaudeCommand(input).args
+  assert.equal(claude[claude.indexOf('--tools') + 1], 'Read')
+})

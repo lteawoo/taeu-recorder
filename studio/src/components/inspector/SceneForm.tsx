@@ -1,7 +1,7 @@
 import { EffectsForm } from './EffectsForm'
 import { captionIntervals, sceneWindow } from '@engine/captionTiming'
 import { NumberField } from '@/components/form/NumberField'
-import { Plus } from 'lucide-react'
+import { Plus, Timer } from 'lucide-react'
 import { Field } from '@/components/form/Field'
 import { CaptionCard } from '@/components/inspector/CaptionCard'
 import { ProblemList } from '@/components/inspector/ProblemList'
@@ -31,6 +31,7 @@ interface Props {
   item: SceneItem
   index: number
   take: Take | undefined
+  onTiming?: () => void
   takeTime: number | null
   systems: string[]
   problems: string[]
@@ -54,7 +55,7 @@ function TakeSummary({ take }: { take: Take | undefined }) {
   )
 }
 
-export function SceneForm({ item, index, take, takeTime, systems, problems, edit, onAskCaption }: Props) {
+export function SceneForm({ item, index, take, takeTime, onTiming, systems, problems, edit, onAskCaption }: Props) {
   const [system, feature] = item.section ?? ['', '']
   const marks = take?.marks ?? {}
   const clip = take ? sceneWindow(item, take.duration) : null
@@ -64,7 +65,13 @@ export function SceneForm({ item, index, take, takeTime, systems, problems, edit
     <div className="grid gap-4">
       <ProblemList messages={problems} />
       <div className="grid gap-1.5">
-        <TakeSummary take={take} />
+        <div className="flex items-center justify-between gap-2">
+          <TakeSummary take={take} />
+          {take && <Button size="xs" variant="outline" data-testid="scene-timing" disabled={!onTiming}
+            aria-pressed={takeTime !== null} className="aria-pressed:text-teal-300" onClick={onTiming}>
+            <Timer />{t('scene.timing')}
+          </Button>}
+        </div>
         <div className="grid grid-cols-3 gap-2">
           {(['trimStart', 'trimEnd', 'playbackRate'] as const).map((key) => (
             <Field key={key} label={t(`scene.${key}`)}>

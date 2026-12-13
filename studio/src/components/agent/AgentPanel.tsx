@@ -50,6 +50,8 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
   const scoped = label === null ? null : target
   const lostPlayhead = !!(target?.kind === 'item' && target.playhead && !label)
   const pending = sceneDraft.pending
+  const identification = pending?.identification
+  const proposal = identification?.proposal
   const selected = scoped?.kind === 'item' ? view.timeline[scoped.item] : null
   const intent = pending ?? (selected?.kind === 'scene' && scoped?.kind === 'item'
     ? { previous: selected.scene, index: scoped.item, seconds: scoped.playhead?.seconds } : null)
@@ -215,11 +217,18 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
         {pending && sceneDraft.phase !== 'request' && (
           <div data-testid="draft-decision" className="sticky bottom-0 grid gap-2 bg-background py-1">
             <span role="status" className="text-xs font-medium text-muted-foreground">
-              {sceneDraft.phase === 'review' && pending.review?.until
+              {sceneDraft.error || (sceneDraft.phase === 'review' && pending.review?.until
                 ? t('review.partial', { n: pending.review.until })
-                : t(`draft.${sceneDraft.phase}`)}
+                : t(`draft.${sceneDraft.phase}`))}
             </span>
-            {!sceneDraft.working && <div className="flex flex-wrap gap-2">
+            {proposal && sceneDraft.phase === 'confirm' ? <div data-testid="frame-proposal" className="grid gap-2 rounded-lg border p-2 text-sm break-words">
+              {proposal.kind === 'question' ? <p>{proposal.question}</p> : <>
+                <span className="text-xs text-teal-300">{t(proposal.kind === 'display' ? 'frame.display' : 'frame.action')}</span>
+                <span>{proposal.kind === 'display' ? proposal.before : proposal.target} → <strong>{proposal.kind === 'display' ? proposal.after : proposal.action}</strong></span>
+                <Button size="sm" data-testid="frame-confirm" disabled={blocked || !!prompt.trim()}
+                  onClick={() => void sceneDraft.confirm(automatic)}>{t(automatic ? 'frame.test' : 'frame.write')}</Button>
+              </>}
+            </div> : !sceneDraft.working && <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => input.current?.focus()}>
                 <RotateCcw/>{t('draft.again')}
               </Button>
@@ -265,6 +274,13 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
             aria-label={t('production.locale')} aria-invalid={!validLanguage} onChange={(e) => setLanguage(e.target.value)} />}
         </div>}
         {task && <p className="text-xs text-muted-foreground">{t(`production.${task}Hint`)}</p>}
+        {(sceneDraft.frame || identification && !sceneDraft.working) && <span className="text-xs text-muted-foreground">{t('frame.images')}</span>}
+        {sceneDraft.frame && <div className="flex items-center gap-1 text-xs text-teal-300" data-testid="frame-chip">
+          <Target className="size-3.5" />
+          {t(sceneDraft.frame.shape.kind === 'point' ? 'frame.point' : 'frame.area')} · {sceneDraft.frame.seconds.toFixed(2)} s
+          <Button variant="ghost" size="icon-xs" title={t('frame.remove')} aria-label={t('frame.remove')}
+            onClick={() => { sceneDraft.setFrame(undefined); input.current?.focus() }}><X /></Button>
+        </div>}
         <Textarea
           ref={input} data-testid="agent-prompt" aria-label={t('agent.request')}
           rows={3}
@@ -292,7 +308,7 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
           ) : (
             <Button size="sm" data-testid="agent-send" onClick={submit} disabled={!canRun}>
               <Send />
-              {t(intent ? automatic ? 'draft.send' : 'draft.generate' : 'agent.run')}
+              {t(sceneDraft.frame || identification ? 'frame.identify' : intent ? automatic ? 'draft.send' : 'draft.generate' : 'agent.run')}
             </Button>
           )}
         </div>

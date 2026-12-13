@@ -1,3 +1,5 @@
+import { ffmpeg } from './ffmpeg.ts'
+import { region, withDisplayText } from './displayText.ts'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { openSync, readSync, closeSync, copyFileSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -160,6 +162,41 @@ export async function applyDraft(root: string, id: string, take: string) {
   } finally { rmSync(lock, { force: true, recursive: true }) }
 }
 
+export async function frameImages(root: string, id: string, input: string) {
+  const base = location(root, id)
+  const dir = folder(base, 'project')
+  const meta: Base = JSON.parse(readFileSync(local(base, 'base.json'), 'utf8'))
+  const { review, seconds, box } = JSON.parse(input)
+  if (!Number.isFinite(seconds) || seconds < 0 || (review ? typeof review !== 'string' || !valid.test(review) : !/^[\w-]+$/.test(meta.previous))) throw Error('Invalid frame')
+  const source = review ? local(dir, '.cache/reviews/' + review + '/take.mp4') : local(root, sceneFiles(meta.previous)[1])
+  if (version(root, meta.previous) !== meta.version) throw Error('STALE')
+  const { x, y, width, height } = region.parse(box)
+  const imageId = randomUUID()
+  const images = folder(base, imageId, true)
+  const full = path.join(images, 'frame.png')
+  const crop = path.join(images, 'selection.png')
+  const w = width || 0.16, h = height || 0.16
+  const left = width ? x : Math.max(0, Math.min(1 - w, x - w / 2))
+  const top = height ? y : Math.max(0, Math.min(1 - h, y - h / 2))
+  await ffmpeg(['-ss', seconds.toFixed(3), '-i', source, '-frames:v', '1', full])
+  await ffmpeg(['-i', full, '-vf', 'crop=max(2\\,iw*' + w + '):max(2\\,ih*' + h + '):iw*' + left + ':ih*' + top, '-frames:v', '1', crop])
+  if (!exists(crop)) throw Error('Missing frame')
+  writeFileSync(local(base, 'selection.json'), JSON.stringify({ imageId, seconds, review, box }))
+  return { dir: images, full, crop }
+}
+
+function readReference(base: string) {
+  const file = local(base, 'selection.json')
+  if (!exists(file)) return
+  const { imageId, seconds, review, box } = JSON.parse(readFileSync(file, 'utf8'))
+  if (typeof imageId !== 'string' || !valid.test(imageId) || !Number.isFinite(seconds) || seconds < 0) throw Error('Invalid selection')
+  const dir = folder(base, imageId)
+  const images = { dir, full: local(dir, 'frame.png'), crop: local(dir, 'selection.png') }
+  const rect = region.parse(box)
+  const shape = rect.width && rect.height ? { kind: 'area', ...rect } : { kind: 'point', x: rect.x, y: rect.y }
+  return { images, target: { seconds, source: review ? 'proposed' : 'recorded', shape } }
+}
+
 if (import.meta.main) {
   const [, , command, root, id, arg] = process.argv
   try {
@@ -170,7 +207,30 @@ if (import.meta.main) {
         if (!Number.isSafeInteger(meta.index) || meta.index < 0 || typeof meta.previous !== 'string' ||
           (meta.previous && !/^[\w-]+$/.test(meta.previous))) throw Error('Invalid draft')
         if (compare(root, meta.snapshot).changes.length || version(root, meta.previous) !== meta.version) throw Error('STALE')
-        console.log(JSON.stringify({ ...meta, id, dir: folder(base, 'project') }))
+        console.log(JSON.stringify({ ...meta, id, dir: folder(base, 'project'), reference: readReference(base) }))
+        break
+      }
+      case 'frame': console.log(JSON.stringify(await frameImages(root, id, arg))); break
+      case 'undo-display':
+      case 'display': {
+        const base = location(root, id)
+        const dir = folder(base, 'project')
+        const meta: Base = JSON.parse(readFileSync(local(base, 'base.json'), 'utf8'))
+        const item = loadProject(dir).timeline[meta.index]
+        if (!item || !isScene(item) || (meta.previous && item.scene !== meta.previous)) throw Error('Invalid scene')
+        const file = local(dir, sceneFiles(item.scene)[0])
+        const backup = local(base, 'before-display.ts')
+        const code = readFileSync(file, 'utf8')
+        if (command === 'display') {
+          const updated = withDisplayText(code, JSON.parse(arg))
+          writeFileSync(backup, code)
+          writeFileSync(file, updated)
+        } else {
+          const previous = readFileSync(backup, 'utf8')
+          if (withDisplayText(previous, JSON.parse(arg)) !== code) throw Error('STALE')
+          writeFileSync(file, previous)
+        }
+        console.log('true')
         break
       }
       case 'start': console.log(JSON.stringify(startDraft(root, Number(id), arg))); break

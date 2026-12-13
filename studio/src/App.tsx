@@ -147,6 +147,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   const [previewKey, refreshPreview] = useReducer(increment, 0)
   const [pendingSeek, setPendingSeek] = useState<number | null>(null)
   const clearPendingSeek = useCallback(() => setPendingSeek(null), [])
+  const timing = useRef<() => void>(null)
   const [scenePlayhead, setScenePlayhead] = useState<ScenePlayhead | null>(null)
 
   const toggleLog = useCallback(() => {
@@ -456,6 +457,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   }
 
   const ask = (next: AgentTarget) => {
+    sceneDraft.setFrame(undefined)
     setAsked(next)
     setTab('agent')
     const preview = next.kind === 'theme' ? themeGroups.find((group) => group.id === next.group)?.preview : null
@@ -647,6 +649,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
               <DesignPreview projectDir={dir} view={view} files={files} systems={systems} selection={selected} mode={designMode} onMode={setDesignMode} />
             )}
               <PreviewPanel
+                timing={timing}
+                sceneDraft={sceneDraft}
                 key={dir}
                 projectDir={dir}
                 review={review}
@@ -730,9 +734,14 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             onTab={(next) => { if (!sceneDraft.pending) { clearPendingSeek(); setTab(next) } }}
             onPreview={setDesignMode}
             scenePlayhead={scenePlayhead}
+            onTiming={review || sceneDraft.pending ? undefined : () => {
+              clearPendingSeek()
+              timing.current?.()
+            }}
             target={target}
             onAsk={ask}
             onClearTarget={() => {
+              sceneDraft.setFrame(undefined)
               if (asked) {
                 setAsked(null)
               } else {
