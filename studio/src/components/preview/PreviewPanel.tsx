@@ -1,3 +1,4 @@
+import { PlayerControls } from './PlayerControls'
 import type { SceneDraft } from '@/agents/useSceneDraft'
 import { FramePicker } from './FramePicker'
 import type { Review, EngineState } from '@/run/useEngine'
@@ -266,6 +267,7 @@ export function PreviewPanel({
   const scene = selectedItem?.kind === 'scene' ? selectedItem : undefined
   const clip = sceneWindow(scene ?? {}, selectedTake?.duration ?? 0)
   const liveBars = useMemo(() => scene && selectedTake ? captionBars(scene.captions, selectedTake).bars : [], [scene, selectedTake])
+  const [takePlaying, setTakePlaying] = useState(false)
   const [looping, setLooping] = useState(false)
   const selectedSegment = selection === null ? -1 : indices.indexOf(selection)
   const [loopSegment, setLoopSegment] = useState(-1)
@@ -310,6 +312,17 @@ export function PreviewPanel({
     setLooping(false)
   }, [mode])
 
+  useEffect(() => { setTakePlaying(false) }, [mode, takeKey])
+  const toggleLoop = () => {
+    const video = currentVideo.current
+    if (!video) return
+    if (!looping) {
+      setLoopSegment(activeSegment)
+      video.currentTime = from
+      void video.play().catch(() => setLooping(false))
+    }
+    setLooping(!looping)
+  }
   const original = mode === 'take'
   const activeItem = editItem === null ? null : timeline[editItem]
   const toggleOriginal = () => {
@@ -365,7 +378,7 @@ export function PreviewPanel({
     </section>
   }
   return (
-    <section className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
+    <section className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col fullscreen:bg-background'}>
       <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1 text-sm">
         {mode === 'scene' || mode === 'edit' || original ? <>
           <Tabs value={workspace} onValueChange={(next) => {
@@ -401,21 +414,12 @@ export function PreviewPanel({
           {mode === 'final' && needsRender &&
             <span data-testid="render-needed" className="rounded bg-amber-400/10 px-2 text-xs text-amber-300">{t('preview.outdated')}</span>}
         </>}
-        {(mode === 'take' || (mode === 'final' && finalAsset?.stamp)) && (
+        {(mode === 'final' && finalAsset?.stamp) && (
           <div className="flex shrink-0">
             <Button size="icon-xs" variant="ghost" aria-label={t('preview.loop')} aria-pressed={looping} disabled={to <= from}
               title={t('preview.loop') + ' · ' + from.toFixed(2) + ' – ' + to.toFixed(2) + ' s'}
               className="aria-pressed:bg-sky-500/20 aria-pressed:text-sky-300"
-              onClick={() => {
-                const video = currentVideo.current
-                if (!video) return
-                if (!looping) {
-                  setLoopSegment(activeSegment)
-                  video.currentTime = from
-                  void video.play().catch(() => setLooping(false))
-                }
-                setLooping(!looping)
-              }}><Repeat /></Button>
+              onClick={toggleLoop}><Repeat /></Button>
             <Button size="icon-xs" variant="ghost" aria-label={t('preview.fullscreen')} title={t('preview.fullscreen')}
               onClick={() => void currentVideo.current?.requestFullscreen()}><Maximize /></Button>
           </div>
@@ -483,17 +487,7 @@ export function PreviewPanel({
 
       {mode === 'take' && takeFile && selectedTake && (
         <div className="flex min-h-0 flex-1 flex-col bg-black/40">
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1 text-xs">
-            <Button size="xs" variant="ghost" disabled={editing.busy} data-testid="take-ask" onClick={() => {
-              takeVideoRef.current?.pause()
-              if (selection !== null) editing.onAskAt(selection, takeVideoRef.current?.currentTime ?? takeSeconds)
-            }}>{t('history.ask')}</Button>
-            {!hidden && selection !== null && <FramePicker key={JSON.stringify([projectDir, selection, sceneKey, takeKey, selectedItem?.itemHash])}
-              draft={sceneDraft} videoRef={takeVideoRef} source="recorded" disabled={editing.busy}
-              onSelect={() => onSelect(selection)} />}
-            <span className="font-mono text-muted-foreground">{clip.start.toFixed(2)} – {clip.end.toFixed(2)} s · {clip.rate}×</span>
-          </div>
-          <div className="relative flex min-h-0 flex-1 items-center justify-center p-4">
+          <div className="relative flex min-h-0 flex-1 items-center justify-center p-3">
             <ActionMenu
               entries={[
                 { label: t('common.showInFolder'), icon: <FolderOpen />, onSelect: () => void bridge.reveal(takeFile).catch(() => {}) },
@@ -504,15 +498,33 @@ export function PreviewPanel({
                 ref={takeVideoRef}
                 key={cacheBusted(takeFile, filesVersion)}
                 data-testid="preview-take-video"
-                controls
+                onPlay={() => setTakePlaying(true)}
+                onPause={() => setTakePlaying(false)}
                 src={cacheBusted(takeFile, filesVersion)}
                 onLoadedMetadata={() => seekTake(takeSeconds)}
                 onTimeUpdate={(event) => updateTakeSeconds(event.currentTarget.currentTime)}
                 onSeeked={(event) => updateTakeSeconds(event.currentTarget.currentTime)}
-                className="max-h-full max-w-full rounded-lg bg-black shadow-lg"
+                className="max-h-full max-w-full bg-black shadow-lg"
               />
             </ActionMenu>
           </div>
+          <PlayerControls mode="take" playing={takePlaying} time={takeSeconds} duration={selectedTake.duration}
+            looping={looping} from={from} to={to} onLoop={toggleLoop}
+            toggle={() => {
+              const video = takeVideoRef.current
+              if (!video) return
+              if (video.paused) void video.play().catch(() => {})
+              else video.pause()
+            }}
+            info={clip.start.toFixed(2) + ' – ' + clip.end.toFixed(2) + ' s · ' + clip.rate + '×'}
+            ask={!editing.busy && selection !== null ? () => {
+              takeVideoRef.current?.pause()
+              editing.onAskAt(selection, takeVideoRef.current?.currentTime ?? takeSeconds)
+            } : undefined}>
+            {!hidden && selection !== null && <FramePicker key={JSON.stringify([projectDir, selection, sceneKey, takeKey, selectedItem?.itemHash])}
+              draft={sceneDraft} videoRef={takeVideoRef} source="recorded" disabled={editing.busy}
+              onSelect={() => onSelect(selection)} />}
+          </PlayerControls>
           {selectedItem?.kind === 'scene' && Number.isFinite(selectedTake.duration) && selectedTake.duration > 0 && (
             <SceneTimeStrip
               key={`${selection}:${sceneKey}`}

@@ -3,7 +3,7 @@ import { FramePicker } from './FramePicker'
 import { annotation, brandHtml } from '@engine/effects'
 import { EffectMask } from './EffectMask'
 import { CAPTION_POSITIONS, type CaptionPosition, captionHtml, coverHtml, frameBackdropHtml, frameGeometry, overlayCss, sectionHtml, stageRect, systemColor } from '@engine/theme'
-import { Pause, Play, Scissors, Trash2, Flag } from 'lucide-react'
+import { PlayerControls } from './PlayerControls'
 import { type CSSProperties, type Ref, useImperativeHandle, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cacheBusted } from './media'
@@ -154,11 +154,15 @@ export function EditPreview({ ref, original, sceneDraft, view, projectDir, takes
   const [position, setPosition] = useState(() => sceneEntry(segments.find(s => s.index === selection)))
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
   const [playing, setPlaying] = useState(false)
+  const [loop, setLoop] = useState<EditClip>()
   const [mark, setMark] = useState<{ plan: EditPlan; index: number; time: number }>()
   const [draft, setDraft] = useState<{ cue: Cue; text: string }>()
   const time = Math.min(position, duration)
   const active = segments.findLastIndex((clip) => clip.start <= time)
   const clip = segments[active]
+  const loopEnd = segments[active + 1]?.start ?? duration
+  const looping = !!loop && loop === clip && !original
+  useEffect(() => { if (!looping) setLoop(undefined) }, [looping])
   const { width, height } = view.size
   const outerWidth = view.portrait ? Math.max(width, height * 9 / 16) : width
   const outerHeight = view.portrait ? outerWidth * 16 / 9 : height
@@ -187,12 +191,12 @@ export function EditPreview({ ref, original, sceneDraft, view, projectDir, takes
     const tick = (now: number) => {
       const dt = Math.max(0, now - previous) / 1000
       previous = now
-      setPosition((at) => Math.min(duration, at + dt))
+      setPosition(at => looping ? loop.start + (at - loop.start + dt) % (loopEnd - loop.start) : Math.min(duration, at + dt))
       id = requestAnimationFrame(tick)
     }
     id = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(id)
-  }, [playing, hidden, duration])
+  }, [playing, hidden, duration, looping, loop, loopEnd])
   useImperativeHandle(ref, () => ({
     pauseAtSource() {
       if (clip?.item.kind !== 'scene' || !clip.window) return null
@@ -262,32 +266,28 @@ export function EditPreview({ ref, original, sceneDraft, view, projectDir, takes
         <Button size="sm" type="button" variant="ghost" onClick={() => setDraft(undefined)}>{t('common.cancel')}</Button>
       </form>}
     </div>
-    <div className="flex flex-wrap items-center gap-1 px-3 py-1 text-xs">
-      <Button size="icon-sm" variant="ghost" aria-label={t('edit.play')} data-testid="edit-play" aria-pressed={playing} onClick={toggle}>
-        {playing ? <Pause /> : <Play />}
-      </Button>
-      <span data-testid="edit-clock" className="mr-1 font-mono tabular-nums">{time.toFixed(2)} / {duration.toFixed(2)}</span>
-      <Button size="xs" variant="outline" data-testid="edit-split" disabled={busy || !split} onClick={() => {
+    <PlayerControls mode="edit" time={time} duration={duration} playing={playing} toggle={toggle}
+      looping={looping} from={clip.start} to={loopEnd}
+      onLoop={() => {
+        setLoop(looping ? undefined : clip)
+        if (!looping) { seek(clip.start); setPlaying(true) }
+      }}
+      split={!busy && split ? () => { setPlaying(false); onCut(clip.index, split) } : undefined}
+      mark={!busy && clip.window ? () => {
         setPlaying(false)
-        if (split) onCut(clip.index, split)
-      }}><Scissors />{t('live.split')}</Button>
-      <Button size="xs" variant="ghost" data-testid="edit-mark" disabled={busy || !clip?.window}
-        onClick={() => { setPlaying(false); setMark(marked === undefined ? { plan, index: clip.index, time } : undefined) }}>
-        <Flag />{marked === undefined ? t('live.mark') : marked.toFixed(2) + ' ×'}
-      </Button>
-      <Button size="xs" variant="ghost" data-testid="edit-remove" disabled={busy || !cut}
-        onClick={() => { setPlaying(false); if (cut && marked !== undefined) { onCut(clip.index, cut); seek(Math.min(time, marked)) } }}>
-        <Trash2 />{t('live.remove')}
-      </Button>
-      <Button size="xs" variant="ghost" data-testid="edit-ask" disabled={busy || !clip?.window}
-        onClick={() => {
-          setPlaying(false)
-          if (clip.window) onAskAt(clip.index, sourceTime(clip, time)!)
-        }}>{t('history.ask')}</Button>
+        setMark(marked === undefined ? { plan, index: clip.index, time } : undefined)
+      } : undefined}
+      marked={marked}
+      remove={!busy && cut && marked !== undefined ? () => {
+        setPlaying(false)
+        onCut(clip.index, cut)
+        seek(Math.min(time, marked))
+      } : undefined}
+      ask={!busy && clip.window ? () => { setPlaying(false); onAskAt(clip.index, sourceTime(clip, time)!) } : undefined}
+      info={plan.skipped ? t('live.skipped', { count: plan.skipped }) : undefined}>
       <div ref={setToolbar} className="contents" />
-      {!!plan.skipped && <span className="text-amber-300">{t('live.skipped', { count: plan.skipped })}</span>}
-    </div>
-    <TimeStrip title={t('live.tab')} testId="edit-strip" rulerTestId="edit-ruler" duration={duration} seconds={time}
+    </PlayerControls>
+    {!original && <TimeStrip title={t('live.tab')} testId="edit-strip" rulerTestId="edit-ruler" duration={duration} seconds={time}
       captions={captions} onSeek={seek} onCaptionSelect={(index) => edit(captions[index])}
       selectedCaption={draft?.cue.index}
       videoTrack={segments.map((s) => (
@@ -296,6 +296,6 @@ export function EditPreview({ ref, original, sceneDraft, view, projectDir, takes
           aria-current={s === clip ? 'time' : undefined}
           style={{ left: timePercent(s.start, duration) + '%', width: timePercent(s.duration, duration) + '%' }}
           onClick={() => { onSelect(s.index); seek(sceneEntry(s)) }}>{s.item.kind === 'scene' ? s.item.scene : s.item.title}</button>
-      ))} />
+      ))} />}
   </div>
 }
