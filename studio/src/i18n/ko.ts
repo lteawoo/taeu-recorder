@@ -1,6 +1,10 @@
 import type { en } from './en'
 
 export const ko: Record<keyof typeof en, string> = {
+  'frame.pick': '위치 지정',
+  'frame.point': '지점',
+  'frame.area': '영역',
+  'frame.remove': '선택 해제',
   'draft.unsaved': '동작을 저장하거나 되돌린 뒤 요청하세요.',
   'draft.new': '새 장면',
   'draft.auto': '작성 후 시험 촬영',
@@ -115,7 +119,7 @@ export const ko: Record<keyof typeof en, string> = {
   'history.confirm': '파일 {count}개를 복원할까요? 현재 버전을 저장한 뒤 선택한 파일을 교체합니다. 선택한 새 파일은 삭제됩니다.',
   'history.notify': '작업 완료 알림',
   'history.fallback': '데스크톱 알림을 사용할 수 없습니다. 스튜디오에서 결과를 확인하세요.',
-  'history.ask': '이 위치에서 AI에 요청',
+  'history.ask': '이 시점에 AI 요청',
   'history.error': '프로젝트 변경 내역을 열 수 없습니다.',
   'history.jobDone': '작업 완료',
   'history.jobFailed': '작업 실패 또는 중단',

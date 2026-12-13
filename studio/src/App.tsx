@@ -456,6 +456,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   }
 
   const ask = (next: AgentTarget) => {
+    sceneDraft.setFrame(undefined)
     setAsked(next)
     setTab('agent')
     const preview = next.kind === 'theme' ? themeGroups.find((group) => group.id === next.group)?.preview : null
@@ -647,6 +648,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
               <DesignPreview projectDir={dir} view={view} files={files} systems={systems} selection={selected} mode={designMode} onMode={setDesignMode} />
             )}
               <PreviewPanel
+                sceneDraft={sceneDraft}
                 key={dir}
                 projectDir={dir}
                 review={review}
@@ -733,6 +735,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             target={target}
             onAsk={ask}
             onClearTarget={() => {
+              sceneDraft.setFrame(undefined)
               if (asked) {
                 setAsked(null)
               } else {

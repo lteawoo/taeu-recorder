@@ -10,6 +10,8 @@ Choose **+ Scene** to insert a draft after the selected item. Describe the scene
 
 When the AI panel shows **Awaiting review**, watch the preview and choose **Add scene** or **Request changes** in the conversation. To edit actions directly, use **Edit actions** below the video. For an existing scene, compare the original and proposed takes before applying. Rows that share a script also share its recording. The arrow beside **+ Scene** lets you reuse an existing scene.
 
+In **View take** or a completed **Proposed** take, select **Mark position** to pause playback. Click a point or drag a region, then type and send your request in the AI tab. You can also use the arrow keys to move, Shift with the arrows to select a region, Enter to confirm and Esc to cancel. The AI receives the source time and relative coordinates. Playing the video or changing takes clears the selection.
+
 Reopen an interrupted conversation in the AI panel. With a compatible session, choose **Continue draft**, check the request and send it. Version history restores files and excludes recordings. Project-wide requests edit the original files directly.
 
 Select a cover or scene in **Scene**. Edit the cover in **Properties**. For simple scene scripts, edit wait times and typed text in the action list. Open **Edit script** for other actions. Complex scripts open directly in the code editor. Save your changes before running a scene.

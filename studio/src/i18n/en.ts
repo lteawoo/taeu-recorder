@@ -1,5 +1,9 @@
 /** 화면 문구의 원본. 키를 여기에 먼저 두면 ko.ts가 같은 키를 갖추지 않았을 때 타입 검사가 실패한다 */
 export const en = {
+  'frame.pick': 'Mark position',
+  'frame.point': 'Point',
+  'frame.area': 'Area',
+  'frame.remove': 'Clear selection',
   'draft.unsaved': 'Save or undo your edits before sending a request.',
   'draft.new': 'New scene',
   'draft.auto': 'Test record after editing',
@@ -114,7 +118,7 @@ export const en = {
   'history.confirm': 'Restore the selected files ({count})? Studio saves a backup first, then replaces these files and removes selected additions.',
   'history.notify': 'Completion notifications',
   'history.fallback': 'Desktop alerts unavailable. Check Studio for results.',
-  'history.ask': 'Ask AI here',
+  'history.ask': 'Ask AI at this time',
   'history.error': 'Could not access project history.',
   'history.jobDone': 'Task completed',
   'history.jobFailed': 'Task failed or stopped',

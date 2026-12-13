@@ -1,3 +1,5 @@
+import type { SceneDraft } from '@/agents/useSceneDraft'
+import { FramePicker } from './FramePicker'
 import type { Review, EngineState } from '@/run/useEngine'
 import { cacheBusted } from './media'
 import { sceneWindow } from '@engine/captionTiming'
@@ -26,6 +28,7 @@ export interface ScenePlayhead {
 }
 
 interface Props {
+  sceneDraft: SceneDraft
   review?: Review
   engine: EngineState
   sceneEditor: React.ReactNode
@@ -56,7 +59,7 @@ interface Props {
 }
 
 export function PreviewPanel({
-  review, engine, sceneEditor, editItem, finalOpen, closeFinal, editing, hidden, onPlayingItem, projectHash, savedHash, projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, takes, onCaptionSelect, selectedFailure, onSceneTime,
+  sceneDraft, review, engine, sceneEditor, editItem, finalOpen, closeFinal, editing, hidden, onPlayingItem, projectHash, savedHash, projectDir, name, version, filesVersion, timeline, selection, onSelect, pendingSeek, onSeekHandled, onCaptionEdit, takes, onCaptionSelect, selectedFailure, onSceneTime,
 }: Props) {
   const finalFile = joinPath(projectDir, 'out', `${name}.mp4`)
   const timelineFile = joinPath(projectDir, 'out', renderedTimelineName(name))
@@ -469,7 +472,7 @@ export function PreviewPanel({
 
       {mode === 'take' && takeFile && selectedTake && (
         <div className="flex min-h-0 flex-1 flex-col bg-black/40">
-          <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1 text-xs">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1 text-xs">
             <button type="button" data-testid="preview-edit" aria-pressed={previewing}
               disabled={clip.duration <= 0 || clip.start < 0 || clip.rate < 0.25 || clip.rate > 4}
               className="rounded border px-2 py-1 aria-pressed:border-sky-400 aria-pressed:text-sky-300 disabled:opacity-40"
@@ -484,6 +487,9 @@ export function PreviewPanel({
               takeVideoRef.current?.pause()
               if (selection !== null) editing.onAskAt(selection, takeVideoRef.current?.currentTime ?? takeSeconds)
             }}>{t('history.ask')}</Button>
+            {!hidden && selection !== null && <FramePicker key={JSON.stringify([projectDir, selection, sceneKey, takeKey, selectedItem?.itemHash])}
+              draft={sceneDraft} videoRef={takeVideoRef} source="recorded" disabled={editing.busy}
+              onSelect={() => onSelect(selection)} />}
             <span className="font-mono text-muted-foreground">{clip.start.toFixed(2)} – {clip.end.toFixed(2)} s · {clip.rate}×</span>
           </div>
           <div className="relative flex min-h-0 flex-1 items-center justify-center p-4">

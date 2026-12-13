@@ -1,3 +1,4 @@
+import { frameInstruction, type FrameTarget } from '@/lib/frameTarget'
 import { draftReviewState } from '@/lib/preview'
 import { useEffect, useRef, useState } from 'react'
 import type { AgentState } from './useAgent'
@@ -24,7 +25,7 @@ interface Options {
   compare: (id: string) => void
 }
 
-export function scenePrompt(intent: SceneIntent, instruction: string) {
+export function scenePrompt(intent: SceneIntent, instruction: string, frame?: FrameTarget) {
   const row = intent.index + 1
   return [
     'Describe the draft only. Studio will handle approval. Do not say the scene has been added or applied.',
@@ -34,13 +35,15 @@ export function scenePrompt(intent: SceneIntent, instruction: string) {
       : `Insert exactly one new scene at timeline row ${row} (1-based). Pick an unused ASCII slug and create scenes/<slug>.ts. If this draft already contains the new row, refine it in place.`,
     'Use project.yml, site.md, existing scenes and local site files. Leave all other rows and settings unchanged. Include concise captions in the project language.',
     'Only perform the requested actions. Do not place orders, send messages or change data unless explicitly requested. If blocked, explain what is missing.',
-    ...(intent.seconds === undefined ? [] : [`Source playhead before trimming: ${intent.seconds.toFixed(3)} seconds.`]),
+    ...(frame ? [frameInstruction(frame)] : intent.seconds === undefined ? [] : [`Source playhead before trimming: ${intent.seconds.toFixed(3)} seconds.`]),
     instruction,
   ].join('\n')
 }
 
 export function useSceneDraft(options: Options) {
   const { root, dir, agent, engine } = options
+  const [frame, setFrame] = useState<FrameTarget>()
+  useEffect(() => { setFrame(undefined) }, [agent.conversationId])
   const [pending, setPending] = useState<Pending>()
   const [phase, setPhase] = useState<Phase>('request')
   const [error, setError] = useState('')
@@ -94,6 +97,7 @@ export function useSceneDraft(options: Options) {
   }
   const submit = (intent: SceneIntent, request: string, auto: boolean) => execute(async () => {
     if (edits.size) { setError(t('draft.unsaved')); return }
+    setFrame(undefined)
     setPhase('writing')
     setPending(pending ?? intent)
     engine.closeTrial()
@@ -103,7 +107,7 @@ export function useSceneDraft(options: Options) {
     setPending({ index: intent.index, previous: intent.previous, seconds: intent.seconds, workspace })
     const status = await agent.run({
       request, draft: workspace, access: 'files', target: null, targetLabel: intent.previous || t('draft.new'),
-      prompt: scenePrompt(intent, request),
+      prompt: scenePrompt(intent, request, frame),
     })
     if (status !== 'done') { setPhase(status === 'stopped' ? 'stopped' : 'failed'); return }
     if (auto) await record(workspace)
@@ -142,6 +146,7 @@ export function useSceneDraft(options: Options) {
     await options.applied(index)
   })
   return {
+    frame, setFrame, attachFrame: (target: FrameTarget) => { setFrame(target); focus() },
     pending, phase, error, working, edits, focusKey, start, submit, reopen, discard, apply, compare: options.compare,
     original, canApply: canApply && !working,
     setOriginal: (show: boolean) => setOriginalId(show ? pending?.review?.id : undefined),

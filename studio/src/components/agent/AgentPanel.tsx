@@ -265,6 +265,12 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
             aria-label={t('production.locale')} aria-invalid={!validLanguage} onChange={(e) => setLanguage(e.target.value)} />}
         </div>}
         {task && <p className="text-xs text-muted-foreground">{t(`production.${task}Hint`)}</p>}
+        {sceneDraft.frame && <div className="flex items-center gap-1 text-xs text-teal-300" data-testid="frame-chip">
+          <Target className="size-3.5" />
+          {t(sceneDraft.frame.shape.kind === 'point' ? 'frame.point' : 'frame.area')} · {sceneDraft.frame.seconds.toFixed(2)} s
+          <Button variant="ghost" size="icon-xs" title={t('frame.remove')} aria-label={t('frame.remove')}
+            onClick={() => { sceneDraft.setFrame(undefined); input.current?.focus() }}><X /></Button>
+        </div>}
         <Textarea
           ref={input} data-testid="agent-prompt" aria-label={t('agent.request')}
           rows={3}

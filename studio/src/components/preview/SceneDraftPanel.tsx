@@ -1,7 +1,8 @@
 import { parseProject, toView } from '@/project/document'
 import { actionLines } from '@/lib/actionLines'
 import { LoaderCircle, Pencil, Sparkles, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { FramePicker } from './FramePicker'
+import { useEffect, useRef, useState } from 'react'
 import type { SceneDraft } from '@/agents/useSceneDraft'
 import type { EngineState } from '@/run/useEngine'
 import { bridge } from '@/bridge'
@@ -46,6 +47,7 @@ export function SceneDraftPanel({ draft, engine, projectDir, hasTake }: {
 }) {
   const { pending, phase, working, error } = draft
   const { original, setOriginal } = draft
+  const videoRef = useRef<HTMLVideoElement>(null)
   const [version, setVersion] = useState(0)
   if (!pending) return null
   const { previous, candidate, review } = pending
@@ -59,12 +61,14 @@ export function SceneDraftPanel({ draft, engine, projectDir, hasTake }: {
         {[true, false].map(isOld => <Button size="xs" variant={original === isOld ? 'secondary' : 'ghost'} key={String(isOld)}
           aria-pressed={original === isOld} onClick={() => setOriginal(isOld)}>{t(isOld ? 'draft.original' : 'draft.proposed')}</Button>)}
       </div>}
+      {reviewing && !original && !review.until && <FramePicker key={review.id} draft={draft}
+        videoRef={videoRef} source="proposed" disabled={working} />}
       <Button variant="ghost" size="icon-sm" data-testid="draft-cancel" disabled={working} title={t('common.cancel')} aria-label={t('common.cancel')}
         onClick={() => void draft.discard()}><X/></Button>
     </header>
     {phase === 'writing' && pending.workspace ? <Writing projectDir={projectDir} dir={pending.workspace.dir} index={pending.index} previous={previous} /> : reviewing ? <>
-      <div className="flex min-h-0 flex-1 items-center justify-center bg-black/40 p-3">
-        <video muted playsInline controls autoPlay key={String(original) + review.id} className="max-h-full max-w-full rounded-lg"
+      <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black/40 p-3">
+        <video ref={videoRef} muted playsInline controls autoPlay key={String(original) + review.id} className="max-h-full max-w-full rounded-lg"
           src={bridge.fileUrl(original ? joinPath(projectDir, '.takes', previous, 'take.mp4') : joinPath(candidate.dir, '.cache', 'reviews', review.id, 'take.mp4'))}/>
       </div>
       {candidate.captions.length > 0 && !original && <div className="max-h-20 overflow-auto px-4 py-2 text-center text-sm">{candidate.captions.map((text,i) => <p key={i}>{text}</p>)}</div>}
