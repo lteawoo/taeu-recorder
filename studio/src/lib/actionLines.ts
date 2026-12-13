@@ -52,11 +52,7 @@ export function arrange(code: string, index: number, change: 'up' | 'down' | 'du
   const rows = code.split('\n')
   const at = steps[index].line
   if (change === 'up' || change === 'down') {
-    const other = steps[index + (change === 'up' ? -1 : 1)]?.line
-    if (other === undefined || Math.abs(at - other) !== 1) return code
-    const temp = rows[at]
-    rows[at] = rows[other]
-    rows[other] = temp
+    return moveStep(code, index, index + (change === 'up' ? -1 : 1))
   } else if (change === 'delete') {
     if (steps.length < 2) return code
     rows.splice(at, 1)
@@ -91,5 +87,21 @@ export function addStep(code: string, kind: typeof additions[number], target: st
   }
   const indent = base.match(/^\s*/)?.[0] ?? ''
   rows.splice(last.line + 1, 0, indent + 'await s.' + kind + '(' + args + ')' + (base.endsWith('\r') ? '\r' : ''))
+  return rows.join('\n')
+}
+
+export function canMoveStep(steps: ActionLine[], from: number, to: number) {
+  return from !== to && !!steps[from] && !!steps[to] && steps[to].line - steps[from].line === to - from
+}
+
+export function moveStep(code: string, from: number, to: number) {
+  const steps = actionLines(code)
+  if (!canMoveStep(steps, from, to)) return code
+  const rows = code.split('\n')
+  const values = steps.map(step => rows[step.line].replace(/\r$/, ''))
+  values.splice(to, 0, ...values.splice(from, 1))
+  steps.forEach(({ line }, index) => {
+    rows[line] = values[index] + (rows[line].endsWith('\r') ? '\r' : '')
+  })
   return rows.join('\n')
 }

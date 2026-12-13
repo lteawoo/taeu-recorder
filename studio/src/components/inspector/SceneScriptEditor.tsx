@@ -3,8 +3,8 @@ import { TrialPreview } from '../preview/TrialPreview'
 import type { EngineState } from '@/run/useEngine'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { actionLines, changeAction, arrange, additions, sceneTargets, addStep } from '@/lib/actionLines'
-import { Code2, ListOrdered, Save, Undo2, Redo2, RotateCcw, Play, Ellipsis, Plus, Hourglass, MousePointerClick, Type, ZoomIn, ZoomOut, Flag, Scan, ScanLine, MousePointer2, Hand, MoveVertical } from 'lucide-react'
+import { canMoveStep, moveStep, actionLines, changeAction, arrange, additions, sceneTargets, addStep } from '@/lib/actionLines'
+import { GripVertical, Code2, ListOrdered, Save, Undo2, Redo2, RotateCcw, Play, Ellipsis, Plus, Hourglass, MousePointerClick, Type, ZoomIn, ZoomOut, Flag, Scan, ScanLine, MousePointer2, Hand, MoveVertical } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useState } from 'react'
 import { bridge } from '@/bridge'
 import { Badge } from '@/components/ui/badge'
@@ -129,18 +129,25 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
     }
   }
 
+  const [drag, setDrag] = useState<{ from: number; to: number; code: string }>()
   const [adding, setAdding] = useState(false)
   const [target, setTarget] = useState('')
   const targets = adding ? sceneTargets(current.draft) : []
   const steps = actionLines(current.draft)
   const trial = engine.trial?.review.scene === scene ? engine.trial : undefined
   const ready = !dirty && current.loaded && !current.saving && !busy
+  const dropIndex = (x: number, y: number) => {
+    const target = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-action-index]')
+    const to = Number(target?.dataset.actionIndex)
+    return drag && drag.code === current.draft && canMoveStep(steps, drag.from, to) ? to : -1
+  }
   if (trial) return <TrialPreview trial={trial} steps={steps} engine={engine} />
   const showCode = source || !steps.length
   return (
     <section className="flex h-full min-h-0 flex-col gap-3 p-3"
       onBlur={() => setState(prev => prev.group ? { ...prev, group: undefined } : prev)}
       onKeyDown={event => {
+        if (event.key === 'Escape') setDrag(undefined)
         if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return
         const key = event.key.toLowerCase()
         if (key !== 'z' && !(event.ctrlKey && key === 'y')) return
@@ -184,8 +191,44 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
             const label = index === 0 ? t('review.first') : t('review.until', { n: index + 1 })
             const choices = { up: t('common.moveUp'), down: t('common.moveDown'), duplicate: t('review.duplicate'), wait: t('review.wait'), delete: t('common.delete') }
             return (
-              <li key={step.line} className="flex min-h-12 items-center gap-2 rounded-lg border bg-card px-2 text-sm">
-                <span className="font-mono text-xs text-muted-foreground">{String(index + 1).padStart(2, '0')}</span>
+              <li key={step.line} data-action-index={index}
+                className="flex min-h-12 items-center gap-1.5 rounded-lg border bg-card px-2 text-sm data-[drop=true]:border-teal-300 data-[drop=true]:bg-teal-300/10"
+                data-drop={drag?.to === index}>
+                <button type="button" aria-label={t('scene.reorder') + ' ' + (index + 1)} title={t('scene.reorder')}
+                  className="group flex h-8 shrink-0 touch-none select-none items-center gap-0.5 font-mono text-xs text-muted-foreground enabled:cursor-grab enabled:hover:text-teal-300 active:cursor-grabbing"
+                  disabled={busy || current.saving || !(canMoveStep(steps, index, index - 1) || canMoveStep(steps, index, index + 1))}
+                  onKeyDown={event => {
+                    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+                    event.preventDefault()
+                    const to = index + (event.key === 'ArrowUp' ? -1 : 1)
+                    if (!canMoveStep(steps, index, to)) return
+                    change(moveStep(current.draft, index, to))
+                    event.currentTarget.closest('ol')?.querySelector<HTMLButtonElement>('[data-action-index="' + to + '"] button')?.focus()
+                  }}
+                  onPointerDown={event => {
+                    if (!event.isPrimary || event.button !== 0) return
+                    event.currentTarget.focus()
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                    setDrag({ from: index, to: -1, code: current.draft })
+                  }}
+                  onPointerMove={event => {
+                    if (!drag || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+                    const list = event.currentTarget.closest('ol')!
+                    const bounds = list.getBoundingClientRect()
+                    if (event.clientY < bounds.top + 24) list.scrollTop -= 12
+                    if (event.clientY > bounds.bottom - 24) list.scrollTop += 12
+                    const to = dropIndex(event.clientX, event.clientY)
+                    if (to !== drag.to) setDrag({ ...drag, to })
+                  }}
+                  onLostPointerCapture={() => setDrag(undefined)}
+                  onPointerUp={event => {
+                    if (drag && event.currentTarget.hasPointerCapture(event.pointerId) && !busy && !current.saving) {
+                      change(moveStep(current.draft, drag.from, dropIndex(event.clientX, event.clientY)))
+                    }
+                    setDrag(undefined)
+                  }}>
+                  <GripVertical className="size-3 group-disabled:invisible" />{String(index + 1).padStart(2, '0')}
+                </button>
                 <Icon className="size-4 shrink-0 text-teal-300" />
                 <span className="shrink-0 font-medium">{t(`action.${step.kind}`)}</span>
                 {step.field ? <>
