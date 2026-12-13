@@ -1,9 +1,10 @@
+import { editStep, travel, type ActionHistory } from '@/lib/actionHistory'
 import { TrialPreview } from '../preview/TrialPreview'
 import type { EngineState } from '@/run/useEngine'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { actionLines, changeAction, arrange, additions, sceneTargets, addStep } from '@/lib/actionLines'
-import { Code2, ListOrdered, Save, Undo2, Play, Ellipsis, Plus, Hourglass, MousePointerClick, Type, ZoomIn, ZoomOut, Flag, Scan, ScanLine, MousePointer2, Hand, MoveVertical } from 'lucide-react'
+import { Code2, ListOrdered, Save, Undo2, Redo2, RotateCcw, Play, Ellipsis, Plus, Hourglass, MousePointerClick, Type, ZoomIn, ZoomOut, Flag, Scan, ScanLine, MousePointer2, Hand, MoveVertical } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useState } from 'react'
 import { bridge } from '@/bridge'
 import { Badge } from '@/components/ui/badge'
@@ -37,16 +38,15 @@ const STARTER_SCRIPT = `export default {
 }
 `
 
-interface EditorState {
+interface EditorState extends ActionHistory {
   path: string
   loaded: boolean
   saved: string
-  draft: string
   saving: boolean
   error: string | null
 }
 
-const EMPTY: EditorState = { path: '', loaded: false, saved: '', draft: '', saving: false, error: null }
+const EMPTY: EditorState = { past: [], future: [], path: '', loaded: false, saved: '', draft: '', saving: false, error: null }
 
 export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, busy, projectDir, scene, fileExists, filesVersion, onSaved }: Props) {
   const filePath = joinPath(projectDir, 'scenes', `${scene}.ts`)
@@ -67,7 +67,8 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
       const exists = fileExists || await bridge.exists(filePath)
       const text = exists ? await bridge.readText(filePath) : ''
       if (stale) return
-      setState(prev => prev.loaded && prev.draft !== prev.saved ? prev : {
+      setState(prev => prev.loaded && (prev.draft !== prev.saved || prev.saved === text) ? prev : {
+        ...EMPTY,
         path: filePath, loaded: true, saved: text, draft: exists ? text : STARTER_SCRIPT, saving: false, error: null,
       })
     }
@@ -101,6 +102,12 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
     }
   }
 
+  const change = (draft: string, group?: string) => setState(prev => editStep(prev, draft, group))
+  const history = (redo: boolean) => {
+    if (busy || current.saving) return
+    setState(prev => travel(prev, redo))
+  }
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
       event.preventDefault()
@@ -115,7 +122,7 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
       const start = el.selectionStart
       const end = el.selectionEnd
       const next = `${current.draft.slice(0, start)}  ${current.draft.slice(end)}`
-      setState((prev) => (prev.path === filePath ? { ...prev, draft: next } : prev))
+      change(next)
       requestAnimationFrame(() => {
         el.selectionStart = el.selectionEnd = start + 2
       })
@@ -131,11 +138,27 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
   if (trial) return <TrialPreview trial={trial} steps={steps} engine={engine} />
   const showCode = source || !steps.length
   return (
-    <section className="flex h-full min-h-0 flex-col gap-3 p-3">
+    <section className="flex h-full min-h-0 flex-col gap-3 p-3"
+      onBlur={() => setState(prev => prev.group ? { ...prev, group: undefined } : prev)}
+      onKeyDown={event => {
+        if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || !(event.ctrlKey || event.metaKey)) return
+        const key = event.key.toLowerCase()
+        if (key !== 'z' && !(event.ctrlKey && key === 'y')) return
+        event.preventDefault()
+        history(key === 'y' || event.shiftKey)
+      }}>
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-base font-semibold">{scene}</span>
         {!dirty && needsRecording && <Badge variant="outline" className="text-amber-300" data-testid="retake">{t('scene.retake')}</Badge>}
         {dirty && <Badge variant="destructive">{t('topbar.unsaved')}</Badge>}
+        <div className="flex">
+          {([false, true] as const).map(redo => {
+            const label = t(redo ? 'scene.redoStep' : 'scene.undoStep')
+            return <Button key={label} size="icon-xs" variant="ghost" data-testid={redo ? 'redo-step' : 'undo-step'}
+              aria-label={label} title={label} disabled={busy || current.saving || !(redo ? current.future : current.past).length}
+              onClick={() => history(redo)}>{redo ? <Redo2 /> : <Undo2 />}</Button>
+          })}
+        </div>
         {steps.length > 0 && <Button variant="ghost" size="xs" data-testid="toggle-scene-script" onClick={() => setSource(!source)}>
           {source ? <ListOrdered /> : <Code2 />}
           {source ? t('workspace.actions') : t('scene.scriptShow')}
@@ -152,7 +175,7 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
           className="min-h-0 flex-1 resize-none overflow-auto font-mono text-xs leading-5"
           value={current.draft}
           onKeyDown={onKeyDown}
-          onChange={(event) => setState((prev) => (prev.path === filePath ? { ...prev, draft: event.target.value } : prev))}
+          onChange={(event) => change(event.target.value, 'source')}
         />
       ) : (
         <ol className="min-h-0 flex-1 space-y-2 overflow-auto">
@@ -169,7 +192,7 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
                   {step.kind === 'type' && <code className="truncate text-xs text-muted-foreground">{step.args.split(',')[0]}</code>}
                   <input className="min-w-0 flex-1 rounded border bg-background px-2 py-1" disabled={current.saving || busy}
                     aria-label={t(`action.${step.kind}`) + ' ' + (index + 1)} value={step.field.value}
-                    onChange={event => setState({ ...current, draft: changeAction(current.draft, step, event.target.value) })}/>
+                    onChange={event => change(changeAction(current.draft, step, event.target.value), 'field-' + index)}/>
                   {step.field.type === 'ms' && <span className="text-xs text-muted-foreground">ms</span>}
                 </> : <code className="truncate text-xs text-muted-foreground" title={step.args}>{step.args}</code>}
                   <div className="ml-auto flex shrink-0">
@@ -181,7 +204,7 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
                       <DropdownMenuContent align="end">
                         {(Object.keys(choices) as (keyof typeof choices)[]).map(choice =>
                           <DropdownMenuItem key={choice} disabled={arrange(current.draft, index, choice) === current.draft}
-                            onSelect={() => setState({ ...current, draft: arrange(current.draft, index, choice) })}>{choices[choice]}</DropdownMenuItem>)}
+                            onSelect={() => change(arrange(current.draft, index, choice))}>{choices[choice]}</DropdownMenuItem>)}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -199,13 +222,9 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
           variant="ghost"
           size="xs"
           disabled={!dirty || current.saving || busy}
-          onClick={() =>
-            setState((prev) =>
-              prev.path === filePath ? { ...prev, draft: fileExists ? prev.saved : STARTER_SCRIPT, error: null } : prev,
-            )
-          }
+          onClick={() => change(fileExists ? current.saved : STARTER_SCRIPT)}
         >
-          <Undo2 />
+          <RotateCcw />
           {t('scene.scriptRevert')}
         </Button>
         {!showCode && <Button size="xs" variant="ghost" disabled={busy || current.saving}
@@ -226,7 +245,7 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
                 const Icon = icons[kind]
                 const draft = addStep(current.draft, kind, target)
                 return <Button key={kind} variant="outline" className="h-16 flex-col" disabled={draft === current.draft}
-                  onClick={() => { setState({ ...current, draft }); setAdding(false) }}>
+                  onClick={() => { change(draft); setAdding(false) }}>
                   <Icon className="text-teal-300" />{t(`action.${kind}`)}
                 </Button>
               })}
