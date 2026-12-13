@@ -24,6 +24,7 @@ type Extra = { kind: 'prompt'; text: string; target: string | null } | { kind: '
 export type AgentEntry = { key: number; draftResult?: boolean } & (AgentEvent | Extra)
 
 export interface AgentRequest {
+  identify?: { dir: string; images: string[]; result: (text: string) => void }
   draft?: { id: string; dir: string }
   /** 사용자가 적은 요청 그대로. 기록에 보인다 */
   request: string
@@ -221,12 +222,12 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
   )
 
   const run = useCallback(
-    async ({ request, prompt, target, targetLabel, timelineTarget, access, review, draft }: AgentRequest) => {
+    async ({ identify, request, prompt, target, targetLabel, timelineTarget, access, review, draft }: AgentRequest) => {
       if (!engineRoot || !projectDir || runner.running) {
         return
       }
       const suggest = isSuggest(target)
-      const mode: AgentMode = suggest ? 'suggest' : 'edit'
+      const mode: AgentMode = suggest || identify ? 'suggest' : 'edit'
       const conversation = active.current ?? newConversation(provider.id, request)
       if (!active.current) {
         active.current = conversation
@@ -239,12 +240,12 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         return
       }
       const sameScope = suggest || conversation.lastEdit?.draftId === draft?.id
-      const resumed = sameScope && conversation.providerId === provider.id ? conversation.sessions[mode] : null
+      const resumed = !identify && sameScope && conversation.providerId === provider.id ? conversation.sessions[mode] : null
       if (!sameScope) {
         conversation.sessions.edit = null
         conversation.sessionCost.edit = 0
       }
-      const cwd = draft?.dir ?? projectDir
+      const cwd = identify?.dir ?? draft?.dir ?? projectDir
       const seen: { sessionId: string | null; stopped: boolean } = { sessionId: null, stopped: false }
       const carried = resumed && provider.cumulativeCost ? conversation.sessionCost[mode] : 0
       const charge = (event: AgentEvent): AgentEvent => {
@@ -252,7 +253,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
           return event
         }
         const spent = Math.max(0, event.costUsd - carried)
-        conversation.sessionCost[mode] = event.costUsd
+        if (!identify) conversation.sessionCost[mode] = event.costUsd
         conversation.costUsd += spent
         return { ...event, costUsd: spent }
       }
@@ -264,6 +265,13 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         const events = rawEvents.map(charge)
         failed ||= events.some((event) => event.kind === 'result' && !event.ok)
         sawResult = sawResult || events.some((event) => event.kind === 'result')
+        if (identify) {
+          for (const event of events) {
+            if (event.kind === 'result' && event.ok) identify.result(event.text)
+            if (event.kind !== 'text' && (event.kind !== 'result' || !event.ok)) push([event])
+          }
+          return
+        }
         if (!suggest) {
           push(events, !!draft)
           return
@@ -281,7 +289,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
       }
       setRunningTarget(timelineTarget ?? null)
       try {
-        const command = provider.buildCommand({ mode, access: access ?? settings.access, prompt, model, effort: provider.efforts ? settings.effort : null, projectDir: cwd, engineRoot, sessionId: resumed })
+        const command = provider.buildCommand({ images: identify?.images, mode, access: access ?? settings.access, prompt, model, effort: provider.efforts ? settings.effort : null, projectDir: cwd, engineRoot, sessionId: resumed })
         const outcome = await runner.start({ ...command, cwd }, (line) => {
           const events = parser.push(line)
           seen.sessionId = parser.sessionId() ?? seen.sessionId
@@ -311,7 +319,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         conversation.sessions = { edit: null, suggest: null }
         conversation.sessionCost = { edit: 0, suggest: 0 }
       }
-      if (seen.sessionId) {
+      if (!identify && seen.sessionId) {
         conversation.sessions[mode] = seen.sessionId
       } else if (resumed && !seen.stopped) {
         // 세션 id를 한 번도 못 봤다면 CLI가 그 세션을 열지 못한 것이다(세션 파일이 지워진 경우 등)

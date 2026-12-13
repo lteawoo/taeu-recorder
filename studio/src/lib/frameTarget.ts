@@ -23,6 +23,5 @@ export function frameInstruction({ shape, seconds, source }: FrameTarget) {
   return [
     'Visual reference on the ' + source + ' take at source time ' + seconds.toFixed(3) + ' seconds.',
     shape.kind + ' from the top left of the video frame: x=' + pct(shape.x) + ', y=' + pct(shape.y) + size + '.',
-    'Use this as a hint. Verify the intended element from the script and site files. If ambiguous, ask for clarification.',
   ].join(' ')
 }

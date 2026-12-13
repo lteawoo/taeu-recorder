@@ -1,5 +1,17 @@
 /** 화면 문구의 원본. 키를 여기에 먼저 두면 ko.ts가 같은 키를 갖추지 않았을 때 타입 검사가 실패한다 */
 export const en = {
+  'draft.identifying': 'Identifying selection',
+  'draft.confirm': 'Confirm target',
+  'frame.identify': 'Identify target',
+  'frame.images': 'Send full frame and selection to AI',
+  'frame.full': 'Full frame',
+  'frame.display': 'On-screen text',
+  'frame.action': 'Recorded action',
+  'frame.test': 'Confirm and test',
+  'frame.write': 'Confirm and write',
+  'frame.unclear': 'Which text or action in the selection should change?',
+  'frame.mismatch': 'Text not found uniquely on the opening screen. Check the selection and original text.',
+  'frame.unsupported': 'This script format does not support on-screen text changes.',
   'frame.pick': 'Mark position',
   'frame.point': 'Point',
   'frame.area': 'Area',

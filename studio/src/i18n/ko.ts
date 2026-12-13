@@ -1,6 +1,18 @@
 import type { en } from './en'
 
 export const ko: Record<keyof typeof en, string> = {
+  'draft.identifying': '선택 대상 확인 중',
+  'draft.confirm': '수정 대상 확인',
+  'frame.identify': '대상 확인',
+  'frame.images': '전체 화면과 선택 영역을 AI에 전송',
+  'frame.full': '전체 화면',
+  'frame.display': '영상 속 문구',
+  'frame.action': '촬영 동작',
+  'frame.test': '확인 후 시험 촬영',
+  'frame.write': '확인 후 작성',
+  'frame.unclear': '선택한 부분에서 어떤 문구나 동작을 바꿀까요?',
+  'frame.mismatch': '시작 화면에서 문구를 찾지 못했습니다. 영역과 원문을 확인하세요.',
+  'frame.unsupported': '이 장면의 코드 형식으로는 문구를 바꿀 수 없습니다.',
   'frame.pick': '위치 지정',
   'frame.point': '지점',
   'frame.area': '영역',

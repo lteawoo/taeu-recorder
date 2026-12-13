@@ -66,7 +66,11 @@ export function SceneDraftPanel({ draft, engine, projectDir, hasTake }: {
       <Button variant="ghost" size="icon-sm" data-testid="draft-cancel" disabled={working} title={t('common.cancel')} aria-label={t('common.cancel')}
         onClick={() => void draft.discard()}><X/></Button>
     </header>
-    {phase === 'writing' && pending.workspace ? <Writing projectDir={projectDir} dir={pending.workspace.dir} index={pending.index} previous={previous} /> : reviewing ? <>
+    {pending.identification && (phase === 'identifying' || phase === 'confirm') ?
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-3">
+        <img className="max-h-[55%] max-w-full rounded-lg" src={bridge.fileUrl(pending.identification.images.full)} alt={t('frame.full')} />
+        <img className="max-h-[35%] max-w-full rounded-md ring-2 ring-teal-400" src={bridge.fileUrl(pending.identification.images.crop)} alt={t('frame.area')} />
+      </div> : phase === 'writing' && pending.workspace ? <Writing projectDir={projectDir} dir={pending.workspace.dir} index={pending.index} previous={previous} /> : reviewing ? <>
       <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black/40 p-3">
         <video ref={videoRef} muted playsInline controls autoPlay key={String(original) + review.id} className="max-h-full max-w-full rounded-lg"
           src={bridge.fileUrl(original ? joinPath(projectDir, '.takes', previous, 'take.mp4') : joinPath(candidate.dir, '.cache', 'reviews', review.id, 'take.mp4'))}/>

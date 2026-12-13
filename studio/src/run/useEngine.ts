@@ -79,10 +79,12 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
       setStartedAt(Date.now())
       append('$ node ' + cliArgs.join(' '), 'info')
       setJob(next)
+      let targetMismatch = false
       let ok = false
       let stopped = false
       try {
         const outcome = await runner.start({ program: 'node', args: cliArgs, cwd: engineRoot }, (line, stream) => {
+          if (stream === 'stderr' && line.includes('DISPLAY_TARGET_MISMATCH')) targetMismatch = true
           if (stream === 'stdout') {
             if (live?.stream.read(line)) return
             const parsed = parseProgressLine(line)
@@ -111,7 +113,7 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
       setStartedAt(null)
       setLastResult({ job: next, ok, stopped, finishedAt: Date.now() })
       onDone(next, ok, stopped)
-      return { ok, stopped }
+      return { ok, stopped, targetMismatch }
     },
     [engineRoot, projectDir, runner, prepare, onDone, append],
   )
