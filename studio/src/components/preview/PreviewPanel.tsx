@@ -9,7 +9,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { bridge } from '@/bridge'
 import { ActionMenu, copyText } from '@/components/ActionMenu'
 import { SelectedCaption, type CaptionSelection } from '@/components/inspector/CaptionSelection'
-import { EditPreview, type EditActions } from './EditPreview'
+import { EditPreview, type EditActions, type EditPlayback } from './EditPreview'
 import { ProjectTimeStrip } from '@/components/preview/ProjectTimeStrip'
 import { SceneTimeStrip } from '@/components/preview/SceneTimeStrip'
 import { Button } from '@/components/ui/button'
@@ -77,8 +77,11 @@ export function PreviewPanel({
   const selectedItem = selection === null ? undefined : timeline[selection]
   const selectedScene = selectedItem?.kind === 'scene' ? selectedItem.scene : null
   const [workspace, setWorkspace] = useState<'scene' | 'edit'>('scene')
-  const [detail, setDetail] = useState<'take' | 'failure' | null>(null)
-  useEffect(() => { setDetail(null) }, [selection])
+  const [detail, setDetail] = useState<{ kind: 'take' | 'failure'; row: number | null } | null>(null)
+  const playback = useRef<EditPlayback>(null)
+  useEffect(() => {
+    if (detail && detail.row !== selection) setDetail(null)
+  }, [selection, detail])
   const [adopting, setAdopting] = useState<{ scene: string; at?: string }>()
   useEffect(() => {
     if (!adopting || review || !takes[adopting.scene] || takes[adopting.scene].recordedAt === adopting.at) return
@@ -88,7 +91,7 @@ export function PreviewPanel({
     setWorkspace('edit')
     setAdopting(undefined)
   }, [adopting, review, takes, selectedScene, selection, timeline, onSelect])
-  const requestedMode: PreviewSource = finalOpen ? 'final' : detail ?? workspace
+  const requestedMode: PreviewSource = finalOpen ? 'final' : detail?.row === selection ? detail.kind : workspace
   const [positions, setPositions] = useState<Record<string, number>>({})
   const [legacy, setLegacy] = useState<{ stamp: FileStamp; hash?: string }>()
   const [snapshotState, setSnapshotState] = useState<{ key: string; open: boolean; text: string | null }>({ key: '', open: false, text: null })
@@ -260,10 +263,8 @@ export function PreviewPanel({
     return () => window.removeEventListener('keydown', onKey)
   }, [hidden, mode])
 
-  const [previewEdit, setPreviewEdit] = useState(false)
   const scene = selectedItem?.kind === 'scene' ? selectedItem : undefined
   const clip = sceneWindow(scene ?? {}, selectedTake?.duration ?? 0)
-  const previewing = mode === 'take' && previewEdit && clip.duration > 0 && clip.rate >= 0.25 && clip.rate <= 4 && clip.start >= 0
   const liveBars = useMemo(() => scene && selectedTake ? captionBars(scene.captions, selectedTake).bars : [], [scene, selectedTake])
   const [looping, setLooping] = useState(false)
   const selectedSegment = selection === null ? -1 : indices.indexOf(selection)
@@ -275,14 +276,13 @@ export function PreviewPanel({
     : selectedTake && selectedItem?.kind === 'scene'
       ? liveBars.find((bar) => bar.index === captionSelection?.index)
       : undefined
-  const from = previewing ? clip.start : cue?.from ?? (mode === 'final' ? segment?.start : 0) ?? 0
+  const from = cue?.from ?? (mode === 'final' ? segment?.start : 0) ?? 0
   const sceneEnd = segment ? segment.start + segment.duration : 0
-  const to = previewing ? clip.end : cue?.to ?? (mode === 'final' ? sceneEnd : selectedTake?.duration ?? 0)
+  const to = cue?.to ?? (mode === 'final' ? sceneEnd : selectedTake?.duration ?? 0)
   const currentVideo = mode === 'final' ? finalVideoRef : takeVideoRef
   useEffect(() => {
     const video = currentVideo.current
-    if ((!looping && !previewing) || hidden || !video) return
-    if (previewing) video.playbackRate = clip.rate
+    if (!looping || hidden || !video) return
     if (to <= from) {
       setLooping(false)
       return
@@ -290,12 +290,7 @@ export function PreviewPanel({
     let frame = 0
     const check = () => {
       if (!video.paused && !video.seeking && (video.currentTime >= to || video.currentTime < from - 0.001)) {
-        if (!looping && video.currentTime >= to) {
-          video.pause()
-          video.currentTime = to
-        } else {
-          video.currentTime = from
-        }
+        video.currentTime = from
       }
       frame = requestAnimationFrame(check)
     }
@@ -303,19 +298,34 @@ export function PreviewPanel({
       video.currentTime = from
       void video.play().catch(() => setLooping(false))
     }
-    if (looping) video.addEventListener('ended', restart)
+    video.addEventListener('ended', restart)
     check()
     return () => {
-      if (previewing) video.playbackRate = 1
       cancelAnimationFrame(frame)
       video.removeEventListener('ended', restart)
     }
-  }, [looping, previewing, clip.rate, hidden, currentVideo, from, to, finalAsset, sceneKey, mode])
+  }, [looping, hidden, currentVideo, from, to, finalAsset, sceneKey, mode])
 
   useEffect(() => {
     setLooping(false)
-    setPreviewEdit(false)
   }, [mode])
+
+  const original = mode === 'take'
+  const activeItem = editItem === null ? null : timeline[editItem]
+  const toggleOriginal = () => {
+    if (original) {
+      if (selection !== null) playback.current?.seekSource(selection, takeVideoRef.current?.currentTime ?? takeSeconds)
+      setDetail(null)
+      return
+    }
+    const at = playback.current?.pauseAtSource()
+    if (!at) return
+    const take = takes[at.scene]
+    if (!take) return
+    if (selection !== at.index) onSelect(at.index)
+    setPositions({ [at.scene + ':' + take.recordedAt]: at.seconds })
+    setDetail({ kind: 'take', row: at.index })
+  }
 
   if (review && !hidden) {
     const job = { kind: 'record' as const, scenes: [review.scene] }
@@ -356,8 +366,8 @@ export function PreviewPanel({
   }
   return (
     <section className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
-      <div className="flex h-11 shrink-0 items-center gap-1 border-b px-2 text-sm">
-        {mode === 'scene' || mode === 'edit' ? <>
+      <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1 text-sm">
+        {mode === 'scene' || mode === 'edit' || original ? <>
           <Tabs value={workspace} onValueChange={(next) => {
             if (next === 'scene') {
               const trialScene = engine.trial?.review.scene
@@ -377,15 +387,16 @@ export function PreviewPanel({
           <span className="flex-1" />
           {mode === 'scene' && engine.trial?.review.scene !== selectedScene && hasFailure &&
             <Button size="icon-sm" variant="ghost" data-testid="preview-tab-failure" aria-label={t('preview.tabFailure')}
-              title={t('preview.tabFailure')} onClick={() => setDetail('failure')}><AlertTriangle className="text-amber-300" /></Button>}
-          {mode === 'scene' && engine.trial?.review.scene !== selectedScene && hasTake &&
-            <Button size="sm" variant="outline" data-testid="preview-tab-take" onClick={() => setDetail('take')}>
-              <Clapperboard />{t('workspace.take')}
-            </Button>}
+              title={t('preview.tabFailure')} onClick={() => setDetail({ kind: 'failure', row: selection })}><AlertTriangle className="text-amber-300" /></Button>}
+          {workspace === 'edit' && <Button size="xs" variant="ghost" data-testid="view-original"
+            disabled={!original && (activeItem?.kind !== 'scene' || !takes[activeItem.scene])}
+            aria-pressed={original} onClick={toggleOriginal} className="aria-pressed:bg-teal-300/15 aria-pressed:text-teal-300">
+            <Clapperboard />{t('workspace.original')}
+          </Button>}
         </> : <>
           <Button size="icon-sm" variant="ghost" aria-label={t('common.close')} title={t('common.close')}
             onClick={() => finalOpen ? closeFinal() : setDetail(null)}><X /></Button>
-          <span className="truncate">{t(mode === 'final' ? 'preview.tabFinal' : mode === 'take' ? 'preview.tabTake' : 'preview.tabFailure')}</span>
+          <span className="truncate">{t(mode === 'final' ? 'preview.tabFinal' : 'preview.tabFailure')}</span>
           <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{mode === 'final' ? name + '.mp4' : selectedScene}</span>
           {mode === 'final' && needsRender &&
             <span data-testid="render-needed" className="rounded bg-amber-400/10 px-2 text-xs text-amber-300">{t('preview.outdated')}</span>}
@@ -411,7 +422,7 @@ export function PreviewPanel({
         )}
       </div>
       <div className={mode === 'scene' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>{sceneEditor}</div>
-      {mode === 'edit' && <EditPreview {...editing} projectDir={projectDir} takes={takes} hidden={hidden}
+      {(mode === 'edit' || original) && <EditPreview ref={playback} original={original} sceneDraft={sceneDraft} {...editing} projectDir={projectDir} takes={takes} hidden={hidden}
         selection={selection} pendingSeek={pendingSeek} onSeekHandled={onSeekHandled} onSelect={onSelect}
         onPlayingItem={onPlayingItem} onCaption={(item, index) => onCaptionSelect({ item, index, cue: null })} />}
 
@@ -473,16 +484,6 @@ export function PreviewPanel({
       {mode === 'take' && takeFile && selectedTake && (
         <div className="flex min-h-0 flex-1 flex-col bg-black/40">
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1 text-xs">
-            <button type="button" data-testid="preview-edit" aria-pressed={previewing}
-              disabled={clip.duration <= 0 || clip.start < 0 || clip.rate < 0.25 || clip.rate > 4}
-              className="rounded border px-2 py-1 aria-pressed:border-sky-400 aria-pressed:text-sky-300 disabled:opacity-40"
-              onClick={() => {
-                setPreviewEdit(!previewing)
-                if (!previewing) {
-                  seekTake(clip.start)
-                  void takeVideoRef.current?.play().catch(() => setPreviewEdit(false))
-                }
-              }}>{t('edit.preview')}</button>
             <Button size="xs" variant="ghost" disabled={editing.busy} data-testid="take-ask" onClick={() => {
               takeVideoRef.current?.pause()
               if (selection !== null) editing.onAskAt(selection, takeVideoRef.current?.currentTime ?? takeSeconds)
@@ -506,21 +507,11 @@ export function PreviewPanel({
                 controls
                 src={cacheBusted(takeFile, filesVersion)}
                 onLoadedMetadata={() => seekTake(takeSeconds)}
-                onPlay={(event) => {
-                  if (previewing && event.currentTarget.currentTime >= clip.end - 0.001) seekTake(clip.start)
-                }}
                 onTimeUpdate={(event) => updateTakeSeconds(event.currentTarget.currentTime)}
                 onSeeked={(event) => updateTakeSeconds(event.currentTarget.currentTime)}
                 className="max-h-full max-w-full rounded-lg bg-black shadow-lg"
               />
             </ActionMenu>
-            {previewing && (
-              <div data-testid="live-captions" className="pointer-events-none absolute inset-x-4 bottom-[20%] grid justify-items-center gap-1 text-center">
-                {liveBars.filter((bar) => takeSeconds >= bar.from && takeSeconds < bar.to).map((bar) => (
-                  <span key={bar.index} className="max-w-full rounded bg-black/80 px-3 py-1 text-sm whitespace-pre-wrap text-white">{scene?.captions[bar.index].text}</span>
-                ))}
-              </div>
-            )}
           </div>
           {selectedItem?.kind === 'scene' && Number.isFinite(selectedTake.duration) && selectedTake.duration > 0 && (
             <SceneTimeStrip

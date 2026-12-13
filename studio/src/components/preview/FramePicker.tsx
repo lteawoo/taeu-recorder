@@ -8,12 +8,13 @@ import { t } from '@/i18n'
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n))
 
-export function FramePicker({ videoRef, draft, source, disabled, onSelect }: {
+export function FramePicker({ videoRef, draft, source, disabled, onSelect, pauseEdit }: {
   videoRef: RefObject<HTMLVideoElement | null>
   draft: Pick<SceneDraft, 'frame' | 'setFrame' | 'attachFrame'>
   source: FrameTarget['source']
   disabled: boolean
   onSelect?: () => void
+  pauseEdit?: (time: number) => void
 }) {
   const { frame, setFrame } = draft
   const [bounds, setBounds] = useState<ReturnType<typeof videoBounds>>()
@@ -28,6 +29,10 @@ export function FramePicker({ videoRef, draft, source, disabled, onSelect }: {
     const el = videoRef.current!
     const measure = () => {
       if (!el.videoWidth || !el.videoHeight) return
+      if (el.ownerDocument !== document) {
+        setBounds({ left: 0, top: 0, width: el.clientWidth, height: el.clientHeight })
+        return
+      }
       const box = videoBounds(el.getBoundingClientRect(), el.videoWidth, el.videoHeight)
       setBounds({ ...box, left: box.left + el.offsetLeft, top: box.top + el.offsetTop })
     }
@@ -57,17 +62,21 @@ export function FramePicker({ videoRef, draft, source, disabled, onSelect }: {
 
   useLayoutEffect(() => {
     if (!active || !video) return
+    const controls = video.controls
     video.controls = false
-    plane.current?.focus()
+    plane.current?.focus({ preventScroll: true })
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
       event.preventDefault()
       cancel()
     }
-    window.addEventListener('keydown', onEscape)
+    const owner = video.ownerDocument.defaultView
+    owner?.addEventListener('keydown', onEscape)
+    if (owner !== window) window.addEventListener('keydown', onEscape)
     return () => {
       window.removeEventListener('keydown', onEscape)
-      video.controls = true
+      owner?.removeEventListener('keydown', onEscape)
+      video.controls = controls
     }
   }, [active, video, cancel])
 
@@ -90,13 +99,15 @@ export function FramePicker({ videoRef, draft, source, disabled, onSelect }: {
       disabled={disabled || !bounds} title={t('frame.pick')} className="aria-pressed:bg-teal-300/15 aria-pressed:text-teal-300"
       onClick={() => {
         if (active) return cancel()
+        if (video) pauseEdit?.(video.currentTime)
         video?.pause()
         setCursor({ x: 0.5, y: 0.5 })
       }}><Scan />{t('frame.pick')}</Button>
     {shape && video?.parentElement && bounds && createPortal(
       <div ref={plane} data-testid="frame-plane" tabIndex={active ? 0 : -1} aria-label={t('frame.pick')}
-        className={'absolute z-10 overflow-hidden outline-none ' + (active ? 'touch-none cursor-crosshair ring-2 ring-teal-400' : 'pointer-events-none')}
-        style={bounds}
+        style={{ ...bounds, position: 'absolute', zIndex: 10, overflow: 'hidden', touchAction: 'none',
+          cursor: 'crosshair', pointerEvents: active ? 'auto' : 'none',
+          outline: active ? '3px solid #2dd4bf' : 'none', outlineOffset: -3 }}
         onPointerDown={e => {
           if (e.button !== 0 || !e.isPrimary) return
           e.currentTarget.setPointerCapture(e.pointerId)
@@ -119,10 +130,11 @@ export function FramePicker({ videoRef, draft, source, disabled, onSelect }: {
           e.preventDefault()
           e.stopPropagation()
         }}>
-        <div className={'pointer-events-none absolute border-2 border-teal-400 ring-1 ring-black/70 ' +
-          (shape.kind === 'point' ? 'size-4 -translate-1/2 rounded-full bg-teal-400/50' : 'bg-teal-400/20')}
-          style={{ left: shape.x * 100 + '%', top: shape.y * 100 + '%',
-            ...(shape.kind === 'area' && { width: shape.width * 100 + '%', height: shape.height * 100 + '%' }) }} />
+        <div style={{ position: 'absolute', pointerEvents: 'none', border: '3px solid #14b8a6',
+          boxSizing: 'border-box', boxShadow: '0 0 0 1px #000b', background: '#2dd4bf40',
+          left: shape.x * 100 + '%', top: shape.y * 100 + '%',
+          ...(shape.kind === 'area' ? { width: shape.width * 100 + '%', height: shape.height * 100 + '%' }
+            : { width: 'max(16px, 2%)', aspectRatio: '1', borderRadius: '50%', transform: 'translate(-50%, -50%)' }) }} />
       </div>, video.parentElement)}
   </>
 }

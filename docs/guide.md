@@ -10,9 +10,9 @@ Choose **+ Scene** to insert a draft after the selected item. Describe the scene
 
 When the AI panel shows **Awaiting review**, watch the preview and choose **Add scene** or **Request changes** in the conversation. To edit actions directly, use **Edit actions** below the video. For an existing scene, compare the original and proposed takes before applying. Rows that share a script also share its recording. The arrow beside **+ Scene** lets you reuse an existing scene.
 
-In **View take** or a completed **Proposed** take, select **Mark position** to pause playback. Click a point or drag a region, then type and send your request in the AI tab. You can also use the arrow keys to move, Shift with the arrows to select a region, Enter to confirm and Esc to cancel. Playing the video or changing takes clears the selection.
+In **Video** or a completed **Proposed** take, select **Mark position** to pause playback. Click a point or drag a region, then type and send your request in the AI tab. You can also use the arrow keys to move, Shift with the arrows to select a region, Enter to confirm and Esc to cancel. Playing the video or changing takes clears the selection.
 
-**Identify target** sends the selection and full frame to the AI. Clear the selection if the image contains sensitive data. Check the proposed text or action in the AI tab. If the target is wrong, clarify the request in the same input. Choose **Confirm and test** to record. **On-screen text** requires a single matching text node at the selected position when the scene starts. Studio changes the text in the recording browser and preserves the site files and search terms.
+**Identify target** sends the selection and the full original frame to the AI. In the edited preview, **Mark position** is hidden on covers, during transitions and while a blur or mosaic is visible. Clear the selection if the image contains sensitive data. Check the proposed text or action in the AI tab. If the target is wrong, clarify the request in the same input. Choose **Confirm and test** to record. **On-screen text** requires a single matching text node at the selected position when the scene starts. Studio changes the text in the recording browser and preserves the site files and search terms.
 
 Reopen an interrupted conversation in the AI panel. With a compatible session, choose **Continue draft**, check the request and send it. Version history restores files and excludes recordings. Project-wide requests edit the original files directly.
 
@@ -31,7 +31,7 @@ New English examples include a Korean dictionary. Try **Render translation · ko
 | Reorder scenes | Drag a row number in **Sequence** on the left. Right-click a scene to duplicate it. Both entries share the same take. |
 | Find a scene | Open the arrow next to **Export** and choose **View last export**. Click a sequence item or a block on the **Video timeline** to jump to its start in the last render. |
 | Check caption timing | Hover over a bar for the text and start and end times. Click it to seek to the start and see its duration. Linked captions open in **Properties**. |
-| Adjust caption timing | Select a scene and choose **View take** in **Scene**. Drag the middle of a caption bar to move it or either edge to resize it. |
+| Adjust caption timing | Select a scene and choose **Show original** in **Video**. Drag the middle of a caption bar to move it or either edge to resize it. |
 | Change styles | Preview frames, captions and covers in **Design**. Render again to check final styling and transitions. |
 
 ### Edit before rendering
@@ -45,7 +45,7 @@ Open **Video** and press play to review the available takes and covers in sequen
 
 ### Captions and timing
 
-Click the seconds ruler or a mark to seek. A mark is a named point in the scene script. In **Scene take**, caption edges move in 0.1-second increments and snap to nearby marks and scene boundaries. Hold Alt (Option on macOS) to bypass snapping. Moving a mark-based start changes its offset and keeps the mark reference.
+Click the seconds ruler or a mark to seek. A mark is a named point in the scene script. With **Show original** enabled, caption edges move in 0.1-second increments and snap to nearby marks and scene boundaries. Hold Alt (Option on macOS) to bypass snapping. Moving a mark-based start changes its offset and keeps the mark reference.
 
 Use **Insert at playhead** to add a caption at the current time. Duplicating a caption of at least 0.4 seconds splits its interval between two copies. Use **Project settings → Edit all captions** to change several captions in one undo step.
 
@@ -55,11 +55,11 @@ Use **− / +** to zoom and click the scale to fit the timeline. Drag panel divi
 
 Select a scene or caption and press Loop to repeat it. Esc exits fullscreen. The keyboard icon in the toolbar lists the shortcuts.
 
-**Preview edit** plays the trimmed take at the selected speed with the current caption text.
+In **Video**, toggle **Show original** to inspect the source at the current scene time. Toggle it again to return to the edit with captions and effects. Times outside the edited range move to the nearest available boundary.
 
 ### Editing and exporting scenes
 
-Scene thumbnails show the midpoint of each source take. Set the start and end in source seconds and the playback rate from 0.25× to 4× in Properties. Scene take shows the original recording. Rendering clips and retimes captions, mark references and SRT cues, then calculates transitions. This example uses four seconds of the take to produce a two-second scene.
+Scene thumbnails show the midpoint of each source take. Set the start and end in source seconds and the playback rate from 0.25× to 4× in Properties. Rendering clips and retimes captions, mark references and SRT cues, then calculates transitions. This example uses four seconds of the take to produce a two-second scene.
 
 ```yaml
 output: { width: 960, fps: 24, gifWidth: 480, gifFps: 10 }
