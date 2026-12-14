@@ -1,5 +1,5 @@
 import { Check, CircleAlert, Copy, Wrench } from 'lucide-react'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { type AgentTarget, type Suggestion, targetLabel, themeChanges } from '@/agents/target'
 import type { AgentEntry } from '@/agents/useAgent'
 import { ActionMenu, copyText, selectedText } from '@/components/ActionMenu'
@@ -65,7 +65,7 @@ function resultSummary(entry: Extract<AgentEntry, { kind: 'result' }>) {
   return parts.join(' · ')
 }
 
-export function AgentEntryView({ entry, view, onApply }: Props) {
+export const AgentEntryView = memo(function AgentEntryView({ entry, view, onApply }: Props) {
   if (entry.kind === 'prompt') {
     return (
       <div className="ml-6 grid gap-1 rounded-lg bg-accent px-3 py-2 text-sm whitespace-pre-wrap">
@@ -122,4 +122,4 @@ export function AgentEntryView({ entry, view, onApply }: Props) {
       {entry.text}
     </div>
   )
-}
+}, (prev, next) => prev.entry === next.entry && (prev.entry.kind !== 'suggestions' || (prev.view === next.view && prev.onApply === next.onApply)))
