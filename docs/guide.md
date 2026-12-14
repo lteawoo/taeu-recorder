@@ -192,6 +192,16 @@ What `s` gives you in `run`:
 | `s.cut(async () => { … })` | Pause the recording while this runs. That time is not in the video (loading, new windows) |
 | `s.store` | An object for passing values between scenes. Saved in `.takes/store.json` |
 
+### Directing defaults
+
+When writing a scene without specific effect instructions from the user, follow these defaults (always follow the user's explicit request if they ask for a different effect or zoom level):
+
+- **Zoom in before typing**: Scroll the field into view first (`s.scrollTo`) if needed, then `s.zoom` → `s.click` → `s.type` → brief `s.wait` → `s.zoomOut` so viewers see text being typed up close.
+- **Group adjacent fields**: Avoid zooming in and out for every input in the same section. Frame a group once with `s.zoom(first, scale, { also: last })` and move `s.spot` between fields if needed.
+- **Do not zoom navigation or modal buttons**: Pointer movement and the click ripple (`s.click`) are enough. If a button needs extra emphasis, show `s.spot(target, { tag })` briefly and call `s.spotOff()` before opening a modal.
+- **Highlight after an action only for results**: Use post-action `zoom` or `spot` only to call out something that just appeared (a newly added row, selected recipient, or saved entry in a list).
+- **Keep zoom scale between 1.4 and 1.8**: Stay around `1.4`–`1.6` for forms and tables (or `1.3`–`1.5` for wider grouped sections) so surrounding labels and context remain visible.
+
 ## Exploring a site and checking results
 
 For a site you have not recorded before: save a signed-in session, look at the screens, then write scenes.

@@ -20,6 +20,7 @@ export function systemPrompt(engineRoot: string, projectDir: string, access: Age
     `First read ${engineRoot.replace(/\\/g, '/')}/docs/guide.md to learn the project format and what a scene can do. If the project has site.md (site notes), read that too.`,
     'Covers, the section label, captions and the theme are edited in project.yml. What happens on screen is edited in scenes/*.ts.',
     'Find buttons and inputs by the role and name visible on the page (getByRole, getByLabel). Never invent a name you have not seen.',
+    'Follow the directing defaults in docs/guide.md unless the user asks for a different effect or zoom level.',
   ]
   if (access === 'files') {
     return [
