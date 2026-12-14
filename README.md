@@ -3,6 +3,13 @@
   <h1>taeu-recorder</h1>
   <p><b>Record browser scenes and add captions and covers to create a product demo.</b></p>
   <p>
+    <a href="https://github.com/lteawoo/taeu-recorder/releases/latest"><img src="https://img.shields.io/github/v/release/lteawoo/taeu-recorder" alt="Latest release"></a>
+    <a href="https://github.com/lteawoo/taeu-recorder/actions/workflows/ci.yml"><img src="https://github.com/lteawoo/taeu-recorder/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="https://github.com/lteawoo/taeu-recorder/releases"><img src="https://img.shields.io/github/downloads/lteawoo/taeu-recorder/total" alt="Downloads"></a>
+    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue" alt="Platform: Windows | macOS">
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/lteawoo/taeu-recorder" alt="License"></a>
+  </p>
+  <p>
     <a href="#install">Install</a> ·
     <a href="#quick-start">Quick start</a> ·
     <a href="docs/guide.md">Guide</a> ·
@@ -14,6 +21,12 @@
 ![Example video: the search box is zoomed while typing, a product is added and ordered, with captions and a section label on top](docs/images/demo.gif)
 
 Each scene is a script of browser actions such as clicks, typing and zooms. When the site changes, update the script and record that scene again.
+
+## Why taeu-recorder?
+
+- **No more full re-recordings**: Traditional screen recorders force you to re-record from scratch whenever your UI changes. Here, each scene is a script — update and re-record only the scene that changed.
+- **Two-pass editing**: Captions, covers, section labels and themes are composited separately from recording, so text or styling edits render in seconds without touching the browser.
+- **AI-assisted, local and open-source**: Let Claude Code, Codex or Antigravity CLI explore your site, write scene scripts and test-record them — all locally on Windows and macOS.
 
 ## Features
 

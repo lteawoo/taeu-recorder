@@ -3,6 +3,13 @@
   <h1>taeu-recorder</h1>
   <p><b>브라우저에서 장면을 찍고 자막과 표지를 더해 제품 시연 영상을 만듭니다.</b></p>
   <p>
+    <a href="https://github.com/lteawoo/taeu-recorder/releases/latest"><img src="https://img.shields.io/github/v/release/lteawoo/taeu-recorder" alt="Latest release"></a>
+    <a href="https://github.com/lteawoo/taeu-recorder/actions/workflows/ci.yml"><img src="https://github.com/lteawoo/taeu-recorder/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="https://github.com/lteawoo/taeu-recorder/releases"><img src="https://img.shields.io/github/downloads/lteawoo/taeu-recorder/total" alt="Downloads"></a>
+    <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue" alt="Platform: Windows | macOS">
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/lteawoo/taeu-recorder" alt="License"></a>
+  </p>
+  <p>
     <a href="#설치">설치</a> ·
     <a href="#빠른-시작">빠른 시작</a> ·
     <a href="docs/guide.ko.md">안내서</a> ·
@@ -14,6 +21,12 @@
 ![예제 영상: 검색창을 확대해 입력하고, 상품을 담고, 주문하는 장면에 자막과 표기가 얹혀 있다](docs/images/demo.ko.gif)
 
 장면마다 클릭, 입력, 확대 같은 동작을 대본으로 저장합니다. 사이트가 바뀌면 해당 장면의 대본을 고쳐 다시 찍을 수 있습니다.
+
+## 왜 taeu-recorder인가요?
+
+- **재촬영 지옥 탈출**: 일반 화면 녹화 툴은 UI가 바뀌면 처음부터 다시 찍어야 합니다. `taeu-recorder`는 장면이 대본(코드)이므로 바뀐 장면만 고쳐서 다시 촬영하면 됩니다.
+- **2-Pass 편집**: 자막·표지·섹션 표기·테마는 촬영본 위에 별도로 합성합니다. 문구나 디자인을 고칠 때는 재촬영 없이 바로 다시 내보낼 수 있습니다.
+- **AI 연동 · 로컬 · 오픈소스**: Claude Code, Codex, Antigravity CLI가 사이트를 살펴보고 장면 대본을 작성·시험 촬영해 줍니다. Windows와 macOS에서 무료로 로컬 실행됩니다.
 
 ## 기능
 
