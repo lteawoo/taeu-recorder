@@ -12,6 +12,7 @@ export interface EngineResult {
   job: EngineJob
   ok: boolean
   stopped: boolean
+  authRequired?: boolean
   finishedAt: number
 }
 
@@ -38,7 +39,7 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
   const [progress, setProgress] = useState<EngineProgress | null>(null)
   const [startedAt, setStartedAt] = useState<number | null>(null)
   const [lastResult, setLastResult] = useState<EngineResult | null>(null)
-  const [trial, setTrial] = useState<{ projectDir: string; review: Review; stream: ReturnType<typeof trialStream>; failed: boolean }>()
+  const [trial, setTrial] = useState<{ projectDir: string; review: Review; stream: ReturnType<typeof trialStream>; failed: boolean; authRequired?: boolean }>()
   useEffect(() => { setTrial(undefined) }, [projectDir])
   const nextKey = useRef(0)
 
@@ -80,11 +81,13 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
       append('$ node ' + cliArgs.join(' '), 'info')
       setJob(next)
       let targetMismatch = false
+      let authRequired = false
       let ok = false
       let stopped = false
       try {
         const outcome = await runner.start({ program: 'node', args: cliArgs, cwd: engineRoot }, (line, stream) => {
           if (stream === 'stderr' && line.includes('DISPLAY_TARGET_MISMATCH')) targetMismatch = true
+          if (stream === 'stderr' && line.startsWith('@auth-required')) authRequired = true
           if (stream === 'stdout') {
             if (live?.stream.read(line)) return
             const parsed = parseProgressLine(line)
@@ -107,13 +110,13 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
       } catch (error) {
         append(error instanceof Error ? error.message : String(error), 'err')
       }
-      if (live) setTrial(!ok && !stopped ? { ...live, failed: true } : undefined)
+      if (live) setTrial(!ok && !stopped ? { ...live, failed: true, authRequired } : undefined)
       setJob(null)
       setProgress(null)
       setStartedAt(null)
-      setLastResult({ job: next, ok, stopped, finishedAt: Date.now() })
+      setLastResult({ job: next, ok, stopped, authRequired, finishedAt: Date.now() })
       onDone(next, ok, stopped)
-      return { ok, stopped, targetMismatch }
+      return { ok, stopped, targetMismatch, authRequired }
     },
     [engineRoot, projectDir, runner, prepare, onDone, append],
   )

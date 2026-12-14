@@ -114,7 +114,8 @@ export function useSceneDraft(options: Options) {
         focus()
         return
       }
-      if (result?.targetMismatch) setError(t('frame.mismatch'))
+      if (result?.authRequired) setError(t('review.authRequired'))
+      else if (result?.targetMismatch) setError(t('frame.mismatch'))
       setPhase(result?.stopped ? 'stopped' : 'failed')
     }
   }

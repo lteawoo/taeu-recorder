@@ -1,6 +1,6 @@
 import { parseProject, toView } from '@/project/document'
 import { actionLines } from '@/lib/actionLines'
-import { LoaderCircle, Pencil, Sparkles, X } from 'lucide-react'
+import { KeyRound, LoaderCircle, Pencil, Sparkles, X } from 'lucide-react'
 import { FramePicker } from './FramePicker'
 import { useEffect, useRef, useState } from 'react'
 import type { SceneDraft } from '@/agents/useSceneDraft'
@@ -25,7 +25,7 @@ function Writing({ dir, index, previous, projectDir }: { dir: string; index: num
         if (item?.kind !== 'scene' || !/^[\w-]+$/.test(item.scene)) return
         if (previous ? item.scene !== previous : items.length <= (await row(projectDir)).length) return
         const code = await bridge.readText(joinPath(dir, 'scenes', item.scene + '.ts'))
-        const steps = actionLines(code)
+        const steps = actionLines(code).filter(step => step.kind !== 'code')
         if (!stopped && steps.length) setLines([
           ...steps.map(step => t(`action.${step.kind}`) + (step.field ? '　' + step.field.value : '')),
           ...item.captions.map(cue => cue.text),
@@ -93,7 +93,8 @@ export function SceneDraftPanel({ draft, engine, projectDir, hasTake }: {
     {phase === 'edit' && error && <p role="alert" className="p-2 text-sm text-amber-300">{error}</p>}
     {candidate && !working && !trial && phase !== 'edit' && <footer className="flex flex-wrap items-center gap-2 border-t p-3">
       <Button size="sm" variant="outline" onClick={draft.edit}><Pencil/>{t('review.back')}</Button>
-      {(phase === 'stopped' || reviewing && review.until) && <Button size="sm" onClick={() => void draft.record()}>{t('review.run')}</Button>}
+      {error === t('review.authRequired') && <Button size="sm" variant="outline" disabled={engine.running} onClick={() => void engine.run({ kind: 'login' })}><KeyRound/>{t('review.relogin')}</Button>}
+      {(phase === 'stopped' || phase === 'failed' || reviewing && review.until) && <Button size="sm" onClick={() => void draft.record()}>{t('review.run')}</Button>}
     </footer>}
   </section>
 }

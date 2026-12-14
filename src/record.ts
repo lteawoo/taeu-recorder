@@ -9,7 +9,7 @@ import type { Scene } from './index.ts'
 import { type Project, type Take, isScene, takeDir } from './project.ts'
 import type { ProgressReporter } from './progress.ts'
 import { startRecorder } from './recorder.ts'
-import { load, openSession } from './session.ts'
+import { detectAuthRequired, load, openSession } from './session.ts'
 import { type PointerState, createStage } from './stage.ts'
 
 export interface RecordOptions {
@@ -23,13 +23,19 @@ export interface RecordOptions {
 }
 
 /** 실패한 순간의 화면과 요소 목록을 남겨, 다시 돌리지 않고도 어디서 막혔는지 알 수 있게 한다 */
-async function saveFailure(page: Page, dir: string): Promise<string> {
+async function saveFailure(page: Page, dir: string, site?: string): Promise<string> {
   mkdirSync(dir, { recursive: true })
   const shot = path.join(dir, 'failed.png')
   await page.screenshot({ path: shot }).catch(() => {})
+  const authUrl = await detectAuthRequired(page, site).catch(() => null)
+  if (authUrl) {
+    console.error('@auth-required ' + authUrl)
+    console.error('Login required or session expired: ' + authUrl)
+  }
   const snapshot = await page.locator('body').ariaSnapshot({ timeout: 3000 }).catch(() => null)
   if (snapshot !== null) {
-    writeFileSync(path.join(dir, 'failed.yml'), `# ${page.url()}\n${snapshot}`)
+    const header = authUrl ? `# ${page.url()}\n# auth-required: ${authUrl}\n` : `# ${page.url()}\n`
+    writeFileSync(path.join(dir, 'failed.yml'), header + snapshot)
   }
   return shot
 }
@@ -92,7 +98,7 @@ export async function record(project: Project, options: RecordOptions): Promise<
           try {
             await scene.prepare?.(sceneContext)
           } catch (error) {
-            throw new SceneFailure(name, 'prepare', error, await saveFailure(page, takeDir(project, name)))
+            throw new SceneFailure(name, 'prepare', error, await saveFailure(page, takeDir(project, name), project.site))
           }
 
           const restoreText = scene.displayText?.length ? await showDisplayText(page, scene.displayText) : undefined
@@ -112,7 +118,7 @@ export async function record(project: Project, options: RecordOptions): Promise<
               else await scene.run(stage)
             } catch (error) {
               sceneFailed = true
-              throw new SceneFailure(name, 'run', error, await saveFailure(page, takeDir(project, name)))
+              throw new SceneFailure(name, 'run', error, await saveFailure(page, takeDir(project, name), project.site))
             } finally {
               dispose()
               if (sceneFailed) {

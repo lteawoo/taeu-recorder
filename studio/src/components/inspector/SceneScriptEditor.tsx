@@ -5,8 +5,8 @@ import type { EngineState } from '@/run/useEngine'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { actionSetting, changeSetting, canMoveStep, moveStep, actionLines, changeAction, arrange, additions, sceneTargets, addStep } from '@/lib/actionLines'
-import { GripVertical, Code2, ListOrdered, Save, Undo2, Redo2, RotateCcw, Play, Ellipsis, Plus, Hourglass, MousePointerClick, Type, ZoomIn, ZoomOut, Flag, Scan, ScanLine, MousePointer2, Hand, MoveVertical } from 'lucide-react'
-import { type KeyboardEvent, useEffect, useState } from 'react'
+import { GripVertical, Code2, ListOrdered, Save, Undo2, Redo2, RotateCcw, Play, Ellipsis, Plus, Hourglass, MousePointerClick, Type, Keyboard, ZoomIn, ZoomOut, Flag, Scan, ScanLine, MousePointer2, Hand, MoveVertical, Globe, Scissors } from 'lucide-react'
+import { type KeyboardEvent, useEffect, useMemo, useState } from 'react'
 import { bridge } from '@/bridge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,8 +14,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { t } from '@/i18n'
 import { joinPath } from '@/lib/paths'
 
-const icons = { wait: Hourglass, click: MousePointerClick, type: Type, zoom: ZoomIn, zoomOut: ZoomOut,
-  mark: Flag, spot: Scan, spotOff: ScanLine, point: MousePointer2, press: Hand, scroll: MoveVertical }
+const icons = { wait: Hourglass, click: MousePointerClick, type: Type, keys: Keyboard, zoom: ZoomIn, zoomOut: ZoomOut,
+  mark: Flag, spot: Scan, spotOff: ScanLine, point: MousePointer2, press: Hand, scrollTo: MoveVertical, go: Globe, cut: Scissors, code: Code2 }
 
 export type ScriptDrafts = Map<string, EditorState>
 
@@ -133,8 +133,9 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
   const [drag, setDrag] = useState<{ from: number; to: number; code: string }>()
   const [adding, setAdding] = useState(false)
   const [target, setTarget] = useState('')
-  const targets = adding ? sceneTargets(current.draft) : []
-  const steps = actionLines(current.draft)
+  const targets = useMemo(() => (adding ? sceneTargets(current.draft) : []), [adding, current.draft])
+  const steps = useMemo(() => actionLines(current.draft), [current.draft])
+  const visibleSteps = useMemo(() => steps.map((step, index) => ({ step, index })).filter(({ step }) => step.kind !== 'code'), [steps])
   const trial = engine.trial?.review.scene === scene ? engine.trial : undefined
   const ready = !dirty && current.loaded && !current.saving && !busy
   const dropIndex = (x: number, y: number) => {
@@ -187,16 +188,21 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
         />
       ) : (
         <ol className="min-h-0 flex-1 space-y-2 overflow-auto">
-          {steps.map((step, index) => {
-            const setting = actionSetting(step)
+          {visibleSteps.map(({ step, index }, displayIndex) => {
             const Icon = icons[step.kind]
-            const label = index === 0 ? t('review.first') : t('review.until', { n: index + 1 })
+            const setting = actionSetting(step)
+            const label = step.step === 1 ? t('review.first') : t('review.until', { n: step.step ?? displayIndex + 1 })
             const choices = { up: t('common.moveUp'), down: t('common.moveDown'), duplicate: t('review.duplicate'), wait: t('review.wait'), delete: t('common.delete') }
+            const choiceDisabled = (choice: keyof typeof choices) =>
+              choice === 'up' ? !canMoveStep(steps, index, index - 1)
+                : choice === 'down' ? !canMoveStep(steps, index, index + 1)
+                  : choice === 'delete' ? visibleSteps.length < 2
+                    : false
             return (
               <li key={step.line} data-action-index={index}
                 className="flex min-h-12 items-center gap-1.5 rounded-lg border bg-card px-2 text-sm data-[drop=true]:border-teal-300 data-[drop=true]:bg-teal-300/10"
                 data-drop={drag?.to === index}>
-                <button type="button" aria-label={t('scene.reorder') + ' ' + (index + 1)} title={t('scene.reorder')}
+                <button type="button" aria-label={t('scene.reorder') + ' ' + (displayIndex + 1)} title={t('scene.reorder')}
                   className="group flex h-8 shrink-0 touch-none select-none items-center gap-0.5 font-mono text-xs text-muted-foreground enabled:cursor-grab enabled:hover:text-teal-300 active:cursor-grabbing"
                   disabled={busy || current.saving || !(canMoveStep(steps, index, index - 1) || canMoveStep(steps, index, index + 1))}
                   onKeyDown={event => {
@@ -229,27 +235,35 @@ export function SceneScriptEditor({ needsRecording, engine, drafts, onRecord, bu
                     }
                     setDrag(undefined)
                   }}>
-                  <GripVertical className="size-3 group-disabled:invisible" />{String(index + 1).padStart(2, '0')}
+                  <GripVertical className="size-3 group-disabled:invisible" />{String(displayIndex + 1).padStart(2, '0')}
                 </button>
                 <Icon className="size-4 shrink-0 text-teal-300" />
                 <span className="shrink-0 font-medium">{t(`action.${step.kind}`)}</span>
                 {step.field?.type === 'text' ? <>
-                  {step.kind === 'type' && <code className="truncate text-xs text-muted-foreground">{step.args.split(',')[0]}</code>}
+                  {step.kind === 'type' && (
+                    <span className="max-w-36 truncate text-xs text-muted-foreground" title={step.args.split(',')[0]}>
+                      {step.label ?? step.args.split(',')[0]}
+                    </span>
+                  )}
                   <input className="min-w-0 flex-1 rounded border bg-background px-2 py-1" disabled={current.saving || busy}
-                    aria-label={t(`action.${step.kind}`) + ' ' + (index + 1)} value={step.field.value}
+                    aria-label={t(`action.${step.kind}`) + ' ' + (displayIndex + 1)} value={step.field.value}
                     onChange={event => change(changeAction(current.draft, step, event.target.value), 'field-' + index)}/>
-                </> : <code className="truncate text-xs text-muted-foreground" title={step.args}>{setting ? step.kind === 'wait' ? '' : step.args.split(',')[0] : step.args}</code>}
+                </> : step.label ? (
+                  <span className="min-w-0 truncate text-xs text-muted-foreground" title={step.args}>{step.label}</span>
+                ) : (
+                  <code className="truncate text-xs text-muted-foreground" title={step.args}>{setting ? step.kind === 'wait' ? '' : step.args.split(',')[0] : step.args}</code>
+                )}
                 {setting && <StepSetting setting={setting} disabled={busy || current.saving}
                   change={value => change(changeSetting(current.draft, step, value), 'setting-' + index)} />}
                   <div className="ml-auto flex shrink-0">
-                    <Button size="icon-xs" variant="ghost" className="text-teal-300" aria-label={label} title={label}
-                      disabled={!ready} onClick={() => onRecord(current.saved, index + 1)}><Play /></Button>
+                    {step.step !== undefined && <Button size="icon-xs" variant="ghost" className="text-teal-300" aria-label={label} title={label}
+                      disabled={!ready} onClick={() => onRecord(current.saved, step.step)}><Play /></Button>}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button size="icon-xs" variant="ghost" disabled={busy || current.saving}
                         title={t('review.options')} aria-label={t('review.options')}><Ellipsis /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         {(Object.keys(choices) as (keyof typeof choices)[]).map(choice =>
-                          <DropdownMenuItem key={choice} disabled={arrange(current.draft, index, choice) === current.draft}
+                          <DropdownMenuItem key={choice} disabled={choiceDisabled(choice)}
                             onSelect={() => change(arrange(current.draft, index, choice))}>{choices[choice]}</DropdownMenuItem>)}
                       </DropdownMenuContent>
                     </DropdownMenu>

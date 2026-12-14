@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { LoaderCircle, Pencil, Square } from 'lucide-react'
+import { KeyRound, LoaderCircle, Pencil, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import type { ActionLine } from '@/lib/actionLines'
@@ -21,8 +21,9 @@ export function TrialPreview({ trial, engine, steps }: { trial: Trial; engine: E
   const active = Number(engine.lines.findLast(line => line.text.startsWith('@step '))?.text.slice(6)) || 0
   const row = useRef<HTMLLIElement>(null)
   const [waiting, setWaiting] = useState(false)
-  const step = steps[active - 1]
-  const total = review.until ?? steps.length
+  const tracked = steps.filter(item => item.kind !== 'code' && item.step !== undefined)
+  const step = tracked.find(item => item.step === active)
+  const total = review.until ?? (tracked.length === steps.filter(item => item.kind !== 'code').length ? tracked.length : 0)
   useEffect(() => {
     row.current?.scrollIntoView({ block: 'nearest' })
     setWaiting(false)
@@ -30,9 +31,10 @@ export function TrialPreview({ trial, engine, steps }: { trial: Trial; engine: E
     const timer = setTimeout(() => setWaiting(true), 2500)
     return () => clearTimeout(timer)
   }, [active, failed, step?.kind])
-  const missing = failed && engine.lines.some(line => /waiting for (?:locator|getBy)|scrollIntoViewIfNeeded: Timeout/i.test(line.text))
-  const status = failed ? t(missing ? 'review.missing' : 'review.failed')
+  const missing = failed && !trial.authRequired && engine.lines.some(line => /waiting for (?:locator|getBy)|scrollIntoViewIfNeeded: Timeout/i.test(line.text))
+  const status = failed ? t(trial.authRequired ? 'review.authRequired' : missing ? 'review.missing' : 'review.failed')
     : waiting ? t('review.waiting') : t(active ? 'review.working' : 'review.preparing')
+  const visible = review.until ? tracked.filter(item => item.step! <= review.until!) : tracked
   return (
     <section data-testid="trial" className="@container flex min-h-0 flex-1 flex-col gap-3 p-3">
       <header className="flex items-center gap-2 text-sm">
@@ -40,14 +42,14 @@ export function TrialPreview({ trial, engine, steps }: { trial: Trial; engine: E
         <span className="truncate text-muted-foreground">{review.scene}</span>
         {active > 0 && <span className="ml-auto shrink-0 tabular-nums">{active}{total > 0 && ' / ' + total}</span>}
       </header>
-      <div className={steps.length ? 'grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,30%)] gap-3 @[640px]:grid-cols-[minmax(0,1fr)_190px] @[640px]:grid-rows-1' : 'grid min-h-0 flex-1 grid-rows-1'}>
+      <div className={visible.length ? 'grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,30%)] gap-3 @[640px]:grid-cols-[minmax(0,1fr)_190px] @[640px]:grid-rows-1' : 'grid min-h-0 flex-1 grid-rows-1'}>
         <Screen {...trial}/>
-        {steps.length > 0 && <ol className="min-h-0 space-y-1 overflow-auto">
-          {steps.slice(0, total).map(({ kind, line, field }, index) => {
-            const selected = active === index + 1
+        {visible.length > 0 && <ol className="min-h-0 space-y-1 overflow-auto">
+          {visible.map(({ kind, line, field, step: num }) => {
+            const selected = active === num
             return <li key={line} ref={selected ? row : null} data-step-active={selected} aria-current={selected ? 'step' : undefined}
               className={`flex items-center gap-2 rounded-md px-2 py-2 text-sm ${!selected ? 'text-muted-foreground' : failed ? 'bg-red-400/15 text-red-300' : 'bg-teal-300/10 text-teal-300'}`}>
-              <span className="font-mono text-xs">{String(index + 1).padStart(2, '0')}</span>
+              <span className="font-mono text-xs">{String(num).padStart(2, '0')}</span>
               <span className="shrink-0">{t(`action.${kind}`)}</span>
               {field && <span className="truncate text-xs">{field.value}{field.type === 'ms' && ' ms'}</span>}
             </li>
@@ -56,7 +58,10 @@ export function TrialPreview({ trial, engine, steps }: { trial: Trial; engine: E
       </div>
       <footer className="flex shrink-0 items-center justify-between gap-2 border-t pt-2">
         <span role="status" className={failed ? 'text-sm text-red-300' : 'text-sm text-teal-300'}>{status}</span>
-        {failed ? <Button size="sm" onClick={engine.closeTrial}><Pencil />{t('review.back')}</Button>
+        {failed ? <div className="flex items-center gap-2">
+          {trial.authRequired && <Button size="sm" variant="outline" disabled={engine.running} onClick={() => void engine.run({ kind: 'login' })}><KeyRound />{t('review.relogin')}</Button>}
+          <Button size="sm" onClick={engine.closeTrial}><Pencil />{t('review.back')}</Button>
+        </div>
           : <Button size="sm" variant="outline" onClick={engine.stop}><Square />{t('topbar.stop')}</Button>}
       </footer>
     </section>
