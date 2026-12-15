@@ -1,13 +1,16 @@
 import { type ReactNode, createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { type AgentProvider, providers } from '@/agents/providers'
-import { CHECKING_READINESS, type ProviderReadiness } from '@/agents/readiness'
+import { CHECKING_READINESS, type ProviderReadiness, type ProviderStatus } from '@/agents/readiness'
 import { bridge } from '@/bridge'
 import { getLanguage, t } from '@/i18n'
 import { joinPath } from '@/lib/paths'
 
-/** 환경 점검 항목 하나의 상태. detail은 사용자에게 보일 한 줄이고, 언어를 바꾸면 따라가도록 그릴 때 부른다 */
+/**
+ * 환경 점검 항목 하나의 상태. detail은 사용자에게 보일 한 줄이고, 언어를 바꾸면 따라가도록 그릴 때 부른다.
+ * missing은 없다고 확인된 것이고, failed는 점검 자체가 끝나지 않아 있는지 없는지 모르는 것이다
+ */
 export interface CheckState {
-  status: 'checking' | 'ok' | 'missing'
+  status: 'checking' | 'ok' | 'missing' | 'failed'
   detail: () => string
 }
 
@@ -32,29 +35,57 @@ interface Outcome {
 
 interface ProviderCheckResult {
   provider: AgentProvider
+  status: Exclude<ProviderStatus, 'checking'>
+  /** 실행 파일이 있고 버전까지 답했는지. 로그인 확인만 실패한 unknown도 여기에 든다 */
   installed: boolean
   version: string
-  loggedIn: boolean
   authDetail?: string
+  /** 확인 실패일 때 어떤 명령이 어떻게 끝났는지 */
+  problem?: () => string
+}
+
+class CheckTimeout extends Error {
+  seconds: number
+  constructor(seconds: number) {
+    super(`timed out after ${seconds}s`)
+    this.seconds = seconds
+  }
 }
 
 const HEAD_LINES = 20
 const TAIL_LINES = 200
 
-/** 명령 하나를 끝까지 돌리고 앞·뒤 일부 출력만 모은다. 실행 파일이 없으면 예외 */
+// 처음 실행되는 CLI가 초기 설정이나 로그인 창을 기다리며 끝나지 않는 일이 있어 점검 명령에는 상한을 둔다
+// --version은 로컬에서 바로 답하고, 로그인 확인은 네트워크나 자격 증명 저장소를 거칠 수 있어 더 길게 둔다
+const VERSION_CHECK_TIMEOUT_MS = 10_000
+const AUTH_CHECK_TIMEOUT_MS = 20_000
+const ENGINE_CHECK_TIMEOUT_MS = 60_000
+
+/** 명령 하나를 끝까지 돌리고 앞·뒤 일부 출력만 모은다. 실행 파일이 없거나 timeoutMs 안에 끝나지 않으면 예외 */
 function execute(
   program: string,
   args: string[],
   cwd: string,
-  options?: { onLine?: (line: string) => void; track?: Set<string> },
+  options?: { onLine?: (line: string) => void; track?: Set<string>; timeoutMs?: number },
 ): Promise<Outcome> {
   return new Promise((resolve, reject) => {
     const id = crypto.randomUUID()
     const head: string[] = []
     const tail: string[] = []
+    let timer: ReturnType<typeof setTimeout> | undefined
     options?.track?.add(id)
     const cleanup = () => {
       options?.track?.delete(id)
+      clearTimeout(timer)
+    }
+    const timeoutMs = options?.timeoutMs
+    if (timeoutMs) {
+      timer = setTimeout(() => {
+        cleanup()
+        void bridge.kill(id).catch(() => {})
+        console.warn(`[env] timed out: ${program} ${args.join(' ')}`)
+        reject(new CheckTimeout(Math.round(timeoutMs / 1000)))
+      }, timeoutMs)
     }
     bridge
       .run(
@@ -102,9 +133,9 @@ interface EngineCheck {
 }
 
 async function checkEngine(engineRoot: string, track: Set<string>): Promise<EngineCheck> {
-  const failed = (detail: () => string): EngineCheck => ({ node: '', checks: { browser: { status: 'missing', detail }, ffmpeg: { status: 'missing', detail } } })
+  const failed = (detail: () => string): EngineCheck => ({ node: '', checks: { browser: { status: 'failed', detail }, ffmpeg: { status: 'failed', detail } } })
   try {
-    const { lines } = await execute('node', [joinPath(engineRoot, 'src', 'cli.ts'), 'doctor', '--json', '--lang', getLanguage()], engineRoot, { track })
+    const { lines } = await execute('node', [joinPath(engineRoot, 'src', 'cli.ts'), 'doctor', '--json', '--lang', getLanguage()], engineRoot, { track, timeoutMs: ENGINE_CHECK_TIMEOUT_MS })
     const report = lastJson(lines) as { node?: string; browser?: { ok?: boolean; name?: string }; ffmpeg?: { ok?: boolean } } | null
     if (!report) {
       const last = lines.at(-1)
@@ -118,50 +149,82 @@ async function checkEngine(engineRoot: string, track: Set<string>): Promise<Engi
       },
     }
   } catch (error) {
+    if (error instanceof CheckTimeout) {
+      return failed(timedOut('tvr doctor', error.seconds))
+    }
     return failed(() => (error instanceof Error ? error.message : String(error)))
   }
 }
 
-async function checkOneProvider(provider: AgentProvider, cwd: string, track: Set<string>): Promise<ProviderCheckResult> {
+const commandText = (program: string, args: string[]) => [program, ...args].join(' ')
+
+// 확인 실패의 이유는 어떤 명령이 어떻게 끝났는지까지 화면에 남긴다. 설치본에서는 콘솔을 볼 수 없다
+const timedOut = (command: string, seconds: number) => () => t('env.detail.timedOut', { command, seconds })
+const exited = (command: string, outcome: Outcome) => () => {
+  const last = outcome.lines.map((line) => line.trim()).findLast(Boolean)
+  const summary = t('env.detail.exited', { command, code: outcome.code ?? t('common.none') })
+  return last ? `${summary} · ${last}` : summary
+}
+const notRun = (command: string, error: unknown) => () => `${command}: ${error instanceof Error ? error.message : String(error)}`
+
+/** isCurrent가 false면 재점검이나 화면 종료로 버려질 점검이므로 다음 명령을 띄우지 않는다 */
+async function checkOneProvider(provider: AgentProvider, cwd: string, track: Set<string>, isCurrent: () => boolean): Promise<ProviderCheckResult> {
+  const { program, versionArgs, authArgs } = provider.env
+  const versionCommand = commandText(program, versionArgs)
   let versionOutcome: Outcome
   try {
-    versionOutcome = await execute(provider.env.program, provider.env.versionArgs, cwd, { track })
-    if (versionOutcome.code !== 0) {
-      return { provider, installed: false, version: '', loggedIn: false }
+    versionOutcome = await execute(program, versionArgs, cwd, { track, timeoutMs: VERSION_CHECK_TIMEOUT_MS })
+  } catch (error) {
+    // 실행 파일을 띄우지 못했으면 미설치, 떴는데 끝나지 않았으면 확인 실패
+    if (error instanceof CheckTimeout) {
+      return { provider, status: 'unknown', installed: false, version: '', problem: timedOut(versionCommand, error.seconds) }
     }
-  } catch {
-    return { provider, installed: false, version: '', loggedIn: false }
+    return { provider, status: 'missing', installed: false, version: '' }
+  }
+  if (versionOutcome.code !== 0) {
+    return { provider, status: 'unknown', installed: false, version: '', problem: exited(versionCommand, versionOutcome) }
   }
   const version = versionOutcome.lines.map((line) => line.trim()).find(Boolean) ?? ''
+  if (!isCurrent()) {
+    return { provider, status: 'unknown', installed: true, version }
+  }
+  const authCommand = commandText(program, authArgs)
   try {
-    const auth = provider.env.parseAuth(await execute(provider.env.program, provider.env.authArgs, cwd, { track }))
-    return { provider, installed: true, version, loggedIn: auth.loggedIn, authDetail: auth.detail }
-  } catch {
-    return { provider, installed: true, version, loggedIn: false }
+    const auth = provider.env.parseAuth(await execute(program, authArgs, cwd, { track, timeoutMs: AUTH_CHECK_TIMEOUT_MS }))
+    return { provider, status: auth.loggedIn ? 'ready' : 'signed-out', installed: true, version, authDetail: auth.detail }
+  } catch (error) {
+    const problem = error instanceof CheckTimeout ? timedOut(authCommand, error.seconds) : notRun(authCommand, error)
+    return { provider, status: 'unknown', installed: true, version, problem }
   }
 }
 
-async function checkAgents(
-  cwd: string,
-  track: Set<string>,
-): Promise<{
+interface AgentSummary {
   checks: Pick<Record<CheckId, CheckState>, 'agent' | 'login'>
+  /** 로그인 명령을 안내할 CLI. 로그인이 필요하다고 확인된 것과, 확인에 실패해 로그인이 원인일 수 있는 것 */
   signedOut: AgentProvider[]
   providerReadiness: Record<string, ProviderReadiness>
-}> {
-  const results = await Promise.all(providers.filter((provider) => provider.enabled).map((provider) => checkOneProvider(provider, cwd, track)))
+}
+
+function summarizeAgents(results: ProviderCheckResult[]): AgentSummary {
   const providerReadiness: Record<string, ProviderReadiness> = Object.fromEntries(
-    results.map((result) => [
-      result.provider.id,
-      {
-        status: !result.installed ? 'missing' : result.loggedIn ? 'ready' : 'signed-out',
-        version: result.version,
-        authDetail: result.authDetail,
-      },
-    ]),
+    results.map((result) => [result.provider.id, { status: result.status, version: result.version, authDetail: result.authDetail }]),
   )
+  const problemOf = (result: ProviderCheckResult) => result.problem?.() ?? t('env.detail.checkFailed', { name: result.provider.label })
+  const problems = (list: ProviderCheckResult[]) => () => list.map(problemOf).join(' / ')
   const installed = results.filter((result) => result.installed)
+  const unknown = results.filter((result) => result.status === 'unknown')
+  const signInTargets = results.filter((result) => result.status === 'signed-out' || result.status === 'unknown').map((result) => result.provider)
   if (installed.length === 0) {
+    if (unknown.length > 0) {
+      return {
+        checks: {
+          agent: { status: 'failed', detail: problems(unknown) },
+          login: { status: 'failed', detail: () => t('env.detail.checkFailed', { name: unknown.map((result) => result.provider.label).join(' · ') }) },
+        },
+        signedOut: signInTargets,
+        providerReadiness,
+      }
+    }
     return {
       checks: {
         agent: { status: 'missing', detail: () => t('env.detail.agentMissing') },
@@ -171,11 +234,17 @@ async function checkAgents(
       providerReadiness,
     }
   }
+  // 설치된 것이 있어도 다른 CLI의 확인 실패가 묻히지 않게 같은 줄에 덧붙인다
+  const unconfirmed = unknown.filter((result) => !result.installed)
   const agent: CheckState = {
     status: 'ok',
-    detail: () => installed.map((result) => (result.version ? `${result.provider.label} (${result.version})` : result.provider.label)).join(' · '),
+    detail: () =>
+      [
+        ...installed.map((result) => (result.version ? `${result.provider.label} (${result.version})` : result.provider.label)),
+        ...unconfirmed.map((result) => `${result.provider.label} (${t('agent.readiness.unknown')}: ${problemOf(result)})`),
+      ].join(' · '),
   }
-  const ready = installed.filter((result) => result.loggedIn)
+  const ready = installed.filter((result) => result.status === 'ready')
   if (ready.length > 0) {
     const login: CheckState = {
       status: 'ok',
@@ -189,11 +258,40 @@ async function checkAgents(
     }
     return { checks: { agent, login }, signedOut: [], providerReadiness }
   }
+  if (installed.every((result) => result.status === 'unknown')) {
+    // 설치는 됐는데 로그인 여부를 하나도 확인하지 못했다
+    return { checks: { agent, login: { status: 'failed', detail: problems(installed) } }, signedOut: signInTargets, providerReadiness }
+  }
   return {
     checks: { agent, login: { status: 'missing', detail: () => t('env.detail.loginNeeded') } },
-    signedOut: installed.map((result) => result.provider),
+    signedOut: signInTargets,
     providerReadiness,
   }
+}
+
+/**
+ * CLI마다 따로 점검해 끝나는 대로 onResult로 알린다. 하나가 늦어도 나머지 결과는 바로 쓸 수 있다.
+ * 바로 쓸 수 있는 CLI가 이미 하나 나왔으면 early에 그때까지의 요약을 실어, 남은 점검을 기다리지 않고 준비됨으로 올리게 한다
+ */
+async function checkAgents(
+  cwd: string,
+  track: Set<string>,
+  isCurrent: () => boolean,
+  onResult: (id: string, readiness: ProviderReadiness, early: AgentSummary | null) => void,
+): Promise<AgentSummary> {
+  const enabled = providers.filter((provider) => provider.enabled)
+  const settled = new Map<string, ProviderCheckResult>()
+  const inOrder = () => enabled.flatMap((provider) => settled.get(provider.id) ?? [])
+  await Promise.all(
+    enabled.map(async (provider) => {
+      const result = await checkOneProvider(provider, cwd, track, isCurrent)
+      settled.set(provider.id, result)
+      const done = inOrder()
+      const early = done.length < enabled.length && done.some((entry) => entry.status === 'ready') ? summarizeAgents(done) : null
+      onResult(provider.id, { status: result.status, version: result.version, authDetail: result.authDetail }, early)
+    }),
+  )
+  return summarizeAgents(inOrder())
 }
 
 function actionCommand(action: ActionId, engineRoot: string, installTarget: AgentProvider | null): { program: string; args: string[] } | null {
@@ -215,7 +313,7 @@ function useEnvironmentStore(engineRoot: string | null): EnvironmentContextValue
   const [checks, setChecks] = useState(INITIAL)
   const [providerReadiness, setProviderReadiness] = useState<Record<string, ProviderReadiness>>(INITIAL_PROVIDERS)
   const [node, setNode] = useState('')
-  // 설치는 됐지만 로그인하지 않은 CLI. 로그인 명령을 안내할 대상이다
+  // 로그인 명령을 안내할 CLI. 로그인하지 않은 것과, 확인에 실패해 로그인이 원인일 수 있는 것
   const [signedOut, setSignedOut] = useState<AgentProvider[]>([])
   // 설치 중일 때는 무엇을 설치하는지도 함께 둔다
   const [acting, setActing] = useState<{ action: ActionId; target: AgentProvider | null } | null>(null)
@@ -275,8 +373,18 @@ function useEnvironmentStore(engineRoot: string | null): EnvironmentContextValue
     agentCheckIds.current = track
     setChecks((previous) => ({ ...previous, agent: CHECKING, login: CHECKING }))
     setProviderReadiness(INITIAL_PROVIDERS)
-    const result = await checkAgents(engineRoot, track)
-    if (mounted.current && mine === agentRound.current) {
+    const isCurrent = () => mounted.current && mine === agentRound.current
+    const result = await checkAgents(engineRoot, track, isCurrent, (id, readiness, early) => {
+      if (!isCurrent()) {
+        return
+      }
+      setProviderReadiness((previous) => ({ ...previous, [id]: readiness }))
+      if (early) {
+        setChecks((previous) => ({ ...previous, ...early.checks }))
+        setSignedOut(early.signedOut)
+      }
+    })
+    if (isCurrent()) {
       setChecks((previous) => ({ ...previous, ...result.checks }))
       setSignedOut(result.signedOut)
       setProviderReadiness(result.providerReadiness)

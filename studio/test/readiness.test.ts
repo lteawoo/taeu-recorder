@@ -48,6 +48,25 @@ describe('pickDefaultProvider', () => {
     )
   })
 
+  it('never picks a provider whose check failed', () => {
+    assert.equal(
+      pickDefaultProvider(ids, {
+        'claude-code': state('unknown'),
+        codex: state('signed-out'),
+        antigravity: state('missing'),
+      }),
+      'codex',
+    )
+    assert.equal(
+      pickDefaultProvider(ids, {
+        'claude-code': state('unknown'),
+        codex: state('missing'),
+        antigravity: state('missing'),
+      }),
+      null,
+    )
+  })
+
   it('returns null when no enabled providers are installed', () => {
     assert.equal(
       pickDefaultProvider(ids, {

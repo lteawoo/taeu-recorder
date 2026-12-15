@@ -36,6 +36,7 @@ const STATUS_LABEL: Record<ProviderStatus, MessageKey> = {
   ready: 'agent.readiness.ready',
   'signed-out': 'agent.readiness.signedOut',
   missing: 'agent.readiness.missing',
+  unknown: 'agent.readiness.unknown',
 }
 
 const enabledProviders = providers.filter((provider) => provider.enabled)
@@ -85,6 +86,12 @@ function Notes({ setup }: { setup: SiteSetupState }) {
     </>
   )
 }
+
+const PROVIDER_WARNING = {
+  'signed-out': 'setup.providerSignedOut',
+  missing: 'setup.providerMissing',
+  unknown: 'setup.providerUnknown',
+} as const satisfies Partial<Record<ProviderStatus, MessageKey>>
 
 export function SetupForm({ projectDir, site, setup, providerId, providerReadiness, busy, version, onSite, onProvider, onOpenEnvironment, onLogin, onExplore }: Props) {
   const siteOk = isWebUrl(site.trim()) || site.startsWith('file://')
@@ -139,7 +146,9 @@ export function SetupForm({ projectDir, site, setup, providerId, providerReadine
                           ? 'text-xs text-emerald-300'
                           : status === 'signed-out'
                             ? 'text-xs text-amber-300'
-                            : 'text-xs text-muted-foreground'
+                            : status === 'unknown'
+                              ? 'text-xs text-rose-300'
+                              : 'text-xs text-muted-foreground'
                       }
                     >
                       · {t(STATUS_LABEL[status])}
@@ -154,11 +163,11 @@ export function SetupForm({ projectDir, site, setup, providerId, providerReadine
             {currentStatus === 'checking' ? t('setup.checkingAi') : t('setup.exploreButton')}
           </Button>
         </div>
-        {(currentStatus === 'signed-out' || currentStatus === 'missing') && (
+        {(currentStatus === 'signed-out' || currentStatus === 'missing' || currentStatus === 'unknown') && (
           <div data-testid="setup-provider-warning" className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-200">
             <AlertTriangle className="size-3.5 shrink-0 text-amber-300" />
             <span className="min-w-0 flex-1">
-              {t(currentStatus === 'signed-out' ? 'setup.providerSignedOut' : 'setup.providerMissing', { provider: currentProvider.label })}
+              {t(PROVIDER_WARNING[currentStatus], { provider: currentProvider.label })}
             </span>
             <Button variant="ghost" size="xs" className="h-6 shrink-0 text-amber-100 hover:bg-amber-500/20" onClick={onOpenEnvironment}>
               {t('setup.openEnvironment')}

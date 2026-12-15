@@ -1,4 +1,4 @@
-import { Check, ChevronDown, CircleAlert, Copy, LoaderCircle, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, CircleAlert, Copy, LoaderCircle, RefreshCw } from 'lucide-react'
 import { copyText } from '@/components/ActionMenu'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -30,6 +30,9 @@ const ITEMS: Item[] = [
 function StatusIcon({ status }: { status: EnvironmentState['checks'][CheckId]['status'] }) {
   if (status === 'checking') {
     return <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" aria-label={t('env.status.checking')} />
+  }
+  if (status === 'failed') {
+    return <AlertTriangle className="size-4 shrink-0 text-rose-300" aria-label={t('env.status.failed')} />
   }
   return status === 'ok' ? <Check className="size-4 shrink-0 text-emerald-300" aria-label={t('env.status.ready')} /> : <CircleAlert className="size-4 shrink-0 text-amber-300" aria-label={t('env.status.needed')} />
 }
@@ -101,6 +104,9 @@ function Row({ item, env }: { item: Item; env: EnvironmentState }) {
   const check = env.checks[item.id]
   const action = item.action
   const working = action !== undefined && env.acting === action.id
+  // 확인 실패는 없는 것일 수도 있으므로 없을 때와 같은 해결 수단을 그대로 보인다
+  const unmet = check.status === 'missing' || check.status === 'failed'
+  const text = detail(item, check, env)
 
   return (
     <li data-testid={`check-${item.id}`} data-status={check.status} className="grid gap-1 border-b px-4 py-3 last:border-b-0">
@@ -108,13 +114,13 @@ function Row({ item, env }: { item: Item; env: EnvironmentState }) {
         <StatusIcon status={check.status} />
         <div className="grid min-w-0 flex-1">
           <span className="text-sm font-medium">{t(item.title)}</span>
-          <span className="truncate text-xs text-muted-foreground">{detail(item, check, env)}</span>
+          <span className="truncate text-xs text-muted-foreground" title={text}>{text}</span>
         </div>
-        {check.status === 'missing' && action && <ActionButton action={action} env={env} />}
+        {unmet && action && <ActionButton action={action} env={env} />}
       </div>
-      {check.status === 'missing' && !action && item.manual && <p className="pl-7 text-xs text-muted-foreground">{t(item.manual)}</p>}
+      {unmet && !action && item.manual && <p className="pl-7 text-xs text-muted-foreground">{t(item.manual)}</p>}
       {/* 명령 목록이 있으면 그 안내가 같은 말을 하므로 일반 설명은 뺀다 */}
-      {check.status === 'missing' && item.id === 'login' && (env.signedOut.length > 0 ? <SignInCommands providers={env.signedOut} /> : <p className="pl-7 text-xs text-muted-foreground">{t(item.note)}</p>)}
+      {unmet && item.id === 'login' && (env.signedOut.length > 0 ? <SignInCommands providers={env.signedOut} /> : <p className="pl-7 text-xs text-muted-foreground">{t(item.note)}</p>)}
       {working && env.progress && <p className="truncate pl-7 font-mono text-xs text-muted-foreground">{env.progress}</p>}
     </li>
   )

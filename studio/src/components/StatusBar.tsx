@@ -87,6 +87,7 @@ const READINESS_LABEL: Record<ProviderStatus, MessageKey> = {
   ready: 'agent.readiness.ready',
   'signed-out': 'agent.readiness.signedOut',
   missing: 'agent.readiness.missing',
+  unknown: 'agent.readiness.unknown',
 }
 
 const enabledProviders = providers.filter((provider) => provider.enabled)
@@ -254,7 +255,9 @@ export function StatusBar({ view, files, problems, engine, agent, logOpen, onTog
                         ? 'text-xs text-emerald-300'
                         : status === 'signed-out'
                           ? 'text-xs text-amber-300'
-                          : 'text-xs text-muted-foreground'
+                          : status === 'unknown'
+                            ? 'text-xs text-rose-300'
+                            : 'text-xs text-muted-foreground'
                     }
                   >
                     {t(READINESS_LABEL[status])}
