@@ -72,6 +72,8 @@ jobs:
       - name: Install Studio dependencies and build installer
         working-directory: studio
         env:
+          SIGNED_UPDATES: 'true'
+          TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
           # Optional Apple signing & notarization secrets; when unset, macOS builds an ad-hoc unsigned .dmg
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -113,6 +115,12 @@ jobs:
             console.log(hash, file)
           "
 
+      - name: Archive macOS app for the updater
+        if: runner.os == 'macOS'
+        env:
+          TARGET_NAME: ${{ matrix.name }}
+        run: node studio/scripts/update-assets.mjs collect
+
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.name }}
@@ -124,11 +132,27 @@ jobs:
     needs: [prepare, build]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --prefix studio --ignore-scripts
       - uses: actions/download-artifact@v4
         with:
           pattern: installer-*
           path: artifacts
           merge-multiple: true
+
+      - name: Sign finished updates
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node studio/scripts/update-assets.mjs sign
+
+      - name: Verify signatures and generate update manifest
+        env:
+          TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+        run: node studio/scripts/update-assets.mjs manifest
 
       - name: Write draft release notes
         run: |
@@ -156,9 +180,9 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          assets=(artifacts/*.exe artifacts/*.dmg)
-          if [ "${#assets[@]}" -eq 0 ]; then
-            echo "No installer artifacts found" >&2
+          assets=(artifacts/*.exe artifacts/*.dmg artifacts/*.app.tar.gz artifacts/*.sig artifacts/latest.json)
+          if [ "${#assets[@]}" -ne 9 ]; then
+            echo "Incomplete release artifacts" >&2
             exit 1
           fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

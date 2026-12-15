@@ -72,6 +72,8 @@ Installers include Node and FFmpeg. Operating systems may warn about builds with
 
 ### Updating
 
+Starting with v1.5.0, direct installs on Windows and macOS (Applications) check GitHub at launch. Save your edits, finish any recording or export, then choose **Update and restart** in the lower right. Studio verifies the signed package and reopens the last project. **Later** dismisses the notice until the next launch. For v1.4.2 and earlier, install the first upgrade manually.
+
 Back up project folders and quit Studio. Run the new Windows installer or replace the app in Applications on macOS. For Homebrew use `brew upgrade --cask lteawoo/tap/taeu-recorder`. Existing takes can be reused. Keep a copy of the original project because older versions may reject new editing fields.
 
 ## Quick start

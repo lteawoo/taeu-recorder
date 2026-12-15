@@ -34,9 +34,16 @@ jobs:
         with:
           workspaces: studio/src-tauri
       - working-directory: studio
+        run: npm ci
+      - name: Build with a temporary public key
+        working-directory: studio
+        shell: bash
         run: |
-          npm ci
-          npm run dist
+          set -euo pipefail
+          key="$(mktemp -d)/temporary"
+          trap 'rm -f "$key" "$key.pub"' EXIT
+          node node_modules/@tauri-apps/cli/tauri.js signer generate --ci -w "$key" >/dev/null
+          SIGNED_UPDATES=true TAURI_UPDATER_PUBLIC_KEY="$(cat "$key.pub")" npm run dist
       - name: Verify installer and bundled runtime
         env:
           CHECK_RUNNER: ${{ runner.environment }}

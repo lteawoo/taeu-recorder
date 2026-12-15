@@ -417,12 +417,48 @@ async fn kill(id: String, runs: State<'_, Runs>) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn update_channel(app: tauri::AppHandle) -> &'static str {
+    if !app.config().plugins.0.contains_key("updater") {
+        return "manual";
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let mut prefixes = vec![PathBuf::from("/opt/homebrew"), PathBuf::from("/usr/local")];
+        if let Some(prefix) = std::env::var_os("HOMEBREW_PREFIX") {
+            prefixes.push(prefix.into());
+        }
+        if prefixes.iter().any(|dir| dir.join("Caskroom/taeu-recorder/.metadata").is_dir()) {
+            return "brew";
+        }
+        if std::env::current_exe().map_or(true, |exe| !exe.starts_with("/Applications")
+            && !app.path().home_dir().is_ok_and(|home| exe.starts_with(home.join("Applications")))) {
+            return "manual";
+        }
+    }
+    "direct"
+}
+
+#[tauri::command]
+fn update_idle(runs: State<'_, Runs>) -> bool {
+    runs.0.lock().unwrap().is_empty()
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .setup(|app| {
+            if app.config().plugins.0.contains_key("updater") {
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
+            Ok(())
+        })
         .manage(Runs::default())
         .invoke_handler(tauri::generate_handler![
+            update_channel,
+            update_idle,
             pick_folder,
             read_text,
             write_text,
