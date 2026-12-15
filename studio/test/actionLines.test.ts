@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { actionSetting, changeSetting, moveStep, actionLines, changeAction, arrange, addStep } from '../src/lib/actionLines.ts'
+import { sceneTargets, actionSetting, changeSetting, moveStep, actionLines, changeAction, arrange, addStep } from '../src/lib/actionLines.ts'
 
 const code = "export default {\r\n  async run(s) {\r\n    await s.wait(700)\r\n    await s.type(q, '마우스', 140)\r\n  },\r\n}"
 test('edits only the literal and preserves escaped input, spacing and line endings', () => {
@@ -126,4 +126,47 @@ test('edit zoom, delay and wait literals without altering options or embedded nu
     assert.equal(actionSetting(actionLines(zoom.replace('1.7', arg))[0]), undefined)
   }
   for (const n of [-1, NaN, 1.2]) assert.equal(changeSetting(code, actionLines(code)[0], n), code)
+})
+
+const scoped = [
+  "const term = 'outer'",
+  'export default {',
+  '  async run(s) {',
+  "    const q = s.page.locator('#q')",
+  '    await s.type(q, term)',
+  '    if (ready) {',
+  "      const term = 'inner'",
+  "      const card = s.page.locator('.card')",
+  '      await s.click(card)',
+  '    }',
+  '  },',
+  '}',
+].join('\n')
+
+test('editing a referenced string follows the visible declaration only', () => {
+  const edit = (src: string) => changeAction(src, actionLines(src).find(s => s.kind === 'type')!, 'changed')
+  assert.equal(edit(scoped), scoped.replace("'outer'", '"changed"'))
+  const local = scoped.replace('    await s.type', "    const term = 'local'\n    await s.type")
+  assert.equal(edit(local), local.replace("'local'", '"changed"'))
+  for (const decl of ['const term = getValue()', 'let term = "dynamic"', 'const { term } = fields']) {
+    const dynamic = local.replace("const term = 'local'", decl)
+    assert.equal(edit(dynamic), dynamic)
+  }
+  const hidden = scoped.replace("const term = 'outer'", "/*\nconst term = 'comment'\n*/")
+  assert.equal(edit(hidden), hidden)
+})
+
+test('new actions only use targets available at the insertion point in run', () => {
+  const src = scoped.replace('  async run(s)', "  async prepare() {\n    const other = page.locator('#other')\n  },\n  async run(s)")
+  assert.deepEqual(sceneTargets(src), ['q'])
+  assert.equal(addStep(src, 'click', 'card'), src)
+  assert.equal(addStep(src, 'click', 'other'), src)
+  assert.match(addStep(src, 'click', 'q'), /await s\.click\(q\)/)
+})
+
+test('hidden waits carry structured state without translated text in labels', () => {
+  const wait = actionLines(scoped.replace('    await s.type', "    await q.waitFor({ state: 'hidden' })\n    await s.type"))[0]
+  assert.equal(wait.codeKind, 'waitFor')
+  assert.equal(wait.hidden, true)
+  assert.equal(wait.label, 'q')
 })
