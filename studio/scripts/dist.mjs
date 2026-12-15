@@ -5,7 +5,9 @@ const studio = path.resolve(import.meta.dirname, '..')
 const extraArgs = process.argv.slice(2)
 const hasBundleFlag = extraArgs.some((arg) => arg === '--bundles' || arg === '-b')
 
-const defaultBundle = process.platform === 'win32' ? 'nsis' : process.platform === 'darwin' ? 'dmg' : null
+// A DMG-only build removes the .app before the release job can archive it.
+const macBundle = process.env.SIGNED_UPDATES === 'true' ? 'app,dmg' : 'dmg'
+const defaultBundle = process.platform === 'win32' ? 'nsis' : process.platform === 'darwin' ? macBundle : null
 const tauriCli = path.join(studio, 'node_modules', '@tauri-apps', 'cli', 'tauri.js')
 const args = [tauriCli, 'build', '--config', 'src-tauri/tauri.dist.conf.json']
 const pubkey = process.env.TAURI_UPDATER_PUBLIC_KEY?.trim()
