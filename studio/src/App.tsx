@@ -1,3 +1,4 @@
+import { UpdateNotice } from '@/components/UpdateNotice'
 import { useSceneDraft } from '@/agents/useSceneDraft'
 import { SceneDraftPanel } from '@/components/preview/SceneDraftPanel'
 import { Button } from '@/components/ui/button'
@@ -490,6 +491,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
 
   return (
       <div className="flex h-screen flex-col overflow-hidden">
+      <UpdateNotice blocked={() => busy || !!review || !!library || creating || historyOpen || project.dirty
+        || project.diskChanged || !!project.recovery || drafts.size > 0 || !!document.querySelector('[role="dialog"]')} />
       <TopBar
         onExport={() => setLibrary('export')}
         onFiles={() => setLibrary('files')}

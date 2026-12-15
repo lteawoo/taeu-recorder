@@ -8,6 +8,20 @@ const hasBundleFlag = extraArgs.some((arg) => arg === '--bundles' || arg === '-b
 const defaultBundle = process.platform === 'win32' ? 'nsis' : process.platform === 'darwin' ? 'dmg' : null
 const tauriCli = path.join(studio, 'node_modules', '@tauri-apps', 'cli', 'tauri.js')
 const args = [tauriCli, 'build', '--config', 'src-tauri/tauri.dist.conf.json']
+const pubkey = process.env.TAURI_UPDATER_PUBLIC_KEY?.trim()
+if (process.env.SIGNED_UPDATES === 'true') {
+  if (!pubkey) throw new Error('Missing updater public key')
+  args.push('--config', JSON.stringify({
+    plugins: {
+      updater: {
+        pubkey,
+        requireSignedVersion: true,
+        endpoints: ['https://github.com/lteawoo/taeu-recorder/releases/latest/download/latest.json'],
+        windows: { installMode: 'passive' },
+      },
+    },
+  }))
+}
 if (!hasBundleFlag && defaultBundle) {
   args.push('--bundles', defaultBundle)
 }

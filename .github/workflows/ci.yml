@@ -43,6 +43,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: node studio/scripts/check-updates.mjs
+        working-directory: .
 
   tauri:
     name: Studio Rust check (${{ matrix.os }})

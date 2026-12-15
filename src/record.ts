@@ -1,5 +1,5 @@
 import { showDisplayText } from './displayText.ts'
-import { retryScene, SceneFailure } from './retry.ts'
+import { redactUrls, retryScene, SceneFailure } from './retry.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -27,15 +27,15 @@ async function saveFailure(page: Page, dir: string, site?: string): Promise<stri
   mkdirSync(dir, { recursive: true })
   const shot = path.join(dir, 'failed.png')
   await page.screenshot({ path: shot }).catch(() => {})
-  const authUrl = await detectAuthRequired(page, site).catch(() => null)
-  if (authUrl) {
-    console.error('@auth-required ' + authUrl)
-    console.error('Login required or session expired: ' + authUrl)
+  const authRequired = await detectAuthRequired(page, site).catch(() => false)
+  if (authRequired) {
+    console.error('@auth-required')
+    console.error('Login required or session expired')
   }
   const snapshot = await page.locator('body').ariaSnapshot({ timeout: 3000 }).catch(() => null)
   if (snapshot !== null) {
-    const header = authUrl ? `# ${page.url()}\n# auth-required: ${authUrl}\n` : `# ${page.url()}\n`
-    writeFileSync(path.join(dir, 'failed.yml'), header + snapshot)
+    const header = authRequired ? '# auth-required: true\n' : ''
+    writeFileSync(path.join(dir, 'failed.yml'), header + redactUrls(snapshot))
   }
   return shot
 }
