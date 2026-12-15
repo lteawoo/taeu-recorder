@@ -49,3 +49,14 @@ jobs:
           CHECK_RUNNER: ${{ runner.environment }}
           GH_TOKEN: ${{ github.token }}
         run: node studio/scripts/check-install.mjs
+      - name: Check the macOS update archive
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist-artifact
+          arch=$(node -p "process.arch === 'arm64' ? 'aarch64' : 'x64'")
+          TARGET_NAME="macos-$arch" node studio/scripts/update-assets.mjs collect
+          tar -tzf dist-artifact/*_${arch}.app.tar.gz > "$RUNNER_TEMP/archive-contents.txt"
+          grep -Fx 'taeu-recorder.app/Contents/MacOS/taeu-recorder' "$RUNNER_TEMP/archive-contents.txt"
+          grep -Fx 'taeu-recorder.app/Contents/Resources/engine/package.json' "$RUNNER_TEMP/archive-contents.txt"
