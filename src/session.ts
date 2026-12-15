@@ -41,29 +41,42 @@ export function storageStateOf(project: Project): string | undefined {
 }
 
 const LOGIN_PATH = /(?:^|\/)(?:login|signin|sign-in|sso|ssologin)(?:[/?#]|$)/i
-const SSO_URL = /(?:login|signin|sign-in|sso|oauth|auth|redirect_uri=)/i
+const ACCOUNT_PATH = /(?:^|\/)(?:signup|sign-up|register|registration|join|(?:reset|change|forgot|new|update)[-_]?password|password(?:[-_/](?:change|reset|forgot|new|update))?)(?:\/|$)/i
+const SSO_PATH = /(?:^|\/)(?:oauth2?|auth|authorize|saml2?)(?:\/|$)/i
+
+function accountPage(url: URL) {
+  return ACCOUNT_PATH.test(url.pathname) || ['register', 'signup', 'sign-up', 'reset-password'].includes(url.searchParams.get('action') ?? '')
+}
 
 export function isLoginUrl(url: string, site?: string): boolean {
-  if (!url || url === 'about:blank') return false
   try {
     const current = new URL(url)
+    if (!/^https?:$/.test(current.protocol) || accountPage(current)) return false
     if (LOGIN_PATH.test(current.pathname)) return true
-    if (site) {
-      const origin = new URL(site)
-      if (current.hostname !== origin.hostname && SSO_URL.test(url)) return true
-    }
+    if (!site || current.hostname === new URL(site).hostname) return false
+    return SSO_PATH.test(current.pathname) || /^(?:login|signin|sso|auth|oauth)\./i.test(current.hostname)
   } catch {
     return false
   }
-  return false
 }
 
-/** 현재 페이지가 로그인/SSO 화면으로 막혀 있으면 그 주소를, 아니면 null을 돌려준다 */
-export async function detectAuthRequired(page: Page, site?: string): Promise<string | null> {
-  const url = page.url()
-  if (isLoginUrl(url, site)) return url
-  const hasPassword = await page.locator('input[type="password"]').first().isVisible({ timeout: 300 }).catch(() => false)
-  return hasPassword ? url : null
+export async function detectAuthRequired(page: Page, site?: string): Promise<boolean> {
+  const url = new URL(page.url())
+  if (accountPage(url)) return false
+  const login = isLoginUrl(url.href, site)
+  return page.evaluate((login) => {
+    const fields = Array.from(document.querySelectorAll<HTMLInputElement>('input[type="password"]'))
+      .filter(field => field.getClientRects().length && getComputedStyle(field).visibility === 'visible')
+    if (fields.length !== 1) return login && !fields.length
+    const field = fields[0]
+    if (field.autocomplete.includes('new-password')) return false
+    const form = field.form ?? document
+    const buttons = Array.from(form.querySelectorAll('button, input[type="submit"], [role="button"]'))
+    const labels = buttons.map(button => (button.getAttribute('aria-label') || (button instanceof HTMLInputElement ? button.value : button.textContent) || '').trim())
+    const signIn = labels.some(label => /^(?:로그인|sign[ -]?in|log[ -]?in)$/i.test(label))
+    if (!signIn && labels.some(label => /회원\s*가입|비밀번호\s*(?:변경|재설정)|register|sign[ -]?up|(?:reset|change) password/i.test(label))) return false
+    return login || signIn || field.autocomplete.includes('current-password')
+  }, login)
 }
 
 export interface OpenSession {

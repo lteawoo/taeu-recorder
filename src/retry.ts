@@ -1,3 +1,9 @@
+export function redactUrls(text: string) {
+  return text.replace(/https?:\/\/[^\s<>"']+/gi, value => {
+    try { return new URL(value).origin } catch { return '[URL]' }
+  })
+}
+
 export function diagnose(message: string) {
   if (/sign.?in|login|unauthorized|forbidden|401\b|403\b|로그인/i.test(message))
     return { retryable: false, reason: 'authentication', hint: 'Check the saved login in Setup.' }
@@ -13,7 +19,7 @@ export class SceneFailure extends Error {
 
   constructor(scene: string, phase: string, cause: unknown, shot: string) {
     const info = diagnose(String(cause))
-    super(`scene "${scene}" ${phase} failed — ${info.reason}. ${info.hint} See ${shot}\n${cause instanceof Error ? cause.stack : String(cause)}`)
+    super(`scene "${scene}" ${phase} failed — ${info.reason}. ${info.hint} See ${shot}\n${redactUrls(cause instanceof Error ? cause.stack ?? cause.message : String(cause))}`)
     this.retryable = info.retryable
   }
 }
