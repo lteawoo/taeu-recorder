@@ -8,6 +8,7 @@ export type CodeKind = 'waitFor' | 'selectOption' | 'keyPress' | 'dialog' | 'log
 export interface ActionLine {
   kind: StepKind
   codeKind?: CodeKind
+  hidden?: boolean
   label?: string
   line: number
   endLine?: number
@@ -32,16 +33,32 @@ function parseStringLiteral(token: string): string | undefined {
   return undefined
 }
 
-function collectStringConsts(lines: string[]): Map<string, StringConst> {
+function updateBinding(map: Map<string, StringConst>, raw: string, line: number) {
+  if (!/^\s*(?:const|let|var|function|class)\b/.test(raw)) return
+  const name = /^\s*(?:const|let|var|function|class)\s+(\w+)\b/.exec(raw)?.[1]
+  if (!name || /,\s*\w+\s*=/.test(raw)) {
+    map.clear()
+    return
+  }
+  map.delete(name)
+  const match = /^\s*const\s+(\w+)\s*=\s*("(?:[^"\\]|\\["\\])*"|'[^'\\]*');?\s*$/.exec(raw)
+  if (!match) return
+  const value = parseStringLiteral(match[2])
+  if (value === undefined) return
+  const start = raw.indexOf(match[2])
+  map.set(name, { line, start, end: start + match[2].length, value })
+}
+
+function moduleStrings(lines: string[], until: number) {
   const map = new Map<string, StringConst>()
-  for (let i = 0; i < lines.length; i++) {
+  let depth = 0
+  let comment = false
+  for (let i = 0; i < until; i++) {
     const raw = lines[i]
-    const match = /^\s*const\s+(\w+)\s*=\s*("(?:[^"\\]|\\["\\])*"|'[^'\\]*');?\s*$/.exec(raw)
-    if (!match) continue
-    const value = parseStringLiteral(match[2])
-    if (value === undefined) continue
-    const start = raw.indexOf(match[2])
-    map.set(match[1], { line: i, start, end: start + match[2].length, value })
+    const delta = nestingDelta(raw, comment)
+    if (!comment && depth === 0) updateBinding(map, raw, i)
+    depth += delta.braces + delta.parens
+    comment = delta.inComment
   }
   return map
 }
@@ -80,7 +97,7 @@ function describeCodeBlock(
   end: number,
   targets: Map<string, string>,
   consts: Map<string, StringConst>,
-): { codeKind?: CodeKind; label?: string } {
+): Pick<ActionLine, 'codeKind' | 'label' | 'hidden'> {
   const first = lines[start].trim()
   if (start === end) {
     const select = /^(?:await\s+)?(\w+)\.selectOption\(\s*(?:\{\s*label\s*:\s*([^}]+)\}|([^)]+))\)/.exec(first)
@@ -101,7 +118,7 @@ function describeCodeBlock(
       const varWait = /^(?:await\s+)?(\w+)\.waitFor\s*\(/.exec(first)
       const hidden = /state\s*:\s*['"]hidden['"]/.test(first)
       const target = (varWait && targets.get(varWait[1])) ?? extractLocatorLabel(first, consts) ?? (varWait ? varWait[1] : undefined)
-      return { codeKind: 'waitFor', label: target ? (hidden ? `${target} (숨김)` : target) : (hidden ? '숨김' : undefined) }
+      return { codeKind: 'waitFor', label: target, hidden }
     }
   }
   if (/^(?:if|for|while|switch|try)\b/.test(first)) {
@@ -145,10 +162,14 @@ function codeSummary(lines: string[], start: number, end: number) {
 }
 
 export function actionLines(code: string): ActionLine[] {
+  return parseRun(code)
+}
+
+function parseRun(code: string, available?: Map<string, number>): ActionLine[] {
   const lines = code.split('\n')
   const start = lines.findIndex(line => /^\s*async run\(s\)\s*\{\s*$/.test(line))
   if (start < 0) return []
-  const consts = collectStringConsts(lines)
+  const consts = moduleStrings(lines, start)
   const targets = new Map<string, string>()
   const result: ActionLine[] = []
   let braceDepth = 1
@@ -174,8 +195,10 @@ export function actionLines(code: string): ActionLine[] {
     }
     if (braceDepth === 1 && parenDepth === 0) {
       if (!raw.trim() || /^\s*\/\//.test(raw)) continue
+      updateBinding(consts, raw, line)
       const decl = braces === 0 && parens === 0 ? /^\s*const\s+(\w+)\s*=\s*((?:s\.)?page\b.*)$/.exec(raw) : null
       if (decl) {
+        if (/^(?:s\.)?page\.(?:locator|getBy\w+)\(/.test(decl[2])) available?.set(decl[1], line)
         const label = extractLocatorLabel(decl[2], consts)
         if (label) targets.set(decl[1], label)
         continue
@@ -234,8 +257,7 @@ export function actionLines(code: string): ActionLine[] {
       const detail = describeCodeBlock(lines, blockStart, line, targets, consts)
       result.push({
         kind: 'code',
-        codeKind: detail.codeKind,
-        label: detail.label,
+        ...detail,
         line: blockStart,
         endLine: line > blockStart ? line : undefined,
         args: codeSummary(lines, blockStart, line),
@@ -279,12 +301,11 @@ export function arrange(code: string, index: number, change: 'up' | 'down' | 'du
 export const additions = ['wait', 'zoomOut', 'spotOff', 'click', 'type', 'point', 'zoom', 'spot', 'press'] as const
 
 export function sceneTargets(code: string) {
-  const last = actionLines(code).at(-1)
+  const available = new Map<string, number>()
+  const last = parseRun(code, available).at(-1)
   if (!last) return []
-  return code.split('\n').slice(0, (last.endLine ?? last.line) + 1).flatMap(line => {
-    const match = /^\s*const (\w+) = (?:s\.)?page\.(?:locator|getBy\w+)\(/.exec(line)
-    return match ? [match[1]] : []
-  })
+  const insertAfter = last.endLine ?? last.line
+  return [...available].filter(([, line]) => line <= insertAfter).map(([name]) => name)
 }
 
 export function addStep(code: string, kind: typeof additions[number], target: string) {
