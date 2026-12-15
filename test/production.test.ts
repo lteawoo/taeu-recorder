@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
-import { translated } from '../src/production.ts'
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { review, translated } from '../src/production.ts'
 import { isScene, loadProject } from '../src/project.ts'
 import { diagnose, retryScene, SceneFailure } from '../src/retry.ts'
 
@@ -39,4 +42,24 @@ it('bounds retries and excludes unrelated errors and authentication failures', a
   assert.equal(diagnose('Login timeout').retryable, false)
   assert.equal(diagnose('strict mode violation').retryable, false)
   assert.equal(diagnose('net::ERR_CONNECTION_RESET').retryable, true)
+})
+
+it('rejects review before extracting frames when a scene was recorded after rendering', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tvr-review-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const out = join(dir, 'out')
+  const take = join(dir, '.takes', 'search')
+  mkdirSync(out)
+  mkdirSync(take, { recursive: true })
+  writeFileSync(join(dir, 'project.yml'), 'name: demo\ntimeline: [{scene: search}]')
+  const project = loadProject(dir)
+  const video = join(out, 'demo.mp4')
+  writeFileSync(video, '')
+  const modifiedMs = Math.trunc(statSync(video).mtimeMs)
+  writeFileSync(join(out, 'demo.timeline.json'), JSON.stringify({
+    version: 1, projectHash: project.projectHash, video: { size: 0, modifiedMs }, duration: 2,
+    segments: [{ kind: 'scene', scene: 'search', start: 0, duration: 2, overlap: 0 }],
+  }))
+  writeFileSync(join(take, 'take.json'), JSON.stringify({ recordedAt: new Date(modifiedMs + 1).toISOString() }))
+  await assert.rejects(review(project), /Render the current project before review/)
 })

@@ -1,8 +1,8 @@
-import { readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { ffmpeg } from './ffmpeg.ts'
 import { sheetTimes } from './frames.ts'
-import { isScene, type Project } from './project.ts'
+import { isScene, takeDir, type Project } from './project.ts'
 import { readRenderedTimeline, renderedTimelineName } from './renderedTimeline.ts'
 
 export function translated(project: Project, language?: string): Project {
@@ -30,6 +30,13 @@ export async function review(project: Project) {
   const timeline = readRenderedTimeline(readFileSync(path.join(root, renderedTimelineName(project.name)), 'utf8'),
     { size: stat.size, modifiedMs: Math.trunc(stat.mtimeMs) })
   if (!timeline || timeline.projectHash !== project.projectHash) throw new Error('Render the current project before review')
+  for (const item of project.timeline) {
+    if (!isScene(item)) continue
+    const metadata = path.join(takeDir(project, item.scene), 'take.json')
+    if (!existsSync(metadata)) continue
+    const { recordedAt } = JSON.parse(readFileSync(metadata, 'utf8'))
+    if (Date.parse(recordedAt) > timeline.video.modifiedMs) throw new Error('Render the current project before review')
+  }
   const { times, every } = sheetTimes(timeline.duration)
   const image = project.name + '.review.png'
   const filter = `fps=1/${every}:round=up,scale=480:480:force_original_aspect_ratio=decrease,pad=480:480:(ow-iw)/2:(oh-ih)/2,tile=4x${Math.ceil(times.length / 4)}`
