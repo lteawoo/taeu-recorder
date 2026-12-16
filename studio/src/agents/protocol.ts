@@ -305,13 +305,13 @@ export function createAgyParser(formatSessionStart: SessionStartFormatter = defa
         if (step.step_type === 'tool') {
           const events: AgentEvent[] = []
           const info = isJson(step.tool_info) ? step.tool_info : null
+          const args = info?.args ?? info?.input ?? info?.parameters ?? info
           if (!emittedTools.has(index)) {
             emittedTools.add(index)
             const name = typeof step.tool_name === 'string' ? step.tool_name : typeof info?.name === 'string' ? info.name : 'tool'
-            const summary = summarizeInput(info?.args ?? info?.input ?? info)
+            const summary = summarizeInput(args)
             events.push({ kind: 'tool', name, summary })
           }
-          const args = info?.args ?? info?.input ?? info
           const command = isJson(args) ? args.CommandLine ?? args.command : undefined
           if (index >= 0 && typeof command === 'string') this.onCommand?.(String(index), command)
           const hasErrorText = typeof info?.error === 'string' && info.error.trim() !== ''
