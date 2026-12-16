@@ -168,3 +168,26 @@ it('recognizes AGY 1.5.31 run_command parameters through ACTIVE and DONE', async
   await finish()
   assert.deepEqual(f.value.tasks.map(t => [t.scene, t.attempts, t.status]), [['search', 1, 'completed']])
 })
+
+it('checks a file edit while recording and rechecks if the file changed back', async () => {
+  const f = fixture()
+  f.plan.text(line({ ...a, kind: 'edit', file: 'project.yml' }, { ...b, status: 'pending' }))
+  await f.plan.checkEdits(async () => true)
+  assert.equal(f.value.tasks[0].status, 'completed')
+  await f.plan.finish('done', async () => false)
+  assert.equal(f.value.tasks[0].status, 'unverified')
+})
+
+it('hands off only pending Mac Codex media jobs and never repeats an attempted capture', () => {
+  const plan = createPlan(() => {}, true)
+  const shot = { ...b, status: 'pending' }
+  plan.text(line(shot))
+  assert.deepEqual(plan.jobs(), [{ kind: 'record', scene: 'search' }])
+  plan.text(line(a, shot, { ...shot, id: 'c', kind: 'render' }))
+  assert.deepEqual(plan.jobs(), [{ kind: 'record', scene: 'search' }, { kind: 'render' }])
+  plan.begin({ kind: 'record', scene: 'search' }, 'search')(false, false)
+  assert.deepEqual(plan.jobs(), [])
+  const ordinary = fixture()
+  ordinary.plan.text(line(a, shot))
+  assert.deepEqual(ordinary.plan.jobs(), [])
+})
