@@ -1,0 +1,103 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { z } from 'zod'
+import { type Project, takeDir } from './project.ts'
+import { storageStateOf } from './session.ts'
+
+const digest = (text: string | Buffer) => createHash('sha256').update(text).digest('hex')
+const fileHash = (file: string) => digest(readFileSync(file))
+const folder = (p: Project) => path.join(p.dir, '.probe', 'knowledge')
+const key = z.string().regex(/^[a-f0-9]{64}$/)
+const name = z.string().regex(/^[\p{L}\p{N}_-]{1,100}$/u)
+const item = z.object({
+  scope: key, at: z.number(), name, kind: z.enum(['screen', 'scene']), hash: key,
+  actions: z.array(z.enum(['click', 'hover', 'press', 'fill', 'goto', 'wait'])).max(50),
+  surface: z.enum(['visual', 'elements', 'mixed', 'unknown']),
+})
+type Observation = z.infer<typeof item>
+export const finding = z.object({
+  view: z.enum(['visible', 'blank', 'uncertain', 'login']),
+  hints: z.array(z.enum(['keyboard', 'pointer', 'drag', 'scroll', 'touch', 'text'])).max(6),
+})
+const index = z.object({
+  scope: key, at: z.number(), run: z.string().uuid(),
+  status: z.enum(['checking', 'ready', 'partial', 'login', 'expired', 'denied', 'failed', 'stopped']),
+  access: z.enum(['unknown', 'open', 'session', 'authenticated']),
+  surface: item.shape.surface, scroll: z.boolean(), changed: z.boolean(), blocked: z.boolean(),
+  hints: finding.shape.hints,
+})
+export type Preparation = z.infer<typeof index>
+export type SiteContext = { preparation?: Preparation; count: number; matches: Omit<Observation, 'scope' | 'hash'>[] }
+
+export function scope(p: Project) {
+  const auth = storageStateOf(p)
+  const session = path.join(p.dir, 'session.ts')
+  return digest(JSON.stringify([p.site, p.size, p.locale, p.capture, auth && fileHash(auth), existsSync(session) && fileHash(session)]))
+}
+
+function read(file: string) {
+  try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return null }
+}
+
+function write(p: Project, file: string, value: unknown) {
+  mkdirSync(folder(p), { recursive: true })
+  const tmp = path.join(folder(p), randomUUID() + '.tmp')
+  writeFileSync(tmp, JSON.stringify(value), { mode: 0o600 })
+  renameSync(tmp, path.join(folder(p), file))
+}
+
+export function savePreparation(p: Project, data: Preparation) {
+  write(p, 'index.json', index.parse(data))
+}
+
+export function preparation(p: Project) {
+  const data = index.safeParse(read(path.join(folder(p), 'index.json')))
+  if (data.success && data.data.scope === scope(p)) return data.data
+}
+
+export function observe(p: Project, entry: Omit<Observation, 'scope' | 'at' | 'hash'>) {
+  if (!p.site || !name.safeParse(entry.name).success) return
+  const hash = fileHash(source(p, entry))
+  const data = item.parse({ ...entry, hash, at: Date.now(), scope: scope(p) })
+  write(p, digest(data.kind + '/' + data.name) + '.json', data)
+}
+
+function source(p: Project, entry: Pick<Observation, 'kind' | 'name'>) {
+  return entry.kind === 'scene' ? path.join(p.dir, 'scenes', entry.name + '.ts')
+    : path.join(p.dir, '.probe', 'screens', entry.name + '.yml')
+}
+
+function valid(p: Project, entry: Observation) {
+  if (entry.hash !== fileHash(source(p, entry))) return false
+  if (entry.kind === 'screen') return existsSync(path.join(p.dir, '.probe', 'screens', entry.name + '.png'))
+  const dir = takeDir(p, entry.name)
+  return read(path.join(dir, 'take.json'))?.scriptHash === entry.hash && existsSync(path.join(dir, 'take.mp4')) && !existsSync(path.join(dir, 'failed.yml'))
+}
+
+export function lookup(p: Project, request: string): SiteContext {
+  if (!existsSync(folder(p))) return { count: 0, matches: [] }
+  const current = scope(p)
+  const prep = preparation(p)
+  const terms = request.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  const hits: { score: number; data: SiteContext['matches'][number] }[] = []
+  let count = 0
+  for (const file of readdirSync(folder(p))) {
+    if (!/^[a-f0-9]{64}\.json$/.test(file)) continue
+    const parsed = item.safeParse(read(path.join(folder(p), file)))
+    if (!parsed.success || parsed.data.scope !== current) continue
+    const data = parsed.data
+    try {
+      if (!valid(p, data)) continue
+      count++
+      const words = data.name.toLowerCase().split(/[-_]/)
+      const score = terms.filter(term => words.some(w => w === term || (w.length > 1 && term.startsWith(w)))).length
+      if (score) {
+        const { name, kind, at, actions, surface } = data
+        hits.push({ score, data: { name, kind, at, actions, surface } })
+      }
+    } catch { continue }
+  }
+  const matches = hits.sort((a,b) => b.score - a.score || b.data.at - a.data.at).slice(0, 5).map(hit => hit.data)
+  return { preparation: prep, count, matches }
+}
