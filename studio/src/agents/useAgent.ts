@@ -1,3 +1,4 @@
+import type { BrowserPreview } from '@/run/browserPreview'
 import type { SiteContext } from '@engine/siteKnowledge'
 import { requestContext } from './discovery'
 import type { EngineState } from '@/run/useEngine'
@@ -45,6 +46,7 @@ export interface AgentRequest {
 }
 
 interface Options {
+  preview: BrowserPreview
   engine: Pick<EngineState, 'run' | 'stop'>
   engineRoot: string | null
   projectDir: string | null
@@ -113,7 +115,7 @@ function discoverProviderModels(provider: AgentProvider, cwd: string): Promise<A
   })
 }
 
-export function useAgent({ engine, engineRoot, projectDir, providerReadiness, prepare, onFinished }: Options) {
+export function useAgent({ preview, engine, engineRoot, projectDir, providerReadiness, prepare, onFinished }: Options) {
   const runner = useRunner()
   const cancelled = useRef(false)
   const [finishing, setFinishing] = useState(false)
@@ -194,12 +196,13 @@ export function useAgent({ engine, engineRoot, projectDir, providerReadiness, pr
   }, [])
 
   const show = useCallback((conversation: Conversation | null) => {
+    if (preview.snapshot()?.surface === 'agent') preview.clear()
     active.current = conversation
     log.current = conversation?.entries ?? []
     nextKey.current = log.current.reduce((next, entry) => Math.max(next, entry.key + 1), 0)
     setEntries(log.current)
     setConversationId(conversation?.id ?? null)
-  }, [])
+  }, [preview])
 
   useEffect(() => {
     let stale = false
@@ -238,6 +241,7 @@ export function useAgent({ engine, engineRoot, projectDir, providerReadiness, pr
       if (!engineRoot || !projectDir || running) {
         return
       }
+      if (preview.snapshot()?.surface === 'agent') preview.clear()
       cancelled.current = false
       const suggest = isSuggest(target)
       const mode: AgentMode = suggest || identify ? 'suggest' : 'edit'
@@ -361,7 +365,9 @@ export function useAgent({ engine, engineRoot, projectDir, providerReadiness, pr
           const events = parser.push(line)
           seen.sessionId = parser.sessionId() ?? seen.sessionId
           emit(events)
-        })
+        }, track && (access ?? settings.access) === 'run'
+          ? { view: preview, surface: 'agent', relayRoot: engineRoot }
+          : undefined)
         if (parser.flush) {
           emit(parser.flush())
         }
@@ -407,7 +413,7 @@ export function useAgent({ engine, engineRoot, projectDir, providerReadiness, pr
             if (cancelled.current) break
             const end = plan.begin(job, label(job))
             const since = Date.now()
-            const result = await engine.run(job.kind === 'record' ? { kind: 'record', scenes: [job.scene] } : job)
+            const result = await engine.run(job.kind === 'record' ? { kind: 'record', scenes: [job.scene] } : job, 'agent')
               .catch(() => undefined)
             const saved = await verifiedVideo(bridge, projectDir, job, since)
             end(!!result?.ok, !!saved, result?.stopped)
@@ -458,7 +464,7 @@ export function useAgent({ engine, engineRoot, projectDir, providerReadiness, pr
       if (!suggest && !draft) onFinished(succeeded, seen.stopped, confirmed)
       return status
     },
-    [engine, engineRoot, projectDir, runner, running, provider, model, settings.effort, settings.access, push, prepare, onFinished],
+    [preview, engine, engineRoot, projectDir, runner, running, provider, model, settings.effort, settings.access, push, prepare, onFinished],
   )
 
   // 아직 저장되지 않은 새 대화도 목록에서 고른 상태로 보이게 한다

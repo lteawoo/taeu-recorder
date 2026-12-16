@@ -1,3 +1,4 @@
+import type { BrowserPreview } from '@/run/browserPreview'
 import { useEffect, useRef, useState } from 'react'
 import type { Preparation, SiteContext } from '@engine/siteKnowledge'
 import { inspectPrompt, parseFinding } from '@/agents/discovery'
@@ -6,7 +7,7 @@ import { joinPath } from '@/lib/paths'
 import { useRunner } from '@/run/useRunner'
 import { engineJson } from './history'
 
-export function useDiscovery(dir: string | null, root: string | null, version: number, dirty: boolean) {
+export function useDiscovery(dir: string | null, root: string | null, version: number, dirty: boolean, preview: BrowserPreview) {
   const runner = useRunner()
   const stopped = useRef(false)
   const [phase, setPhase] = useState<'checking' | 'reading'>()
@@ -42,7 +43,7 @@ export function useDiscovery(dir: string | null, root: string | null, version: n
       }
       const scan = await runner.start({
         program: 'node', cwd: root, args: [joinPath(root, 'src', 'discovery.ts'), dir, 'start', id],
-      }, () => {})
+      }, () => {}, { view: preview, surface: 'setup' })
       const current = await engineJson<SiteContext>(root, 'discovery.ts', dir, 'lookup')
       if (current.preparation?.run !== id) throw new Error()
       let status = scan.code === 0 ? 'done' : 'failed'

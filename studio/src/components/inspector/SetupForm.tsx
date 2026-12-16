@@ -1,3 +1,4 @@
+import { BrowserCard } from '@/components/preview/BrowserCard'
 import { AlertTriangle, KeyRound, LoaderCircle, Save, Sparkles } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { providers } from '@/agents/providers'
@@ -120,6 +121,7 @@ export function SetupForm({ projectDir, site, setup, providerId, providerReadine
 
       <Step index={3} title={t('setup.explore')}>
         <Hint>{t('setup.exploreHint')}</Hint>
+        <BrowserCard surface="setup" />
         <div role="status" data-testid="discovery" data-state={status} className="grid gap-1 rounded-md bg-muted/50 p-2 text-xs leading-relaxed">
           <strong className={status === 'ready' ? 'text-teal-300' : ''}>{t(`discovery.${status}`)}</strong>
           {!phase && report && <>

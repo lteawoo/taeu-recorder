@@ -1,3 +1,4 @@
+import { BrowserCard } from '@/components/preview/BrowserCard'
 import { AgentTaskProgress } from './AgentTaskProgress'
 import type { SceneDraft } from '@/agents/useSceneDraft'
 import { type Workflow, workflowPrompt, workflows } from '@/agents/workflow'
@@ -230,7 +231,8 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
         {agent.entries.map((entry) => entry === pinned ? null : (
           <AgentEntryView key={entry.key} entry={entry} view={view} onApply={onApply} />
         ))}
-        {pending && sceneDraft.phase !== 'request' && (
+        <BrowserCard surface="agent" />
+        {pending && sceneDraft.phase !== 'request'  && (
           <div data-testid="draft-decision" className="sticky bottom-0 grid gap-2 bg-background py-1">
             <span role="status" className="text-xs font-medium text-muted-foreground">
               {sceneDraft.error || (sceneDraft.phase === 'review' && pending.review?.until
