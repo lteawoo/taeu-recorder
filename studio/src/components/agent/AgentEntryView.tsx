@@ -1,3 +1,4 @@
+import { AgentTaskProgress } from './AgentTaskProgress'
 import { Check, CircleAlert, Copy, Wrench } from 'lucide-react'
 import { memo, useState } from 'react'
 import { type AgentTarget, type Suggestion, targetLabel, themeChanges } from '@/agents/target'
@@ -52,7 +53,7 @@ function Suggestions({ entry, view, onApply }: Props & { entry: Extract<AgentEnt
 }
 
 function resultSummary(entry: Extract<AgentEntry, { kind: 'result' }>) {
-  const parts = [t(!entry.ok ? 'run.failed' : entry.draftResult ? 'draft.written' : 'run.done')]
+  const parts = [t(!entry.ok ? 'run.failed' : entry.needsReview ? 'task.check' : entry.draftResult ? 'draft.written' : 'run.done')]
   if (entry.seconds !== undefined) {
     parts.push(formatSeconds(entry.seconds))
   }
@@ -66,6 +67,7 @@ function resultSummary(entry: Extract<AgentEntry, { kind: 'result' }>) {
 }
 
 export const AgentEntryView = memo(function AgentEntryView({ entry, view, onApply }: Props) {
+  if (entry.kind === 'plan') return <AgentTaskProgress plan={entry.plan} />
   if (entry.kind === 'prompt') {
     return (
       <div className="ml-6 grid gap-1 rounded-lg bg-accent px-3 py-2 text-sm whitespace-pre-wrap">
@@ -103,11 +105,11 @@ export const AgentEntryView = memo(function AgentEntryView({ entry, view, onAppl
     )
   }
   if (entry.kind === 'result') {
-    const Icon = entry.ok ? Check : CircleAlert
+    const Icon = entry.ok && !entry.needsReview ? Check : CircleAlert
     return (
       <div className="grid gap-1 border-t pt-2 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
-          <Icon className={entry.ok ? 'size-3.5 text-emerald-300' : 'size-3.5 text-red-300'} />
+          <Icon className={entry.needsReview ? 'size-3.5 text-amber-300' : entry.ok ? 'size-3.5 text-emerald-300' : 'size-3.5 text-red-300'} />
           {resultSummary(entry)}
         </span>
         {!entry.ok && entry.text && <span className="whitespace-pre-wrap text-red-300">{entry.text}</span>}

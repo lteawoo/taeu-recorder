@@ -1,3 +1,4 @@
+import { AgentTaskProgress } from './AgentTaskProgress'
 import type { SceneDraft } from '@/agents/useSceneDraft'
 import { type Workflow, workflowPrompt, workflows } from '@/agents/workflow'
 import { LoaderCircle, MessageSquarePlus, RotateCcw, Send, Square, Target, X } from 'lucide-react'
@@ -58,6 +59,11 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
   const [automatic, setAutomatic] = useState(true)
   const input = useRef<HTMLTextAreaElement>(null)
   const last = agent.lastEdit
+  const latest = agent.entries.findLast(entry => entry.kind === 'plan' || entry.kind === 'prompt')
+  const pinned = !intent && latest?.kind === 'plan' ? latest : undefined
+  const [settingsFor, setSettingsFor] = useState<string>()
+  const planKey = agent.conversationId + '-' + pinned?.key
+  const compact = pinned && settingsFor !== planKey
   const task = target || intent ? '' : workflow
   useEffect(() => {
     if (sceneDraft.focusKey) input.current?.focus()
@@ -96,7 +102,13 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="grid min-w-0 shrink-0 gap-2 border-b p-3">
+      <div className="grid max-h-[min(36vh,21rem)] min-h-12 min-w-0 gap-2 overflow-y-auto border-b p-3 [@media(max-height:760px)]:gap-1 [@media(max-height:760px)]:py-1">
+        {pinned && <button type="button" aria-expanded={!compact} onClick={() => setSettingsFor(compact ? planKey : undefined)}
+          className="flex items-center justify-between gap-2 rounded text-xs text-muted-foreground hover:text-foreground">
+          <span className="truncate">{provider.label} · {t(`agent.access.${settings.access}`)}</span>
+          <span className="shrink-0">{t('task.settings')} {compact ? '⌄' : '⌃'}</span>
+        </button>}
+        {!compact && <>
         <div className="flex min-w-0 gap-2">
           <Field label="CLI" className="min-w-0 flex-1">
             <Select disabled={blocked || agent.running} value={settings.providerId} onValueChange={(providerId) => update({ providerId })}>
@@ -167,6 +179,7 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
             </SelectContent>
           </Select>
         </Field>}
+        </>}
         {(intent || settings.access === 'files') && !provider.capabilities.filesOnlyEdit && (
           <p className="text-xs leading-5 text-amber-200/90">{t('agent.access.filesUnrestrictedWarning', { name: provider.label })}</p>
         )}
@@ -175,7 +188,7 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
             {provider.capabilities.restrictRunToEngine ? t('agent.access.warning') : t('agent.access.runUnrestrictedWarning', { name: provider.label })}
           </p>
         )}
-        <Field label={t('agent.conversation')} className="min-w-0">
+        {!compact && <Field label={t('agent.conversation')} className="min-w-0">
           <Select
             value={agent.conversationId ?? NEW_CONVERSATION}
             disabled={agent.running || !!pending}
@@ -202,16 +215,19 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
               ))}
             </SelectContent>
           </Select>
-        </Field>
+        </Field>}
       </div>
+      {pinned && <div className="mx-3 mt-2 shrink-0">
+        <AgentTaskProgress key={planKey} plan={pinned.plan} />
+      </div>}
 
-      <div ref={scroller} data-testid="agent-entries" className="grid min-h-0 flex-1 content-start gap-2.5 overflow-y-auto p-3">
+      <div ref={scroller} data-testid="agent-entries" className="grid min-h-20 flex-1 content-start gap-2.5 overflow-y-auto p-3">
         {!intent && agent.entries.length === 0 && (
           <p className="text-xs leading-5 text-muted-foreground">
             {t('agent.intro')}
           </p>
         )}
-        {agent.entries.map((entry) => (
+        {agent.entries.map((entry) => entry === pinned ? null : (
           <AgentEntryView key={entry.key} entry={entry} view={view} onApply={onApply} />
         ))}
         {pending && sceneDraft.phase !== 'request' && (
@@ -240,7 +256,7 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
         {agent.running && !pending && <LoaderCircle className="size-4 animate-spin text-sky-300" aria-label={t('common.running')} />}
       </div>
 
-      <div className="grid shrink-0 gap-2 border-t p-3">
+      <div className="grid shrink-0 gap-2 border-t p-3 [@media(max-height:760px)]:gap-1 [@media(max-height:760px)]:py-1">
         <div data-testid="agent-target" className="flex min-h-6 items-center gap-1.5 text-xs">
           <Target className="size-3.5 shrink-0 text-sky-300" />
           {pending ? <span className="truncate rounded-md bg-accent px-2 py-0.5 font-medium">{pending.previous || t('draft.new')}</span> : scoped || lostPlayhead ? (
@@ -284,7 +300,7 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
         <Textarea
           ref={input} data-testid="agent-prompt" aria-label={t('agent.request')}
           rows={3}
-          className="max-h-48 min-h-20 resize-none"
+          className="max-h-48 min-h-20 resize-none [@media(max-height:760px)]:h-12 [@media(max-height:760px)]:min-h-12"
           placeholder={pending?.workspace ? t('draft.followUp') : pending ? t('draft.placeholder') : placeholder(scoped)}
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}

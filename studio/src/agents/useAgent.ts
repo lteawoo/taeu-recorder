@@ -1,3 +1,7 @@
+import type { EngineState } from '@/run/useEngine'
+import { createPlan, planInstruction, studioInstruction, type Plan, type Command } from './taskPlan'
+import { verifiedVideo, observeCommands } from './taskEvidence'
+import { historyCommand, type Comparison } from '@/project/history'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type AgentMode, type Conversation, type EditRun, type ConversationSummary, listConversations, loadConversation, newConversation, saveConversation, summarize } from '@/agents/conversations'
 import { type AgentEvent, type AgentOption, type AgentProvider, DEFAULT_EFFORT, DEFAULT_MODEL, providers } from '@/agents/providers'
@@ -19,9 +23,9 @@ export interface AgentSettings {
   access: AgentAccess
 }
 
-type Extra = { kind: 'prompt'; text: string; target: string | null } | { kind: 'suggestions'; target: AgentTarget; items: Suggestion[] }
+type Extra = { kind: 'plan'; plan: Plan } | { kind: 'prompt'; text: string; target: string | null } | { kind: 'suggestions'; target: AgentTarget; items: Suggestion[] }
 
-export type AgentEntry = { key: number; draftResult?: boolean } & (AgentEvent | Extra)
+export type AgentEntry = { key: number; draftResult?: boolean; needsReview?: boolean } & (AgentEvent | Extra)
 
 export interface AgentRequest {
   identify?: { dir: string; images: string[]; result: (text: string) => void }
@@ -39,6 +43,7 @@ export interface AgentRequest {
 }
 
 interface Options {
+  engine: Pick<EngineState, 'run' | 'stop'>
   engineRoot: string | null
   projectDir: string | null
   /** 환경 점검에서 읽은 프로바이더별 설치·로그인 상태 */
@@ -46,7 +51,7 @@ interface Options {
   /** 파일을 고치게 하기 전에 저장하지 않은 편집을 디스크에 맞춘다. false면 실행하지 않는다 */
   prepare: (review?: boolean) => Promise<string | false>
   /** 파일을 고치는 실행이 끝났을 때 */
-  onFinished: (ok: boolean, stopped: boolean) => void
+  onFinished: (ok: boolean, stopped: boolean, confirmed: boolean) => void
 }
 
 const STORAGE_KEY = 'studio.agent'
@@ -106,8 +111,11 @@ function discoverProviderModels(provider: AgentProvider, cwd: string): Promise<A
   })
 }
 
-export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, onFinished }: Options) {
+export function useAgent({ engine, engineRoot, projectDir, providerReadiness, prepare, onFinished }: Options) {
   const runner = useRunner()
+  const cancelled = useRef(false)
+  const [finishing, setFinishing] = useState(false)
+  const running = runner.running || finishing
   const [settings, setSettings] = useState(loadSettings)
   const [entries, setEntries] = useState<AgentEntry[]>([])
   const [conversationId, setConversationId] = useState<string | null>(null)
@@ -177,7 +185,9 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
       return
     }
     const keyed = events.map((event) => ({ ...event, key: nextKey.current++, ...(draftResult && event.kind === 'result' ? { draftResult: true } : {}) }))
+    const live = log.current.find(entry => entry.kind === 'plan' && !entry.plan.outcome)
     log.current = [...log.current, ...keyed].slice(-MAX_ENTRIES)
+    if (live && !log.current.includes(live)) log.current[0] = live
     setEntries(log.current)
   }, [])
 
@@ -210,7 +220,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
 
   const open = useCallback(
     async (id: string) => {
-      if (!projectDir || runner.running) {
+      if (!projectDir || running) {
         return
       }
       const conversation = await loadConversation(projectDir, id)
@@ -218,14 +228,15 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         show(conversation)
       }
     },
-    [projectDir, runner.running, show],
+    [projectDir, running, show],
   )
 
   const run = useCallback(
     async ({ identify, request, prompt, target, targetLabel, timelineTarget, access, review, draft }: AgentRequest) => {
-      if (!engineRoot || !projectDir || runner.running) {
+      if (!engineRoot || !projectDir || running) {
         return
       }
+      cancelled.current = false
       const suggest = isSuggest(target)
       const mode: AgentMode = suggest || identify ? 'suggest' : 'edit'
       const conversation = active.current ?? newConversation(provider.id, request)
@@ -261,6 +272,41 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
       let failed = false
       let sawResult = false
       const parser = provider.createParser()
+      let key: number | undefined
+      let checkpoint: ReturnType<typeof setTimeout> | undefined
+      let writing = Promise.resolve()
+      const track = mode === 'edit' && !draft
+      const studio = track && provider.id === 'codex' && /^Mac/.test(navigator.platform) &&
+        access === undefined && settings.access === 'run'
+      const instructions = studio ? planInstruction + '\n' + studioInstruction : planInstruction
+      const label = (command: Command) => command.kind === 'record' ? t('task.record', { scene: command.scene }) : t('task.render')
+      const compareEdits = () => {
+        let comparison: Promise<Comparison | null> | undefined
+        return async (file: string) => {
+          if (!prepared) return false
+          comparison ??= historyCommand<Comparison>(engineRoot, projectDir, 'compare', prepared).catch(() => null)
+          return (await comparison)?.changes?.some(change => change.name === file && change.current !== null) ?? false
+        }
+      }
+      const plan = createPlan(value => {
+        if (active.current !== conversation) return
+        if (key === undefined || !log.current.some(entry => entry.key === key)) {
+          key = nextKey.current
+          push([{ kind: 'plan', plan: value }])
+        } else {
+          log.current = log.current.map(entry => entry.key === key ? { ...entry, kind: 'plan' as const, plan: value } : entry)
+          setEntries(log.current)
+        }
+        if (!value.outcome && !checkpoint) {
+          checkpoint = setTimeout(() => {
+            checkpoint = undefined
+            const snapshot = { ...conversation, entries: log.current }
+            writing = writing.then(() => saveConversation(projectDir, snapshot)).catch(() => {})
+          }, 800)
+        }
+      }, studio)
+      let checking = Promise.resolve()
+      const checkCommands = track ? observeCommands(parser, plan, cwd, bridge, label) : undefined
       const emit = (rawEvents: AgentEvent[]) => {
         const events = rawEvents.map(charge)
         failed ||= events.some((event) => event.kind === 'result' && !event.ok)
@@ -273,7 +319,15 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
           return
         }
         if (!suggest) {
-          push(events, !!draft)
+          push(track ? events.flatMap((event): AgentEvent[] => {
+            if (event.kind === 'result' && event.ok && event.text.includes('@tvr-plan ')) {
+              return [{ ...event, text: plan.text(event.text, true) }]
+            }
+            if (event.kind !== 'text') return [event]
+            const text = plan.text(event.text)
+            if (event.text.includes('@tvr-plan ')) checking = checking.then(() => plan.checkEdits(compareEdits()))
+            return text.trim() ? [{ ...event, text }] : []
+          }) : events, !!draft)
           return
         }
         // 답은 후보 목록(JSON)이라 글로 보여 주지 않고 고를 수 있는 카드로 바꾼다
@@ -289,7 +343,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
       }
       setRunningTarget(timelineTarget ?? null)
       try {
-        const command = provider.buildCommand({ images: identify?.images, mode, access: access ?? settings.access, prompt, model, effort: provider.efforts ? settings.effort : null, projectDir: cwd, engineRoot, sessionId: resumed })
+        const command = provider.buildCommand({ images: identify?.images, mode, access: access ?? settings.access, prompt: track ? instructions + '\n\n' + prompt : prompt, model, effort: provider.efforts ? settings.effort : null, projectDir: cwd, engineRoot, sessionId: resumed })
         const outcome = await runner.start({ ...command, cwd }, (line) => {
           const events = parser.push(line)
           seen.sessionId = parser.sessionId() ?? seen.sessionId
@@ -312,6 +366,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
           { kind: 'info', text: t('agent.notStarted', { name: provider.label }) },
         ])
       } finally {
+        setFinishing(true)
         setRunningTarget(null)
       }
       if (conversation.providerId !== provider.id) {
@@ -327,7 +382,56 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         conversation.sessionCost[mode] = 0
         push([{ kind: 'error', text: t('agent.resumeFailed') }])
       }
+      if (checkCommands) {
+        await checkCommands()
+        await checking
+      }
+      const jobs = plan.jobs()
+      if (jobs.length && succeeded && sawResult && !cancelled.current && active.current === conversation) {
+        const list = jobs.map(label).join('\n')
+        if (window.confirm(t('task.confirmStudio', { list }))) {
+          for (const job of jobs) {
+            if (cancelled.current) break
+            const end = plan.begin(job, label(job))
+            const since = Date.now()
+            const result = await engine.run(job.kind === 'record' ? { kind: 'record', scenes: [job.scene] } : job)
+              .catch(() => undefined)
+            const saved = await verifiedVideo(bridge, projectDir, job, since)
+            end(!!result?.ok, !!saved, result?.stopped)
+            if (saved) push([{ kind: 'info', text: t('task.output', { path: saved }) }])
+            if (!result?.stopped && (!result?.ok || !saved)) {
+              push([{ kind: 'error', text: label(job) + ' · ' + t(result?.ok ? 'task.unverified' : 'task.failed') }])
+            }
+            if (result?.stopped) cancelled.current = true
+            if (!result?.ok || !saved) {
+              succeeded = false
+              break
+            }
+          }
+        } else {
+          cancelled.current = true
+        }
+        if (cancelled.current) push([{ kind: 'info', text: t('run.stopped') }])
+      }
+      seen.stopped ||= cancelled.current
       const status: EditRun['status'] = seen.stopped ? 'stopped' : succeeded ? 'done' : 'failed'
+      let confirmed = true
+      if (checkCommands) {
+        confirmed = await plan.finish(status, compareEdits())
+        clearTimeout(checkpoint)
+        await writing
+      }
+      if (!confirmed) {
+        for (let i = log.current.length - 1; i >= 0; i--) {
+          const entry = log.current[i]
+          if (entry.kind === 'prompt') break
+          if (entry.kind === 'result' && entry.ok) {
+            log.current = log.current.with(i, { ...entry, needsReview: true })
+            setEntries(log.current)
+            break
+          }
+        }
+      }
       if (!suggest) conversation.lastEdit = { status, request, draftId: draft?.id, snapshot: prepared }
       conversation.updatedAt = new Date().toISOString()
       conversation.entries = log.current
@@ -337,10 +441,11 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
       } catch (error) {
         push([{ kind: 'error', text: t('agent.saveConversationFailed', { error: error instanceof Error ? error.message : String(error) }) }])
       }
-      if (!suggest && !draft) onFinished(succeeded, seen.stopped)
+      setFinishing(false)
+      if (!suggest && !draft) onFinished(succeeded, seen.stopped, confirmed)
       return status
     },
-    [engineRoot, projectDir, runner, provider, model, settings.effort, settings.access, push, prepare, onFinished],
+    [engine, engineRoot, projectDir, runner, running, provider, model, settings.effort, settings.access, push, prepare, onFinished],
   )
 
   // 아직 저장되지 않은 새 대화도 목록에서 고른 상태로 보이게 한다
@@ -370,14 +475,18 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
     },
     conversationId,
     conversations,
-    running: runner.running,
+    running,
     runningTarget,
     update,
     run,
-    stop: runner.stop,
+    stop: () => {
+      cancelled.current = true
+      if (finishing) engine.stop()
+      else runner.stop()
+    },
     open,
     startNew: () => {
-      if (!runner.running) {
+      if (!running) {
         show(null)
       }
     },
