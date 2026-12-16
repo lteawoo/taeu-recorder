@@ -85,3 +85,44 @@ it('exposes start and finish independent of the provider chat log', () => {
     assert.deepEqual(ends, [false])
   }
 })
+
+it('checks fresh video and metadata together for both render and scene recording', async () => {
+  const { newOutput } = await import('../src/agents/taskEvidence.ts')
+  const video = { size: 200, modifiedMs: 100 }
+  const metadata = { video, version: 1, duration: 1, segments: [{ kind: 'scene', scene: 'search', start: 0, duration: 1, overlap: 0 }] }
+  const files = {
+    async fileStamp() { return video },
+    async readText(file: string) {
+      if (file === '/demo/project.yml') return 'name: hello'
+      if (file === '/demo/out/hello.timeline.json') return JSON.stringify(metadata)
+      if (file === '/demo/.takes/search/take.json') return JSON.stringify({ recordedAt: new Date(100).toISOString(), duration: 2 })
+      throw Error('Missing')
+    },
+  }
+  for (const command of [{ kind: 'record', scene: 'search' }, { kind: 'render' }] as const) {
+    assert.equal(await newOutput(files, '/demo', command, 90), true)
+    assert.equal(await newOutput(files, '/demo', command, 110), false)
+    assert.equal(await newOutput(files, '/other', command, 90), false)
+  }
+  metadata.video = { ...video, size: 201 }
+  assert.equal(await newOutput(files, '/demo', { kind: 'render' }, 90), false)
+})
+
+it('does not turn a failed command into success on turn completion or duplicate command events', async () => {
+  const { observeCommands } = await import('../src/agents/taskEvidence.ts')
+  const parser = createCodexParser()
+  const f = fixture()
+  const finish = observeCommands(parser, f.plan, '/demo', {
+    async fileStamp() { return { modifiedMs: Date.now(), size: 400 } },
+    async readText() { return JSON.stringify({ recordedAt: new Date().toISOString(), duration: 2 }) },
+  }, () => 'Record')
+  const item = { id: 'x', type: 'command_execution', command: 'tvr record . search' }
+  parser.push(JSON.stringify({ type: 'item.started', item }))
+  parser.push(JSON.stringify({ type: 'item.completed', item: { ...item, exit_code: 1 } }))
+  parser.push(JSON.stringify({ type: 'turn.completed' }))
+  await finish()
+  assert.equal(await f.plan.finish('done', async () => false), false)
+  assert.equal(f.value.tasks[0].status, 'failed')
+  assert.equal(f.value.tasks[0].attempts, 1)
+  assert.equal(f.value.tasks[0].saved, true)
+})

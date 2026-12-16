@@ -131,13 +131,15 @@ export function createPlan(publish: (plan: Plan) => void) {
       }
     },
     async finish(outcome: Outcome, changed: (file: string) => Promise<boolean>) {
-      if (!tasks.length) return
+      if (!tasks.length) return true
       const checked = await Promise.all(tasks.map(async task => {
         if (task.kind === 'edit' && task.file && (task.status === 'unverified' || task.status === 'running') &&
             await changed(task.file)) return { ...task, status: 'completed' as const }
         return task
       }))
-      publish(settled(checked, outcome))
+      const result = settled(checked, outcome)
+      publish(result)
+      return result.tasks.every(t => t.status === 'completed')
     },
   }
 }

@@ -1,3 +1,4 @@
+import { restorePlan } from './taskPlan'
 import type { AgentEntry } from '@/agents/useAgent'
 import { bridge } from '@/bridge'
 import { clip } from '@/lib/format'
@@ -79,7 +80,11 @@ export async function loadConversation(projectDir: string, id: string): Promise<
       sessions: { edit: raw.sessions?.edit ?? null, suggest: raw.sessions?.suggest ?? null },
       sessionCost: { edit: raw.sessionCost?.edit ?? 0, suggest: raw.sessionCost?.suggest ?? 0 },
       costUsd: typeof raw.costUsd === 'number' ? raw.costUsd : 0,
-      entries: raw.entries,
+      entries: raw.entries.flatMap((entry): AgentEntry[] => {
+        if (!entry || entry.kind !== 'plan') return entry ? [entry] : []
+        const plan = restorePlan(entry.plan)
+        return plan ? [{ ...entry, plan }] : []
+      }),
     }
   } catch {
     return null

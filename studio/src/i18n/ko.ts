@@ -1,6 +1,23 @@
 import type { en } from './en'
 
 export const ko: Record<keyof typeof en, string> = {
+  'task.record': '{scene} 촬영',
+  'task.render': '영상 합성',
+  'task.pending': '대기',
+  'task.running': '진행 중',
+  'task.completed': '완료',
+  'task.failed': '실패',
+  'task.blocked': '조치 필요',
+  'task.skipped': '건너뜀',
+  'task.stopped': '중단됨',
+  'task.unverified': '미확인',
+  'task.retry': '재시도 {n}회',
+  'task.saved': '파일 저장됨 · 명령 실패',
+  'task.complete': '모든 작업 완료',
+  'task.check': '결과 확인 필요',
+  'task.progress': '작업 진행 상황',
+  'task.count': '{done}/{total} 완료',
+  'task.settings': '설정',
   'draft.identifying': '선택 대상 확인 중',
   'draft.confirm': '수정 대상 확인',
   'frame.identify': '대상 확인',

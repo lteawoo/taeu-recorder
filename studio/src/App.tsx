@@ -254,14 +254,14 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     }
   }, [refreshFiles, announce])
 
-  const onAgentFinished = useCallback((ok: boolean, stopped: boolean) => {
+  const onAgentFinished = useCallback((ok: boolean, stopped: boolean, confirmed: boolean) => {
     void project.reload()
     refreshFiles()
     refreshPreview()
     if (stopped) { setCompletion(t('run.stopped')); return }
     if (dir && engineRoot && snapshotId.current) {
       void historyCommand<number>(engineRoot, dir, 'count', snapshotId.current)
-        .then((result) => announce(t(ok ? 'history.aiDone' : 'history.aiFailed', { count: result })))
+        .then((result) => announce(t(!ok ? 'history.aiFailed' : confirmed ? 'history.aiDone' : 'task.check', { count: result })))
         .catch(() => announce(t('history.error')))
     }
   }, [project.reload, refreshFiles, dir, engineRoot, announce])
