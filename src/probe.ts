@@ -1,3 +1,4 @@
+import { observe } from './siteKnowledge.ts'
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Page } from 'playwright-core'
@@ -191,6 +192,13 @@ export async function probe(project: Project, options: ProbeOptions): Promise<bo
       }
     }
 
+    if (!failure && options.save) {
+      try {
+        const visual = await page.locator('canvas,video,iframe,img,svg').count()
+        observe(project, { kind: 'screen', name: options.save, actions: options.actions.map(a => a.kind).slice(0, 50),
+          surface: visual ? snapshot.trim() ? 'mixed' : 'visual' : 'elements' })
+      } catch { console.warn('Could not cache screen observation') }
+    }
     const lines = snapshot.split('\n')
     console.log(
       lines.length > SNAPSHOT_LINES
