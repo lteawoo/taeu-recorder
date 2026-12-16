@@ -4,7 +4,7 @@ import { SceneDraftPanel } from '@/components/preview/SceneDraftPanel'
 import { Button } from '@/components/ui/button'
 import { Library } from '@/components/Library'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { explorePrompt } from '@/agents/prompts'
+import { useDiscovery } from '@/project/useDiscovery'
 import type { AgentTarget, Suggestion } from '@/agents/target'
 import { useAgent } from '@/agents/useAgent'
 import { bridge, isTauri } from '@/bridge'
@@ -165,7 +165,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     scanFiles()
     bumpFiles()
   }, [scanFiles])
-  const setup = useSiteSetup(dir, filesKey)
+  const discovery = useDiscovery(dir, engineRoot, filesKey, project.dirty)
+  const setup = { ...useSiteSetup(dir, filesKey), discovery }
   const { view } = project
   useEffect(() => {
     if (!dir || !project.ready || project.dir !== dir) return
@@ -304,7 +305,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     return () => window.removeEventListener('keydown', keyDown)
   }, [handleHistory, historyEnabled])
 
-  const busy = savingSnapshot || engine.running || agent.running || copier.running || !!sceneDraft.pending || sceneDraft.working
+  const busy = !!discovery.phase || savingSnapshot || engine.running || agent.running || copier.running || !!sceneDraft.pending || sceneDraft.working
 
   useEffect(() => {
     const result = engine.lastResult
@@ -418,14 +419,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   }
 
   const explore = () => {
-    if (!view) {
-      return
-    }
-    setAsked(null)
-    setWholeProject(true)
-    setTab('agent')
-    agent.startNew()
-    void agent.run({ request: t('app.exploreRequest'), prompt: explorePrompt(view.site), target: null, targetLabel: t('app.exploreTarget'), access: 'run' })
+    if (view && !busy) void discovery.inspect(agent.provider, agent.model, prepare)
   }
 
   const startNew = () => {
@@ -753,7 +747,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             }}
             onApply={(to, suggestion) => { if (!sceneDraft.pending) apply(to, suggestion) }}
             agent={agent}
-            agentBlocked={engine.running || savingSnapshot || sceneDraft.working || !!review}
+            agentBlocked={!!discovery.phase || engine.running || savingSnapshot || sceneDraft.working || !!review}
             projectDir={dir}
             setup={setup}
             providerReadiness={providerReadiness}

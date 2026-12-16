@@ -22,10 +22,10 @@ export const finding = z.object({
 })
 const index = z.object({
   scope: key, at: z.number(), run: z.string().uuid(),
-  status: z.enum(['checking', 'ready', 'partial', 'login', 'expired', 'denied', 'failed', 'stopped']),
+  status: z.enum(['checking', 'ready', 'partial', 'login', 'expired', 'denied', 'failed', 'quota', 'stopped']),
   access: z.enum(['unknown', 'open', 'session', 'authenticated']),
   surface: item.shape.surface, scroll: z.boolean(), changed: z.boolean(), blocked: z.boolean(),
-  hints: finding.shape.hints,
+  hints: finding.shape.hints, evidence: key.optional(),
 })
 export type Preparation = z.infer<typeof index>
 export type SiteContext = { preparation?: Preparation; count: number; matches: Omit<Observation, 'scope' | 'hash'>[] }
@@ -51,9 +51,20 @@ export function savePreparation(p: Project, data: Preparation) {
   write(p, 'index.json', index.parse(data))
 }
 
+export function initialHash(p: Project) {
+  const dir = path.join(p.dir, '.probe', 'initial')
+  return digest(fileHash(path.join(dir, 'start.png')) + fileHash(path.join(dir, 'start.yml')))
+}
+
 export function preparation(p: Project) {
   const data = index.safeParse(read(path.join(folder(p), 'index.json')))
-  if (data.success && data.data.scope === scope(p)) return data.data
+  if (!data.success || data.data.scope !== scope(p)) return
+  if (['partial', 'ready'].includes(data.data.status)) {
+    try {
+      if (data.data.evidence !== initialHash(p)) return
+    } catch { return }
+  }
+  return data.data
 }
 
 export function observe(p: Project, entry: Omit<Observation, 'scope' | 'at' | 'hash'>) {

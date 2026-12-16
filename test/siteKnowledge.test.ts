@@ -1,6 +1,7 @@
+import { draftEvidence, startDraft } from '../src/sceneDraft.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { loadProject } from '../src/project.ts'
@@ -45,4 +46,24 @@ test('Korean screen labels select relevant evidence and a replaced capture inval
   assert.equal(lookup(p, 'private').matches.length, 0)
   writeFileSync(image, 'second')
   assert.equal(lookup(p, 'purchase').matches.length, 0)
+})
+
+
+test('a draft receives only relevant verified screen artifacts', t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'draft-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  writeFileSync(path.join(dir, 'project.yml'), 'name: demo\nsite: https://example.test/\ntimeline: [{scene: main}]')
+  const p = loadProject(dir)
+  const screens = path.join(dir, '.probe/screens')
+  mkdirSync(screens, { recursive: true })
+  for (const name of ['checkout', 'help']) {
+    writeFileSync(path.join(screens, name + '.yml'), '- button "Next"')
+    writeFileSync(path.join(screens, name + '.png'), 'capture')
+    observe(p, { name, kind: 'screen', surface: 'elements', actions: [] })
+  }
+  const draft = startDraft(dir, 1)
+  const data = draftEvidence(dir, draft.id, 'show checkout')
+  assert.equal(data.matches.length, 1)
+  assert.deepEqual(readdirSync(path.join(draft.dir, '.probe/screens')).sort(), ['checkout.png', 'checkout.yml'])
+  assert.equal(existsSync(path.join(draft.dir, '.auth')), false)
 })

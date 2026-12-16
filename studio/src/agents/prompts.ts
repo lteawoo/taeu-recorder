@@ -19,13 +19,13 @@ export function systemPrompt(engineRoot: string, projectDir: string, access: Age
     'This working folder is a taeu-recorder project. It records scripted browser actions to make product demo videos.',
     `First read ${engineRoot.replace(/\\/g, '/')}/docs/guide.md to learn the project format and what a scene can do. If the project has site.md (site notes), read that too.`,
     'Covers, the section label, captions and the theme are edited in project.yml. What happens on screen is edited in scenes/*.ts.',
-    'Find buttons and inputs by the role and name visible on the page (getByRole, getByLabel). Never invent a name you have not seen.',
+    'For canvas and WebGL, inspect the saved image and observed input clues. Do not assume a DOM selector exists inside the canvas. Distinguish a visible instruction from tested controls. Find HTML buttons and inputs by the role and name visible on the page (getByRole, getByLabel). Never invent a name you have not seen.',
     'Follow the directing defaults in docs/guide.md unless the user asks for a different effect or zoom level.',
   ]
   if (access === 'files') {
     return [
       ...common,
-      'You cannot run commands. Base element names only on site.md, .probe/screens/*.yml, and the failure record .takes/<scene>/failed.yml.',
+      'You cannot run commands. Base element names only on site.md, relevant saved evidence supplied for this request, and the failure record .takes/<scene>/failed.yml.',
       'Where you had to guess without evidence, list those places separately in your reply so the user can record and check them.',
       replyLanguage(),
     ].join('\n')
@@ -43,7 +43,7 @@ export function systemPrompt(engineRoot: string, projectDir: string, access: Age
     'Open captures (.probe/*.png, frames.png, failed.png) with Read and look at them.',
     '',
     'When you write or change a scene:',
-    '1. If you have not seen that screen, look at it with probe first.',
+    '1. For missing or changed evidence only, probe the requested path with --save <short-english-topic>. Reuse the name on refresh. Never include user data in names. Do not probe merely to repeat an observation.',
     '2. Edit the scene file, then record that scene only.',
     '3. If it fails, read the error and failed.png / failed.yml and fix it. If it succeeds, check the zoom and highlight positions and the flow with frames.',
     '4. Re-record the same scene at most five times. If it still fails, stop and report what is blocking you.',
@@ -53,20 +53,6 @@ export function systemPrompt(engineRoot: string, projectDir: string, access: Age
     '- If a sign-in screen blocks you, do not try to sign in. Report that the sign-in needs to be saved in the Setup tab.',
     '- Do not leave the site you were asked about.',
     '- When you finish, report what you verified and what you could not, separately.',
-    replyLanguage(),
-  ].join('\n')
-}
-
-/** 준비 단계의 "AI로 살펴보기"가 보내는 요청 */
-export function explorePrompt(site: string): string {
-  return [
-    `Explore the site this project will record and lay the groundwork. Start address: ${site}`,
-    '',
-    '1. Open the start screen with probe, then open the main menus and screens one by one (eight screens at most). Keep each with --save <english-name>.',
-    '2. Read only. Do not press buttons that change data; just list them.',
-    '3. If probe reports that the whole window scrolls, add a rule to capture.css in project.yml that moves scrolling into an inner container. Then take a zoomed capture with --zoom and check by eye that the highlight ring sits exactly on its target. Do the same check even when the window does not scroll, and fix capture.css if the ring is off.',
-    '4. Write site.md. Include: the list of screens (name, address, how to get there), the role and name of the main buttons and inputs on each screen, how to tell loading has finished, where new windows or dialogs appear, the buttons that change data, and whether you corrected zoom.',
-    'If site.md already exists, do not replace it; change only what differs. Leave notes the user wrote as they are.',
     replyLanguage(),
   ].join('\n')
 }

@@ -1,7 +1,9 @@
+import type { SiteContext } from '@engine/siteKnowledge'
+import { requestContext } from './discovery'
 import type { EngineState } from '@/run/useEngine'
 import { createPlan, planInstruction, studioInstruction, type Plan, type Command } from './taskPlan'
 import { verifiedVideo, observeCommands } from './taskEvidence'
-import { historyCommand, type Comparison } from '@/project/history'
+import { engineJson, historyCommand, type Comparison } from '@/project/history'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type AgentMode, type Conversation, type EditRun, type ConversationSummary, listConversations, loadConversation, newConversation, saveConversation, summarize } from '@/agents/conversations'
 import { type AgentEvent, type AgentOption, type AgentProvider, DEFAULT_EFFORT, DEFAULT_MODEL, providers } from '@/agents/providers'
@@ -343,6 +345,17 @@ export function useAgent({ engine, engineRoot, projectDir, providerReadiness, pr
       }
       setRunningTarget(timelineTarget ?? null)
       try {
+        if (mode === 'edit') {
+          setFinishing(true)
+          const terms = request.slice(0, 2000)
+          const context = await (draft
+            ? engineJson<SiteContext>(engineRoot, 'sceneDraft.ts', 'evidence', projectDir, draft.id, terms)
+            : engineJson<SiteContext>(engineRoot, 'discovery.ts', projectDir, 'lookup', terms)
+          ).catch(() => null)
+          setFinishing(false)
+          if (context) prompt = requestContext(context) + '\n\n' + prompt
+          if (cancelled.current) throw new Error(t('run.stopped'))
+        }
         const command = provider.buildCommand({ images: identify?.images, mode, access: access ?? settings.access, prompt: track ? instructions + '\n\n' + prompt : prompt, model, effort: provider.efforts ? settings.effort : null, projectDir: cwd, engineRoot, sessionId: resumed })
         const outcome = await runner.start({ ...command, cwd }, (line) => {
           const events = parser.push(line)

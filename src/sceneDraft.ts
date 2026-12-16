@@ -1,4 +1,4 @@
-import { rememberScene } from './siteKnowledge.ts'
+import { lookup, rememberScene } from './siteKnowledge.ts'
 import { ffmpeg } from './ffmpeg.ts'
 import { region, withDisplayText } from './displayText.ts'
 import path from 'node:path'
@@ -59,6 +59,24 @@ function location(root: string, id: string, create = false) {
 interface Base { index: number; previous: string; snapshot: string; version: string }
 function version(root: string, previous: string) {
   return digest(root, [store, ...(previous ? sceneFiles(previous) : [])])
+}
+
+export function draftEvidence(root: string, id: string, request: string) {
+  const dir = folder(location(root, id), 'project')
+  const data = lookup(loadProject(root), request)
+  const files: string[] = []
+  if (data.preparation && ['ready', 'partial'].includes(data.preparation.status)) files.push('initial/start')
+  for (const entry of data.matches) {
+    if (entry.kind === 'screen') files.push('screens/' + entry.name)
+  }
+  for (const file of files) {
+    const [subdir, name] = file.split('/')
+    const dest = folder(folder(dir, '.probe', true), subdir, true)
+    for (const ext of ['.png', '.yml']) {
+      copyFileSync(local(root, '.probe/' + file + ext), local(dest, name + ext))
+    }
+  }
+  return data
 }
 
 export function startDraft(root: string, index: number, previous = '') {
@@ -235,6 +253,7 @@ if (import.meta.main) {
         console.log('true')
         break
       }
+      case 'evidence': console.log(JSON.stringify(draftEvidence(root, id, arg))); break
       case 'start': console.log(JSON.stringify(startDraft(root, Number(id), arg))); break
       case 'inspect': {
         const result = inspectDraft(root, id)

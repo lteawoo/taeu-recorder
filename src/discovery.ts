@@ -3,7 +3,7 @@ import path from 'node:path'
 import { launchBrowser } from './browser.ts'
 import { loadProject, type Project } from './project.ts'
 import { detectAuthRequired, storageStateOf } from './session.ts'
-import { finding, lookup, preparation, savePreparation, scope, type Preparation } from './siteKnowledge.ts'
+import { finding, initialHash, lookup, preparation, savePreparation, scope, type Preparation } from './siteKnowledge.ts'
 
 async function inspect(p: Project, state: Preparation) {
   if (!p.site || !/^(https?|file):\/\//i.test(p.site)) throw new Error('Missing site')
@@ -64,6 +64,7 @@ async function inspect(p: Project, state: Preparation) {
     state.changed = !before.equals(image)
     writeFileSync(path.join(dir,'start.png'), image, {mode:0o600})
     writeFileSync(path.join(dir,'start.yml'), await page.locator('body').ariaSnapshot(), {mode:0o600})
+    state.evidence = initialHash(p)
     state.status = 'partial'
   } finally {
     await browser.close()
@@ -74,26 +75,32 @@ const [dir, command, run, result, raw] = process.argv.slice(2)
 const project = loadProject(dir)
 if (command === 'lookup') {
   console.log(JSON.stringify(lookup(project, run ?? '')))
-} else if (command === 'start') {
+} else if (command === 'begin' || command === 'start') {
   const state: Preparation = {
     run, scope: scope(project), at: Date.now(), status: 'checking', access: 'unknown',
     surface: 'unknown', hints: [], scroll: false, changed: false, blocked: false,
   }
   savePreparation(project, state)
-  try {
-    await inspect(project, state)
-  } catch {
-    state.status = 'failed'
-    process.exitCode = 1
-  } finally {
-    if (preparation(project)?.run === run) savePreparation(project, state)
+  if (command === 'begin') {
+    console.log('true')
+  } else {
+    try {
+      await inspect(project, state)
+    } catch {
+      state.status = 'failed'
+      process.exitCode = 1
+    } finally {
+      if (preparation(project)?.run === run) savePreparation(project, state)
+    }
   }
 } else if (command === 'finish') {
   const state = preparation(project)
   if (!state || state.run !== run) throw new Error('Preparation changed')
-  if (result === 'stopped' || result === 'failed') state.status = result
+  if (result === 'stopped' || result === 'failed' || result === 'quota') state.status = result
   else if (state.status === 'partial') {
-    const parsed = finding.safeParse(JSON.parse(raw || 'null'))
+    let candidate: unknown
+    try { candidate = JSON.parse(raw) } catch { candidate = null }
+    const parsed = finding.safeParse(candidate)
     if (parsed.success && parsed.data.view === 'login') {
       state.status = 'login'
       state.access = 'unknown'
