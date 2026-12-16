@@ -9,6 +9,8 @@ export type AgentEvent =
   | { kind: 'raw'; text: string }
 
 export interface AgentParser {
+  onCommand?(id: string, command: string): void
+  onCommandEnd?(id: string, ok: boolean): void
   push(line: string): AgentEvent[]
   flush?(): AgentEvent[]
   sessionId(): string | null
@@ -186,9 +188,16 @@ export function createClaudeParser(formatSessionStart: SessionStartFormatter = d
         return [{ kind: 'info', text: formatSessionStart(String(data.model ?? '')) }]
       }
       if (data.type === 'assistant') {
+        for (const block of contentBlocks(data)) {
+          if (block.type === 'tool_use' && block.name === 'Bash' && typeof block.id === 'string' &&
+              isJson(block.input) && typeof block.input.command === 'string') this.onCommand?.(block.id, block.input.command)
+        }
         return contentBlocks(data).flatMap(claudeAssistantEvents)
       }
       if (data.type === 'user') {
+        for (const block of contentBlocks(data)) {
+          if (block.type === 'tool_result' && typeof block.tool_use_id === 'string') this.onCommandEnd?.(block.tool_use_id, block.is_error !== true)
+        }
         return contentBlocks(data).flatMap(claudeToolResultEvents)
       }
       if (data.type === 'result') {
@@ -302,7 +311,11 @@ export function createAgyParser(formatSessionStart: SessionStartFormatter = defa
             const summary = summarizeInput(info?.args ?? info?.input ?? info)
             events.push({ kind: 'tool', name, summary })
           }
+          const args = info?.args ?? info?.input ?? info
+          const command = isJson(args) ? args.CommandLine ?? args.command : undefined
+          if (index >= 0 && typeof command === 'string') this.onCommand?.(String(index), command)
           const hasErrorText = typeof info?.error === 'string' && info.error.trim() !== ''
+          if (index >= 0 && step.state === 'DONE' && info) this.onCommandEnd?.(String(index), !hasErrorText && !info.is_error && !info.exit_code)
           if (step.state === 'DONE' && info && (info.is_error === true || hasErrorText)) {
             events.push({ kind: 'error', text: clipText(String(hasErrorText ? info.error : info.output ?? 'Tool failed'), 300) })
           }
@@ -404,7 +417,13 @@ export function createCodexParser(formatSessionStart: SessionStartFormatter = de
         turns += 1
         return []
       }
-      if (data.type === 'item.completed' && isJson(data.item)) {
+      if ((data.type === 'item.started' || data.type === 'item.completed') && isJson(data.item)) {
+        const { id, type, command, exit_code } = data.item
+        if (type === 'command_execution' && typeof id === 'string') {
+          if (typeof command === 'string') this.onCommand?.(id, command)
+          if (data.type === 'item.completed' && typeof exit_code === 'number') this.onCommandEnd?.(id, exit_code === 0)
+        }
+        if (data.type === 'item.started') return []
         const item = data.item
         if (item.type === 'agent_message' && typeof item.text === 'string') {
           lastAgentText = item.text

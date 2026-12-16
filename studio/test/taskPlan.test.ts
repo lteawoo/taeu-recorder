@@ -1,0 +1,87 @@
+import { it } from 'node:test'
+import assert from 'node:assert/strict'
+import { createPlan, parseCommand, restorePlan, type Plan } from '../src/agents/taskPlan.ts'
+import { createClaudeParser, createCodexParser, createAgyParser } from '../src/agents/protocol.ts'
+
+const a = { id: 'a', title: 'Inspect', kind: 'analyze', status: 'completed' }
+const b = { id: 'b', title: 'Record', kind: 'record', scene: 'search', status: 'completed' }
+const line = (...rows: unknown[]) => '@tvr-plan ' + JSON.stringify(rows)
+function fixture() {
+  let value: Plan = { tasks: [] }
+  return { plan: createPlan(next => { value = next }), get value() { return value } }
+}
+
+it('keeps ordinary text and rejects malformed plans, unsafe file paths and duplicated ids', () => {
+  const f = fixture()
+  assert.equal(f.plan.text('hello'), 'hello')
+  for (const s of ['@tvr-plan {', line(a), line(a, a), line(a, { ...b, scene: '../escape' }),
+    line(a, { ...b, kind: 'edit', file: '../x' })]) f.plan.text(s)
+  assert.equal(f.value.tasks.length, 0)
+  assert.equal(f.plan.text(line(a, b) + '\nhello'), 'hello')
+  assert.equal(f.value.tasks[1].status, 'unverified')
+})
+
+it('keeps the latest attempt through reorder, failure, delayed results and agent success', async () => {
+  const f = fixture()
+  f.plan.text(line(a, b))
+  const command = { kind: 'record', scene: 'search' } as const
+  const late = f.plan.begin(command, '')
+  f.plan.begin(command, '')(false, true)
+  late(true, true)
+  f.plan.text(line(b, a))
+  await f.plan.finish('done', async () => false)
+  assert.equal(f.value.tasks[0].attempts, 2)
+  assert.equal(f.value.tasks[0].status, 'failed')
+  assert.equal(f.value.tasks[0].saved, true)
+  assert.deepEqual(restorePlan(JSON.parse(JSON.stringify(f.value))), f.value)
+})
+
+it('handles missing plans, old artifacts and interrupted sessions', async () => {
+  const f = fixture()
+  f.plan.begin({ kind: 'render' }, 'Render')(true, false)
+  assert.equal(f.value.tasks[0].status, 'unverified')
+  f.plan.begin({ kind: 'render' }, 'Render')
+  assert.equal(restorePlan(f.value)?.tasks[0].status, 'stopped')
+  await f.plan.finish('stopped', async () => false)
+  assert.equal(f.value.outcome, 'stopped')
+  assert.equal(f.value.tasks[0].status, 'stopped')
+})
+
+it('requires evidence for changed files and preserves completed work on additions', async () => {
+  const f = fixture()
+  f.plan.text(line(a, b))
+  f.plan.begin({ kind: 'record', scene: 'search' }, '')(true, true)
+  f.plan.text(line(a, { ...b, id: 'c', kind: 'edit', file: 'project.yml' }))
+  await f.plan.finish('done', async name => name === 'project.yml')
+  assert.deepEqual(f.value.tasks.map(t => t.status), ['completed', 'completed', 'completed'])
+})
+
+it('tracks untruncated engine commands and rejects ambiguous shell and foreign project paths', () => {
+  const dir = 'C:\\project with spaces'
+  assert.deepEqual(parseCommand('/bin/zsh -lc \'tvr record "C:/project with spaces" search --speed 2\'', dir),
+    { kind: 'record', scene: 'search' })
+  for (const s of ['tvr render ../other', 'echo tvr render .', 'tvr record . x && false', 'tvr render . --translation ko']) {
+    assert.equal(parseCommand(s, dir), null)
+  }
+})
+
+it('exposes start and finish independent of the provider chat log', () => {
+  const command = 'tvr record /' + 'x'.repeat(140) + ' search'
+  const item = { type: 'command_execution', id: '1', command }
+  const step = { step_index: 1, step_type: 'tool', tool_name: 'run_command' }
+  for (const [parser, data] of [
+    [createClaudeParser(), [{ type: 'assistant', message: { content: [{ type: 'tool_use', id: '1', name: 'Bash', input: { command } }] } },
+      { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: '1', is_error: true }] } }]],
+    [createCodexParser(), [{ type: 'item.started', item }, { type: 'item.completed', item: { ...item, exit_code: 1 } }]],
+    [createAgyParser(), [{ event: 'step_update', step_update: { ...step, state: 'ACTIVE', tool_info: { args: { CommandLine: command } } } },
+      { event: 'step_update', step_update: { ...step, state: 'DONE', tool_info: { is_error: true } } }]],
+  ] as const) {
+    const starts = new Map<string, string>()
+    const ends: boolean[] = []
+    parser.onCommand = (id, raw) => starts.set(id, raw)
+    parser.onCommandEnd = (_, ok) => ends.push(ok)
+    for (const row of data) parser.push(JSON.stringify(row))
+    assert.equal(starts.get('1'), command)
+    assert.deepEqual(ends, [false])
+  }
+})
