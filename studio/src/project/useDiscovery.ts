@@ -12,18 +12,18 @@ export function useDiscovery(dir: string | null, root: string | null, version: n
   const [phase, setPhase] = useState<'checking' | 'reading'>()
   const [context, setContext] = useState<SiteContext>()
   const [error, setError] = useState<'stopped' | 'failed'>()
-  const active = !!phase
+  const generation = useRef(0)
   useEffect(() => {
-    if (active) return
+    const ticket = ++generation.current
     let stale = false
     setContext(undefined)
     if (dir && root && !dirty) {
       engineJson<SiteContext>(root, 'discovery.ts', dir, 'lookup').then(data => {
-        if (!stale) setContext(data)
+        if (!stale && ticket === generation.current) setContext(data)
       }).catch(() => {})
     }
     return () => { stale = true }
-  }, [dir, root, version, dirty, active])
+  }, [dir, root, version, dirty])
 
   useEffect(() => setError(undefined), [dir, dirty, version])
 
@@ -71,11 +71,14 @@ export function useDiscovery(dir: string | null, root: string | null, version: n
         } catch { status = 'failed' }
       }
       if (stopped.current) status = 'stopped'
-      await engineJson<Preparation>(root, 'discovery.ts', dir, 'finish', id, status, JSON.stringify(result).slice(0, 2048))
+      let preparation = await engineJson<Preparation>(root, 'discovery.ts', dir, 'finish', id, status, JSON.stringify(result).slice(0, 2048))
       if (stopped.current && status !== 'stopped') {
-        await engineJson(root, 'discovery.ts', dir, 'finish', id, 'stopped')
+        preparation = await engineJson<Preparation>(root, 'discovery.ts', dir, 'finish', id, 'stopped')
       }
+      generation.current++
+      setContext({ ...current, preparation })
     } catch {
+      generation.current++
       setContext(undefined)
       setError(stopped.current ? 'stopped' : 'failed')
     } finally { setPhase(undefined) }
