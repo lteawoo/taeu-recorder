@@ -1,4 +1,4 @@
-import { observe } from './siteKnowledge.ts'
+import { rememberScene } from './siteKnowledge.ts'
 import { showDisplayText } from './displayText.ts'
 import { redactUrls, retryScene, SceneFailure } from './retry.ts'
 import { createHash } from 'node:crypto'
@@ -149,8 +149,7 @@ export async function record(project: Project, options: RecordOptions): Promise<
       if (options.review) writeFileSync(path.join(dir, 'store.json'), JSON.stringify(store), { mode: 0o600 })
       else {
         saveStore()
-        try { observe(project, { kind: 'scene', name, actions: [], surface: 'unknown' }) }
-        catch { console.warn('Could not cache scene observation') }
+        rememberScene(project, name)
       }
       console.log(`  ${take.duration.toFixed(1)}s  marks: ${Object.keys(take.marks).join(', ') || '-'}`)
     }

@@ -1,3 +1,4 @@
+import { rememberScene } from './siteKnowledge.ts'
 import { frameWriter } from './trialFrames.ts'
 import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -96,6 +97,7 @@ export async function useReview(project: Project, scene: string, id: string, dis
     }
     for (const name of ['failed.png', 'failed.yml']) rmSync(path.join(target, name), { force: true })
   }
+  if (!discard) rememberScene(project, scene)
   rmSync(dir, { recursive: true, force: true })
 }
 

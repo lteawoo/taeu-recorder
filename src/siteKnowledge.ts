@@ -58,7 +58,7 @@ export function preparation(p: Project) {
 
 export function observe(p: Project, entry: Omit<Observation, 'scope' | 'at' | 'hash'>) {
   if (!p.site || !name.safeParse(entry.name).success) return
-  const hash = fileHash(source(p, entry))
+  const hash = fingerprint(p, entry)
   const data = item.parse({ ...entry, hash, at: Date.now(), scope: scope(p) })
   write(p, digest(data.kind + '/' + data.name) + '.json', data)
 }
@@ -68,9 +68,20 @@ function source(p: Project, entry: Pick<Observation, 'kind' | 'name'>) {
     : path.join(p.dir, '.probe', 'screens', entry.name + '.yml')
 }
 
+function fingerprint(p: Project, entry: Pick<Observation, 'kind' | 'name'>) {
+  const hash = fileHash(source(p, entry))
+  if (entry.kind === 'scene') return hash
+  return digest(hash + fileHash(path.join(p.dir, '.probe', 'screens', entry.name + '.png')))
+}
+
+export function rememberScene(p: Project, scene: string) {
+  try { observe(p, { kind: 'scene', name: scene, actions: [], surface: 'unknown' }) }
+  catch { console.warn('Could not cache scene observation') }
+}
+
 function valid(p: Project, entry: Observation) {
-  if (entry.hash !== fileHash(source(p, entry))) return false
-  if (entry.kind === 'screen') return existsSync(path.join(p.dir, '.probe', 'screens', entry.name + '.png'))
+  if (entry.hash !== fingerprint(p, entry)) return false
+  if (entry.kind === 'screen') return true
   const dir = takeDir(p, entry.name)
   return read(path.join(dir, 'take.json'))?.scriptHash === entry.hash && existsSync(path.join(dir, 'take.mp4')) && !existsSync(path.join(dir, 'failed.yml'))
 }
@@ -80,6 +91,9 @@ export function lookup(p: Project, request: string): SiteContext {
   const current = scope(p)
   const prep = preparation(p)
   const terms = request.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+  if (prep && ['login', 'denied', 'expired', 'failed', 'stopped'].includes(prep.status)) {
+    return { preparation: prep, count: 0, matches: [] }
+  }
   const hits: { score: number; data: SiteContext['matches'][number] }[] = []
   let count = 0
   for (const file of readdirSync(folder(p))) {
@@ -91,6 +105,12 @@ export function lookup(p: Project, request: string): SiteContext {
       if (!valid(p, data)) continue
       count++
       const words = data.name.toLowerCase().split(/[-_]/)
+      if (data.kind === 'screen' && terms.length) {
+        const snapshot = readFileSync(source(p, data), 'utf8')
+        for (const label of snapshot.matchAll(/- (?:button|link|menuitem|tab|heading) "([^"\n]+)"/gu)) {
+          words.push(...(label[1].toLowerCase().match(/[\p{L}]{2,}/gu) ?? []))
+        }
+      }
       const score = terms.filter(term => words.some(w => w === term || (w.length > 1 && term.startsWith(w)))).length
       if (score) {
         const { name, kind, at, actions, surface } = data

@@ -1,3 +1,4 @@
+import { rememberScene } from './siteKnowledge.ts'
 import { ffmpeg } from './ffmpeg.ts'
 import { region, withDisplayText } from './displayText.ts'
 import path from 'node:path'
@@ -158,6 +159,7 @@ export async function applyDraft(root: string, id: string, take: string) {
       try { rmSync(path.join(root, '.takes', name, file), { force: true }) } catch { /* obsolete diagnostic */ }
     }
     try { rmSync(base, { recursive: true, force: true }) } catch { /* committed */ }
+    rememberScene(loadProject(root), name)
     return draft.index
   } finally { rmSync(lock, { force: true, recursive: true }) }
 }
