@@ -1,10 +1,12 @@
 import { Clapperboard, FolderOpen, FolderPlus, PlayCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { SiteLink } from '@/components/SiteLink'
 import { Checklist } from '@/components/setup/Checklist'
 import { t } from '@/i18n'
 import { useEnvironment } from '@/setup/useEnvironment'
 
 interface Props {
+  onOpenLink: (url: string) => void
   onExample: () => void
   onNew: () => void
   onOpen: () => void
@@ -27,7 +29,7 @@ function StartButton({ icon, title, note, onClick, primary }: { icon: ReactNode;
 }
 
 /** 열린 프로젝트가 없을 때의 첫 화면. 환경을 확인하고 시작할 길을 고르게 한다 */
-export function Welcome({ onExample, onNew, onOpen }: Props) {
+export function Welcome({ onExample, onNew, onOpen, onOpenLink }: Props) {
   const env = useEnvironment()
 
   return (
@@ -48,6 +50,7 @@ export function Welcome({ onExample, onNew, onOpen }: Props) {
             <StartButton icon={<FolderPlus />} title={t('topbar.newProject')} note={t('welcome.new.note')} onClick={onNew} />
             <StartButton icon={<FolderOpen />} title={t('topbar.openProject')} note={t('welcome.open.note')} onClick={onOpen} />
           </div>
+          <SiteLink page="guide" onOpenLink={onOpenLink} />
         </section>
         <Checklist env={env} title={t('settings.environment')} />
       </div>

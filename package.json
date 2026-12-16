@@ -2,6 +2,7 @@
   "name": "taeu-recorder",
   "version": "1.6.0",
   "private": true,
+  "homepage": "https://recorder.taeu.dev/",
   "license": "AGPL-3.0-only",
   "type": "module",
   "description": "Scripted product demo videos: capture a browser scenario with pointer, zoom and spotlight effects, then compose covers, section titles and captions on top.",
