@@ -1,7 +1,8 @@
 <div align="center">
   <img src="studio/src-tauri/icons/128x128.png" width="96" alt="">
   <h1>taeu-recorder</h1>
-  <p><b>브라우저에서 장면을 찍고 자막과 표지를 더해 제품 시연 영상을 만듭니다.</b></p>
+  <p><b>AI와 함께 제품 데모 영상을 만드세요.</b></p>
+  <p>원하는 장면을 설명하면 AI가 브라우저를 조작해 촬영합니다. 화면이 바뀌면 해당 장면만 다시 찍고, 자막과 디자인은 재촬영 없이 수정하세요.</p>
   <p>
     <a href="https://github.com/lteawoo/taeu-recorder/releases/latest"><img src="https://img.shields.io/github/v/release/lteawoo/taeu-recorder" alt="Latest release"></a>
     <a href="https://github.com/lteawoo/taeu-recorder/actions/workflows/ci.yml"><img src="https://github.com/lteawoo/taeu-recorder/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -10,9 +11,15 @@
     <a href="LICENSE"><img src="https://img.shields.io/github/license/lteawoo/taeu-recorder" alt="License"></a>
   </p>
   <p>
+    <a href="https://recorder.taeu.dev/ko/">공식 홈페이지</a> ·
+    <a href="https://recorder.taeu.dev/ko/download/">다운로드</a> ·
+    <a href="https://recorder.taeu.dev/ko/guide/">사용자 가이드</a> ·
+    <a href="https://recorder.taeu.dev/ko/faq/">FAQ</a>
+  </p>
+  <p>
     <a href="#설치">설치</a> ·
     <a href="#빠른-시작">빠른 시작</a> ·
-    <a href="docs/guide.ko.md">안내서</a> ·
+    <a href="docs/guide.ko.md">Studio 상세 안내</a> ·
     <a href="docs/development.ko.md">개발</a> ·
     <a href="README.md">English</a>
   </p>

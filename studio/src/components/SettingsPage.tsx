@@ -2,6 +2,7 @@ import { ArrowLeft, Download, Info, LoaderCircle, MonitorCheck, RefreshCw, Setti
 import { type ReactNode, useEffect, useState } from 'react'
 import { APP_VERSION, checkForUpdate, LICENSE, LICENSE_URL, NOTICES, RELEASES_URL, REPO_URL, type UpdateCheck } from '@/about'
 import { Field } from '@/components/form/Field'
+import { SiteLink } from '@/components/SiteLink'
 import { GitHubMark } from '@/components/GitHubMark'
 import { Markdown } from '@/components/Markdown'
 import { Checklist } from '@/components/setup/Checklist'
@@ -55,6 +56,9 @@ function About({ node, onOpenLink }: { node: string; onOpenLink: (url: string) =
       <div className="grid gap-2">
         <span className="text-2xl font-semibold">taeu-recorder</span>
         <span className="font-mono text-sm text-muted-foreground">v{APP_VERSION}</span>
+        <SiteLink page="home" onOpenLink={onOpenLink} />
+        <SiteLink page="guide" onOpenLink={onOpenLink} />
+        <SiteLink page="faq" onOpenLink={onOpenLink} />
         <button type="button" className="flex items-center gap-2 justify-self-start text-sm text-sky-300 underline-offset-2 hover:underline" onClick={() => onOpenLink(REPO_URL)}>
           <GitHubMark className="size-4" />
           {REPO_URL.replace('https://', '')}

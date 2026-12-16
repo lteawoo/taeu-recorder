@@ -568,6 +568,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
       )}
       {settings === null && !dir && engineRoot && (
         <Welcome
+          onOpenLink={openLink}
           onExample={() => void openExample()}
           onNew={startNew}
           onOpen={() => void openProject()}

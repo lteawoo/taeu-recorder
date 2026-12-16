@@ -1,7 +1,8 @@
 <div align="center">
   <img src="studio/src-tauri/icons/128x128.png" width="96" alt="">
   <h1>taeu-recorder</h1>
-  <p><b>Record browser scenes and add captions and covers to create a product demo.</b></p>
+  <p><b>Create product demos with AI.</b></p>
+  <p>Describe a scene and AI can record it in your browser. Retake just the scene that changed, or edit captions and styling without recording again.</p>
   <p>
     <a href="https://github.com/lteawoo/taeu-recorder/releases/latest"><img src="https://img.shields.io/github/v/release/lteawoo/taeu-recorder" alt="Latest release"></a>
     <a href="https://github.com/lteawoo/taeu-recorder/actions/workflows/ci.yml"><img src="https://github.com/lteawoo/taeu-recorder/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -10,9 +11,15 @@
     <a href="LICENSE"><img src="https://img.shields.io/github/license/lteawoo/taeu-recorder" alt="License"></a>
   </p>
   <p>
+    <a href="https://recorder.taeu.dev/">Website</a> ·
+    <a href="https://recorder.taeu.dev/download/">Download</a> ·
+    <a href="https://recorder.taeu.dev/guide/">User guide</a> ·
+    <a href="https://recorder.taeu.dev/faq/">FAQ</a>
+  </p>
+  <p>
     <a href="#install">Install</a> ·
     <a href="#quick-start">Quick start</a> ·
-    <a href="docs/guide.md">Guide</a> ·
+    <a href="docs/guide.md">Studio reference</a> ·
     <a href="docs/development.md">Development</a> ·
     <a href="README.ko.md">한국어</a>
   </p>
