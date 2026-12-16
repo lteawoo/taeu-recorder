@@ -1,8 +1,9 @@
+import { BrowserCard, BrowserContext } from '@/components/preview/BrowserCard'
 import { AgentTaskProgress } from './AgentTaskProgress'
 import type { SceneDraft } from '@/agents/useSceneDraft'
 import { type Workflow, workflowPrompt, workflows } from '@/agents/workflow'
 import { LoaderCircle, MessageSquarePlus, RotateCcw, Send, Square, Target, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { DEFAULT_EFFORT, DEFAULT_MODEL, providers } from '@/agents/providers'
 import { type AgentTarget, type Suggestion, editPrompt, isSuggest, suggestPrompt, targetLabel } from '@/agents/target'
 import { type AgentState, CUSTOM_MODEL } from '@/agents/useAgent'
@@ -63,7 +64,10 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
   const pinned = !intent && latest?.kind === 'plan' ? latest : undefined
   const [settingsFor, setSettingsFor] = useState<string>()
   const planKey = agent.conversationId + '-' + pinned?.key
-  const compact = pinned && settingsFor !== planKey
+  const preview = useContext(BrowserContext)!
+  const hasPreview = useSyncExternalStore(preview.subscribe, () => preview.snapshot()?.surface === 'agent')
+  const collapsible = !!pinned || hasPreview
+  const compact = collapsible && settingsFor !== planKey
   const task = target || intent ? '' : workflow
   useEffect(() => {
     if (sceneDraft.focusKey) input.current?.focus()
@@ -103,7 +107,7 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="grid max-h-[min(36vh,21rem)] min-h-12 min-w-0 gap-2 overflow-y-auto border-b p-3 [@media(max-height:760px)]:gap-1 [@media(max-height:760px)]:py-1">
-        {pinned && <button type="button" aria-expanded={!compact} onClick={() => setSettingsFor(compact ? planKey : undefined)}
+        {collapsible && <button type="button" aria-expanded={!compact} onClick={() => setSettingsFor(compact ? planKey : undefined)}
           className="flex items-center justify-between gap-2 rounded text-xs text-muted-foreground hover:text-foreground">
           <span className="truncate">{provider.label} · {t(`agent.access.${settings.access}`)}</span>
           <span className="shrink-0">{t('task.settings')} {compact ? '⌄' : '⌃'}</span>
@@ -221,7 +225,7 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
         <AgentTaskProgress key={planKey} plan={pinned.plan} />
       </div>}
 
-      <div ref={scroller} data-testid="agent-entries" className="grid min-h-20 flex-1 content-start gap-2.5 overflow-y-auto p-3">
+      <div ref={scroller} data-testid="agent-entries" className="grid min-h-20 auto-rows-max flex-1 content-start gap-2.5 overflow-y-auto p-3">
         {!intent && agent.entries.length === 0 && (
           <p className="text-xs leading-5 text-muted-foreground">
             {t('agent.intro')}
@@ -230,6 +234,7 @@ export function AgentPanel({ sceneDraft, agent, view, target, onClearTarget, onA
         {agent.entries.map((entry) => entry === pinned ? null : (
           <AgentEntryView key={entry.key} entry={entry} view={view} onApply={onApply} />
         ))}
+        <BrowserCard surface="agent" />
         {pending && sceneDraft.phase !== 'request' && (
           <div data-testid="draft-decision" className="sticky bottom-0 grid gap-2 bg-background py-1">
             <span role="status" className="text-xs font-medium text-muted-foreground">

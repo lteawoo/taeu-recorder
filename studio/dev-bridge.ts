@@ -25,6 +25,7 @@ const children = new Map<string, ChildProcess>()
 interface RunBody {
   id: string
   program: string
+  liveId?: string
   args: string[]
   cwd: string
 }
@@ -105,7 +106,7 @@ const EXIT_GRACE_MS = 2000
 function run(body: RunBody, response: ServerResponse) {
   const child = spawn(body.program, body.args, {
     cwd: body.cwd,
-    env: { ...process.env, PATH: TOOL_PATH },
+    env: { ...process.env, PATH: TOOL_PATH, TVR_LIVE_ID: body.liveId },
     shell: false,
     windowsHide: true,
     detached: !WINDOWS,

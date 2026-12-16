@@ -65,4 +65,4 @@ export function useSiteSetup(dir: string | null, refreshKey: number) {
   return { ...setup, saveNotes }
 }
 
-export type SiteSetupState = ReturnType<typeof useSiteSetup>
+export type SiteSetupState = ReturnType<typeof useSiteSetup> & { discovery: ReturnType<typeof import('./useDiscovery').useDiscovery> }

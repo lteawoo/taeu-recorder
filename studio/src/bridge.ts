@@ -11,6 +11,7 @@ export interface DirEntry {
 export interface RunSpec {
   id: string
   program: string
+  liveId?: string
   args: string[]
   cwd: string
 }

@@ -1,4 +1,5 @@
-import { AlertTriangle, Check, KeyRound, LoaderCircle, Save, Sparkles } from 'lucide-react'
+import { BrowserCard } from '@/components/preview/BrowserCard'
+import { AlertTriangle, KeyRound, LoaderCircle, Save, Sparkles } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { providers } from '@/agents/providers'
 import type { ProviderReadiness, ProviderStatus } from '@/agents/readiness'
@@ -97,6 +98,9 @@ export function SetupForm({ projectDir, site, setup, providerId, providerReadine
   const siteOk = isWebUrl(site.trim()) || site.startsWith('file://')
   const currentProvider = enabledProviders.find((provider) => provider.id === providerId) ?? enabledProviders[0]
   const currentStatus: ProviderStatus = providerReadiness[currentProvider.id]?.status ?? 'checking'
+  const { phase, error, context, stop } = setup.discovery
+  const report = context?.preparation
+  const status = phase ?? error ?? (report?.status === 'checking' ? 'stopped' : report?.status) ?? 'unknown'
   const canExplore = !busy && siteOk && currentStatus === 'ready'
 
   return (
@@ -104,7 +108,7 @@ export function SetupForm({ projectDir, site, setup, providerId, providerReadine
       <Hint>{t('setup.intro')}</Hint>
 
       <Step index={1} title={t('setup.site')}>
-        <Input aria-label={t('newProject.url')} className="font-mono" spellCheck={false} placeholder="https://" value={site} aria-invalid={site !== '' && !siteOk} onChange={(event) => onSite(event.target.value)} />
+        <Input aria-label={t('newProject.url')} className="font-mono" spellCheck={false} disabled={busy} placeholder="https://" value={site} aria-invalid={site !== '' && !siteOk} onChange={(event) => onSite(event.target.value)} />
       </Step>
 
       <Step index={2} title={t('setup.login')} state={<Badge variant={setup.loggedIn ? 'secondary' : 'outline'}>{setup.loggedIn ? t('topbar.saved') : t('common.none')}</Badge>}>
@@ -115,19 +119,25 @@ export function SetupForm({ projectDir, site, setup, providerId, providerReadine
         </Button>
       </Step>
 
-      <Step
-        index={3}
-        title={t('setup.explore')}
-        state={
-          setup.notes !== null && (
-            <Badge variant="secondary">
-              <Check />
-              {t('setup.hasNotes')}
-            </Badge>
-          )
-        }
-      >
+      <Step index={3} title={t('setup.explore')}>
         <Hint>{t('setup.exploreHint')}</Hint>
+        <BrowserCard surface="setup" />
+        <div role="status" data-testid="discovery" data-state={status} className="grid gap-1 rounded-md bg-muted/50 p-2 text-xs leading-relaxed">
+          <strong className={status === 'ready' ? 'text-teal-300' : ''}>{t(`discovery.${status}`)}</strong>
+          {!phase && report && <>
+            <span>{new Date(report.at).toLocaleString()}</span>
+            {['ready','partial'].includes(status) && <>
+              <span>{t(`discovery.access.${report.access}`)} · {t(`discovery.surface.${report.surface}`)}</span>
+              {report.hints.length > 0 && <span>{t('discovery.hints')} · {report.hints.map(h => t(`discovery.hint.${h}`)).join(', ')}</span>}
+              {report.scroll && <span>{t('discovery.scroll')}</span>}
+              {report.changed && <span>{t('discovery.changed')}</span>}
+              {report.blocked && <span>{t('discovery.blocked')}</span>}
+              <img alt={t('setup.screenAlt', {name:t('setup.site')})} className="max-h-36 w-full rounded border object-contain"
+                src={versioned(bridge.fileUrl(joinPath(projectDir,'.probe','initial','start.png')),report.at)} />
+            </>}
+          </>}
+          {!!context?.count && <span>{t('discovery.count', {count:context.count})}</span>}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={currentProvider.id} disabled={busy} onValueChange={onProvider}>
             <SelectTrigger size="sm" data-testid="setup-provider-select" aria-label={t('setup.exploreProvider')} className="min-w-44">
@@ -158,10 +168,11 @@ export function SetupForm({ projectDir, site, setup, providerId, providerReadine
               })}
             </SelectContent>
           </Select>
-          <Button size="sm" data-testid="setup-explore-button" disabled={!canExplore} onClick={onExplore}>
+          {phase ? <Button size="sm" variant="outline" onClick={stop}>{t('topbar.stop')}</Button> :
+          <Button size="sm" data-testid="setup-explore-button"  disabled={!canExplore} onClick={onExplore}>
             {currentStatus === 'checking' ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
             {currentStatus === 'checking' ? t('setup.checkingAi') : t('setup.exploreButton')}
-          </Button>
+          </Button>}
         </div>
         {(currentStatus === 'signed-out' || currentStatus === 'missing' || currentStatus === 'unknown') && (
           <div data-testid="setup-provider-warning" className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-200">

@@ -4,6 +4,8 @@
 
 How to run from source, change things, and build the installer.
 
+[Product direction and decisions (Korean)](direction/README.md)
+
 ## Layout
 
 ```

@@ -1,10 +1,12 @@
+import { BrowserCard, BrowserContext } from '@/components/preview/BrowserCard'
+import { browserPreview } from '@/run/browserPreview'
 import { UpdateNotice } from '@/components/UpdateNotice'
 import { useSceneDraft } from '@/agents/useSceneDraft'
 import { SceneDraftPanel } from '@/components/preview/SceneDraftPanel'
 import { Button } from '@/components/ui/button'
 import { Library } from '@/components/Library'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { explorePrompt } from '@/agents/prompts'
+import { useDiscovery } from '@/project/useDiscovery'
 import type { AgentTarget, Suggestion } from '@/agents/target'
 import { useAgent } from '@/agents/useAgent'
 import { bridge, isTauri } from '@/bridge'
@@ -165,7 +167,9 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     scanFiles()
     bumpFiles()
   }, [scanFiles])
-  const setup = useSiteSetup(dir, filesKey)
+  const preview = useMemo(() => browserPreview(), [dir])
+  const discovery = useDiscovery(dir, engineRoot, filesKey, project.dirty, preview)
+  const setup = { ...useSiteSetup(dir, filesKey), discovery }
   const { view } = project
   useEffect(() => {
     if (!dir || !project.ready || project.dir !== dir) return
@@ -266,8 +270,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     }
   }, [project.reload, refreshFiles, dir, engineRoot, announce])
 
-  const engine = useEngine({ engineRoot, projectDir: dir, prepare, onDone: onEngineDone })
-  const agent = useAgent({ engine, engineRoot, projectDir: dir, providerReadiness, prepare: prepareAgent, onFinished: onAgentFinished })
+  const engine = useEngine({ preview, engineRoot, projectDir: dir, prepare, onDone: onEngineDone })
+  const agent = useAgent({ preview, engine, engineRoot, projectDir: dir, providerReadiness, prepare: prepareAgent, onFinished: onAgentFinished })
   const copier = useRunner()
   const sceneDraft = useSceneDraft({
     root: engineRoot, dir, agent, engine, prepare,
@@ -304,7 +308,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
     return () => window.removeEventListener('keydown', keyDown)
   }, [handleHistory, historyEnabled])
 
-  const busy = savingSnapshot || engine.running || agent.running || copier.running || !!sceneDraft.pending || sceneDraft.working
+  const busy = !!discovery.phase || savingSnapshot || engine.running || agent.running || copier.running || !!sceneDraft.pending || sceneDraft.working
 
   useEffect(() => {
     const result = engine.lastResult
@@ -418,14 +422,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   }
 
   const explore = () => {
-    if (!view) {
-      return
-    }
-    setAsked(null)
-    setWholeProject(true)
-    setTab('agent')
-    agent.startNew()
-    void agent.run({ request: t('app.exploreRequest'), prompt: explorePrompt(view.site), target: null, targetLabel: t('app.exploreTarget'), access: 'run' })
+    if (view && !busy) void discovery.inspect(agent.provider, agent.model, prepare)
   }
 
   const startNew = () => {
@@ -585,6 +582,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
         />
       )}
       {settings === null && dir && view && (
+        <BrowserContext.Provider value={preview}>
         <SelectedCaption.Provider value={{ selection: captionSelection, clear: () => setCaptionSelection(null) }}>
         <div className="flex min-h-0 flex-1">
           <TimelinePanel
@@ -645,7 +643,8 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
               select(insertAt)
             }}
           />
-          <main className="flex min-w-0 flex-1 flex-col">
+          <main className="relative flex min-w-0 flex-1 flex-col">
+            <BrowserCard surface="editor" />
             {sceneDraft.pending ? <SceneDraftPanel draft={sceneDraft} engine={engine} projectDir={dir}
               hasTake={!!files.takes[sceneDraft.pending.previous]} /> : <>
             {designing && (
@@ -753,7 +752,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
             }}
             onApply={(to, suggestion) => { if (!sceneDraft.pending) apply(to, suggestion) }}
             agent={agent}
-            agentBlocked={engine.running || savingSnapshot || sceneDraft.working || !!review}
+            agentBlocked={!!discovery.phase || engine.running || savingSnapshot || sceneDraft.working || !!review}
             projectDir={dir}
             setup={setup}
             providerReadiness={providerReadiness}
@@ -768,6 +767,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
           />
         </div>
         </SelectedCaption.Provider>
+        </BrowserContext.Provider>
       )}
       {engineRoot && (
         <NewProjectDialog

@@ -1,3 +1,4 @@
+import type { BrowserPreview } from '@/run/browserPreview'
 import { trialStream } from './trial'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getLanguage, t } from '@/i18n'
@@ -23,6 +24,7 @@ export interface LogLine {
 }
 
 interface Options {
+  preview: BrowserPreview
   engineRoot: string | null
   projectDir: string | null
   /** 실행 직전에 부른다. false면 실행하지 않는다(저장 실패 등) */
@@ -32,7 +34,7 @@ interface Options {
 
 const MAX_LINES = 3000
 
-export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) {
+export function useEngine({ preview, engineRoot, projectDir, prepare, onDone }: Options) {
   const runner = useRunner()
   const [job, setJob] = useState<EngineJob | null>(null)
   const [lines, setLines] = useState<LogLine[]>([])
@@ -49,10 +51,11 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
   }, [])
 
   const run = useCallback(
-    async (next: EngineJob) => {
+    async (next: EngineJob, surface: 'agent' | 'editor' = 'editor') => {
       if (!engineRoot || !projectDir || runner.running || (!(next.kind === 'record' && next.review?.action === 'discard') && !(await prepare()))) {
         return
       }
+      if (next.kind !== 'record' || next.review) preview.clear()
       const args =
         next.kind === 'record'
           ? ['record', projectDir, ...next.scenes]
@@ -97,7 +100,7 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
             }
           }
           append(line, stream === 'stderr' ? 'err' : 'out')
-        })
+        }, next.kind === 'record' && !next.review ? { view: preview, surface } : undefined)
         ok = outcome.code === 0 && !outcome.stopped
         stopped = outcome.stopped
         if (outcome.stopped) {
@@ -118,7 +121,7 @@ export function useEngine({ engineRoot, projectDir, prepare, onDone }: Options) 
       onDone(next, ok, stopped)
       return { ok, stopped, targetMismatch, authRequired }
     },
-    [engineRoot, projectDir, runner, prepare, onDone, append],
+    [engineRoot, projectDir, runner, prepare, onDone, append, preview],
   )
 
   const applying = job?.kind === 'record' && job.review && job.review.action !== 'preview'

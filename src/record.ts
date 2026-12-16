@@ -1,3 +1,5 @@
+import { liveView } from './live.ts'
+import { rememberScene } from './siteKnowledge.ts'
 import { showDisplayText } from './displayText.ts'
 import { redactUrls, retryScene, SceneFailure } from './retry.ts'
 import { createHash } from 'node:crypto'
@@ -75,6 +77,8 @@ export async function record(project: Project, options: RecordOptions): Promise<
   const speed = options.speed ?? project.speed
 
   const { browser, context, page, sceneContext, saveStore } = await openSession(project, { headed: options.headed })
+  const live = options.review ? undefined : liveView(page, project.dir, 'record', project.site)
+  let completed = false
   const { store } = sceneContext
   try {
     // 장면마다 포인터가 처음 자리로 돌아가지 않게 위치를 이어 준다
@@ -146,10 +150,15 @@ export async function record(project: Project, options: RecordOptions): Promise<
       if (!options.review) saveStore()
       await scene.cleanup?.(sceneContext)
       if (options.review) writeFileSync(path.join(dir, 'store.json'), JSON.stringify(store), { mode: 0o600 })
-      else saveStore()
+      else {
+        saveStore()
+        rememberScene(project, name)
+      }
       console.log(`  ${take.duration.toFixed(1)}s  marks: ${Object.keys(take.marks).join(', ') || '-'}`)
     }
+    completed = true
   } finally {
+    live?.close(completed)
     await browser.close()
   }
 }

@@ -6,6 +6,8 @@
 
 ## Studio
 
+**LIVE** shows the browser in Setup or AI chat when the engine streams an inspection or recording. Fold the card or expand it in the center without interrupting the task. Manual recording opens in the center. In chat, success leaves a thumbnail, failure keeps the last frame, and stopping clears it. Preview frames are omitted from chat history. Input masking applies only to the preview. Check page text, game screens and recordings for sensitive details.
+
 Choose **+ Scene** to insert a draft after the selected item. Describe the scene in the AI panel and select **Write and test**. Turn off **Test record after editing** to inspect the script first. Generated code interacts with the site. Use a test environment. Discarding a draft cannot undo actions on a website.
 
 When the AI panel shows **Awaiting review**, watch the preview and choose **Add scene** or **Request changes** in the conversation. To edit actions directly, use **Edit actions** below the video. For an existing scene, compare the original and proposed takes before applying. Rows that share a script also share its recording. The arrow beside **+ Scene** lets you reuse an existing scene.
@@ -204,7 +206,9 @@ When writing a scene without specific effect instructions from the user, follow 
 
 ## Exploring a site and checking results
 
-For a site you have not recorded before: save a signed-in session, look at the screens, then write scenes.
+In Studio, **Setup → Explore with AI** checks the start screen once. The selected AI can read the screenshot and control labels. Check the page for sensitive content before starting. Studio masks ordinary input fields during this check. Sign in again if the site rejects a saved session.
+
+**Start screen checked** means the screen was readable at the indicated time. Actual controls are tested when a recording request needs them. Blocked requests or a custom `session.ts` can result in a partial check. Keep your own notes in `site.md`. Studio stores the initial capture in `.probe/initial` and local observations in `.probe/knowledge`. Repeat setup after importing a package on another computer.
 
 ```bash
 tvr login <project> [url]      # opens a window. Sign in yourself and close it; the session goes to .auth/state.json

@@ -302,6 +302,7 @@ fn pump<R: Read + Send + 'static>(
 async fn run(
     id: String,
     program: String,
+    live_id: Option<String>,
     args: Vec<String>,
     cwd: String,
     on_event: Channel<RunEvent>,
@@ -329,6 +330,11 @@ async fn run(
         #[cfg(unix)]
         command.process_group(0);
 
+        if let Some(id) = live_id {
+            command.env("TVR_LIVE_ID", id);
+        } else {
+            command.env_remove("TVR_LIVE_ID");
+        }
         let mut child = command.spawn().map_err(|error| format!("{program}: {error}"))?;
         let pid = child.id();
         let stdout = child.stdout.take().ok_or("stdout pipe")?;
