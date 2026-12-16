@@ -1,11 +1,11 @@
-import { observe } from './siteKnowledge.ts'
+import { forgetScreen, observe } from './siteKnowledge.ts'
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Page } from 'playwright-core'
 import { msg } from './messages.ts'
 import type { Project } from './project.ts'
 import type { Recorder } from './recorder.ts'
-import { openSession } from './session.ts'
+import { detectAuthRequired, openSession } from './session.ts'
 import { createStage } from './stage.ts'
 
 /** 살펴보기 전에 차례로 할 조작 하나 */
@@ -127,8 +127,13 @@ export async function probe(project: Project, options: ProbeOptions): Promise<bo
   }
   const dir = path.join(project.dir, '.probe')
   mkdirSync(dir, { recursive: true })
+  if (options.save) forgetScreen(project, options.save)
   const { browser, context, page } = await openSession(project, { headed: options.headed })
   page.setDefaultTimeout(ACTION_TIMEOUT_MS)
+  let status = 0
+  page.on('response', response => {
+    if (response.request().isNavigationRequest() && response.frame() === page.mainFrame()) status = response.status()
+  })
   const notes: string[] = []
   context.on('page', (opened) => {
     notes.push(msg('probeNewWindow', { url: opened.url() || msg('probeNoUrl') }))
@@ -152,6 +157,9 @@ export async function probe(project: Project, options: ProbeOptions): Promise<bo
       failure = (error as Error).message.split('\n')[0]
     }
 
+    if (!failure && options.save && (status >= 400 || await detectAuthRequired(page, project.site))) {
+      failure = status >= 400 ? 'HTTP ' + status : 'Sign-in required'
+    }
     const shot = path.join(dir, 'shot.png')
     await page.screenshot({ path: shot })
     const snapshot = await page.locator('body').ariaSnapshot()
@@ -194,7 +202,8 @@ export async function probe(project: Project, options: ProbeOptions): Promise<bo
 
     if (!failure && options.save) {
       try {
-        const visual = await page.locator('canvas,video,iframe,img,svg').count()
+        if (project.site && new URL(project.site).origin !== new URL(page.url()).origin) throw new Error('Different site')
+        const visual = await page.locator('canvas:visible,video:visible,iframe:visible,img:visible,svg:visible:not(.tvr-cursor svg)').count()
         observe(project, { kind: 'screen', name: options.save, actions: options.actions.map(a => a.kind).slice(0, 50),
           surface: visual ? snapshot.trim() ? 'mixed' : 'visual' : 'elements' })
       } catch { console.warn('Could not cache screen observation') }

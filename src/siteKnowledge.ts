@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, unlinkSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import { type Project, takeDir } from './project.ts'
@@ -67,6 +67,11 @@ export function preparation(p: Project) {
   return data.data
 }
 
+export function forgetScreen(p: Project, screen: string) {
+  const file = path.join(folder(p), digest('screen/' + screen) + '.json')
+  if (existsSync(file)) unlinkSync(file)
+}
+
 export function observe(p: Project, entry: Omit<Observation, 'scope' | 'at' | 'hash'>) {
   if (!p.site || !name.safeParse(entry.name).success) return
   const hash = fingerprint(p, entry)
@@ -94,7 +99,9 @@ function valid(p: Project, entry: Observation) {
   if (entry.hash !== fingerprint(p, entry)) return false
   if (entry.kind === 'screen') return true
   const dir = takeDir(p, entry.name)
-  return read(path.join(dir, 'take.json'))?.scriptHash === entry.hash && existsSync(path.join(dir, 'take.mp4')) && !existsSync(path.join(dir, 'failed.yml'))
+  const video = lstatSync(path.join(dir, 'take.mp4'))
+  return video.isFile() && video.size > 0 && read(path.join(dir, 'take.json'))?.scriptHash === entry.hash &&
+    !existsSync(path.join(dir, 'failed.yml')) && !existsSync(path.join(dir, 'failed.png'))
 }
 
 export function lookup(p: Project, request: string): SiteContext {
