@@ -150,3 +150,21 @@ it('downgrades inconsistent saved recording and render success to unverified', (
     }
   }
 })
+
+it('recognizes AGY 1.5.31 run_command parameters through ACTIVE and DONE', async () => {
+  const { observeCommands } = await import('../src/agents/taskEvidence.ts')
+  const parser = createAgyParser()
+  const f = fixture()
+  const finish = observeCommands(parser, f.plan, '/demo', {
+    async fileStamp() { return { modifiedMs: Date.now(), size: 500 } },
+    async readText() { return JSON.stringify({ recordedAt: new Date().toISOString(), duration: 2 }) },
+  }, () => 'Record')
+  for (const state of ['ACTIVE', 'DONE']) {
+    parser.push(JSON.stringify({ event: 'step_update', step_update: {
+      step_index: 1, step_type: 'tool', state, tool_name: 'run_command',
+      tool_info: { name: 'run_command', parameters: { CommandLine: 'tvr record "/demo" search' }, output: state === 'DONE' ? 'ok' : undefined },
+    } }))
+  }
+  await finish()
+  assert.deepEqual(f.value.tasks.map(t => [t.scene, t.attempts, t.status]), [['search', 1, 'completed']])
+})
