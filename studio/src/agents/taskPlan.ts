@@ -143,16 +143,22 @@ export function createPlan(publish: (plan: Plan) => void, studio = false) {
       }
       return commands
     },
-    text(text: string) {
-      return text.split('\n').filter(line => {
+    text(text: string, aggregate = false) {
+      let last: Task[] | undefined
+      const visible = text.split('\n').filter(line => {
         if (!line.startsWith('@tvr-plan ')) return true
         try {
           const next = readTasks(JSON.parse(line.slice(10)), false)
           if (next && !next.some(t => t.id.startsWith('_engine_')) &&
-              (next.length >= 2 || (studio && ['record', 'render'].includes(next[0].kind)))) update(next)
+              (next.length >= 2 || (studio && ['record', 'render'].includes(next[0].kind)))) {
+            if (aggregate) last = next
+            else update(next)
+          }
         } catch { return true }
         return false
       }).join('\n')
+      if (last) update(last)
+      return visible
     },
     begin(command: Command, label: string) {
       const scene = command.kind === 'record' ? command.scene : undefined

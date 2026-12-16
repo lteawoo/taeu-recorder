@@ -321,7 +321,7 @@ export function useAgent({ engine, engineRoot, projectDir, providerReadiness, pr
         if (!suggest) {
           push(track ? events.flatMap((event): AgentEvent[] => {
             if (event.kind === 'result' && event.ok && event.text.includes('@tvr-plan ')) {
-              return [{ ...event, text: plan.text(event.text) }]
+              return [{ ...event, text: plan.text(event.text, true) }]
             }
             if (event.kind !== 'text') return [event]
             const text = plan.text(event.text)
