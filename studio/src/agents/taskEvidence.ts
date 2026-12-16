@@ -9,21 +9,28 @@ interface Files {
   readText(path: string): Promise<string>
 }
 
-export async function newOutput(files: Files, dir: string, command: Command, since: number) {
+export async function verifiedVideo(files: Files, dir: string, command: Command, since: number) {
   try {
     const recording = command.kind === 'record'
     const name = recording ? 'take' : parse(await files.readText(joinPath(dir, 'project.yml')))?.name
-    if (typeof name !== 'string' || !/^[\w-]+$/.test(name)) return false
-    const base = recording ? joinPath(dir, '.takes', command.scene, name) : joinPath(dir, 'out', name)
+    if (typeof name !== 'string' || !/^[\w-]+$/.test(name)) return null
+    const relative = recording ? '.takes/' + command.scene + '/take' : 'out/' + name
+    const base = joinPath(dir, ...relative.split('/'))
     const video = await files.fileStamp(base + '.mp4')
-    if (!video || video.size <= 0 || video.modifiedMs < since) return false
+    if (!video || video.size <= 0 || video.modifiedMs < since) return null
     const metadata = await files.readText(base + (recording ? '.json' : '.timeline.json'))
-    if (!recording) return readRenderedTimeline(metadata, video) !== null
-    const take = JSON.parse(metadata)
-    return typeof take.recordedAt === 'string' && Date.parse(take.recordedAt) >= since && take.duration > 0
+    if (recording) {
+      const take = JSON.parse(metadata)
+      if (typeof take.recordedAt !== 'string' || !(Date.parse(take.recordedAt) >= since) || !(take.duration > 0)) return null
+    } else if (!readRenderedTimeline(metadata, video)) return null
+    return relative + '.mp4'
   } catch {
-    return false
+    return null
   }
+}
+
+export async function newOutput(files: Files, dir: string, command: Command, since: number) {
+  return !!(await verifiedVideo(files, dir, command, since))
 }
 
 export function observeCommands(parser: AgentParser, plan: ReturnType<typeof createPlan>, dir: string,

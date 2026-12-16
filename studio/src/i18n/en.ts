@@ -1,5 +1,7 @@
 /** 화면 문구의 원본. 키를 여기에 먼저 두면 ko.ts가 같은 키를 갖추지 않았을 때 타입 검사가 실패한다 */
 export const en = {
+  'task.confirmStudio': 'Run these Codex suggestions in Studio?\n\n{list}\n\nStudio runs the current project code outside the Codex sandbox. Recording can change data on signed-in sites. Existing recordings or exports may be replaced. Proceed only if you trust these actions.',
+  'task.output': 'Video saved by Studio · {path}',
   'task.record': 'Record {scene}',
   'task.render': 'Render video',
   'task.pending': 'Pending',

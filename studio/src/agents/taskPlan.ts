@@ -6,6 +6,13 @@ export const planInstruction = [
   'Use the reply language for short titles. Repeat the whole list on changes with stable unique IDs. Status: pending, running, completed, failed, blocked, skipped. Kind: analyze, review, edit, record, render. Use record with the actual scene slug for each recording, render for final export, edit with file (project.yml or scenes/<slug>.ts) for file edits. Report only requested work. Do not wrap the lines in Markdown.',
 ].join('\n')
 
+export const studioInstruction = [
+  'On this Mac the browser cannot launch in Codex. Never call tvr record, render or make yourself. Do not attempt to change permissions.',
+  'When the user requests actual recording or rendering, Studio can do that after your turn with user confirmation.',
+  'Include those requested operations in @tvr-plan even for a single media job. Leave each record (one scene slug per step) and render (full project, once, last) pending for Studio. Never include operations for planning-only requests.',
+  'Complete file edits first. Repeat the updated plan before finishing, and explain that Studio will request confirmation. Never claim pending jobs succeeded.',
+].join('\n')
+
 export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'blocked' | 'skipped' | 'stopped' | 'unverified'
 type Kind = 'analyze' | 'edit' | 'record' | 'render' | 'review'
 export interface Task {
@@ -82,7 +89,7 @@ export function parseCommand(command: string, dir: string): Command | null {
   return match[5] && slug.test(match[5]) ? { kind: 'record', scene: match[5] } : null
 }
 
-export function createPlan(publish: (plan: Plan) => void) {
+export function createPlan(publish: (plan: Plan) => void, studio = false) {
   let tasks: Task[] = []
   let sequence = 0
   function update(next: Task[]) {
@@ -94,7 +101,7 @@ export function createPlan(publish: (plan: Plan) => void) {
       const media = task.kind === 'record' || task.kind === 'render'
       const previous = same ?? (media ? tasks.find(old => old.kind === task.kind && old.scene === task.scene) : undefined)
       if (previous) used.add(previous)
-      if (previous && (previous.attempts || (previous.status === 'completed' && task.status === 'pending') ||
+      if (previous && (previous.attempts || (previous.status === 'completed' && (task.status === 'pending' || task.status === 'completed')) ||
           (media && previous.status === 'failed'))) {
         merged.push({ ...previous, id: task.id, title: task.title })
       } else {
@@ -111,13 +118,38 @@ export function createPlan(publish: (plan: Plan) => void) {
     tasks = merged
     publish({ tasks })
   }
+  async function checkEdits(changed: (file: string) => Promise<boolean>, final = false) {
+    const checks = tasks.filter(task => task.kind === 'edit' && task.file &&
+      (task.status === 'unverified' || (final && (task.status === 'running' || task.status === 'completed'))))
+    if (!checks.length) return
+    const verified = new Map(await Promise.all(checks.map(async task => [task, await changed(task.file!)] as const)))
+    tasks = tasks.map(task => verified.has(task) ? { ...task, status: verified.get(task) ? 'completed' : 'unverified' } : task)
+    if (!final) publish({ tasks })
+  }
   return {
+    checkEdits,
+    jobs(): Command[] {
+      if (!studio || tasks.some(task => task.attempts || ['failed', 'blocked', 'running'].includes(task.status))) return []
+      const commands: Command[] = []
+      for (const task of tasks) {
+        if (task.kind !== 'record' && task.kind !== 'render') {
+          if (task.status !== 'completed' && task.status !== 'skipped') return []
+          continue
+        }
+        if (task.status !== 'pending' || commands.at(-1)?.kind === 'render') return []
+        if (task.kind === 'render') commands.push({ kind: 'render' })
+        else if (task.scene && !task.scene.startsWith('-')) commands.push({ kind: 'record', scene: task.scene })
+        else return []
+      }
+      return commands
+    },
     text(text: string) {
       return text.split('\n').filter(line => {
         if (!line.startsWith('@tvr-plan ')) return true
         try {
           const next = readTasks(JSON.parse(line.slice(10)), false)
-          if (next && next.length >= 2 && !next.some(t => t.id.startsWith('_engine_'))) update(next)
+          if (next && !next.some(t => t.id.startsWith('_engine_')) &&
+              (next.length >= 2 || (studio && ['record', 'render'].includes(next[0].kind)))) update(next)
         } catch { return true }
         return false
       }).join('\n')
@@ -130,20 +162,16 @@ export function createPlan(publish: (plan: Plan) => void) {
       if (!previous && tasks.length >= maxTasks) return () => {}
       tasks = previous ? tasks.map(t => t === previous ? task : t) : [...tasks, task]
       publish({ tasks })
-      return (ok: boolean, saved: boolean) => {
+      return (ok: boolean, saved: boolean, stopped = false) => {
         tasks = tasks.map(t => t.kind === task.kind && t.scene === scene && t.attempts === task.attempts
-          ? { ...t, status: !ok ? 'failed' : saved ? 'completed' : 'unverified', saved } : t)
+          ? { ...t, status: stopped ? 'stopped' : !ok ? 'failed' : saved ? 'completed' : 'unverified', saved } : t)
         publish({ tasks })
       }
     },
     async finish(outcome: Outcome, changed: (file: string) => Promise<boolean>) {
       if (!tasks.length) return true
-      const checked = await Promise.all(tasks.map(async task => {
-        if (task.kind === 'edit' && task.file && (task.status === 'unverified' || task.status === 'running') &&
-            await changed(task.file)) return { ...task, status: 'completed' as const }
-        return task
-      }))
-      const result = settled(checked, outcome)
+      await checkEdits(changed, true)
+      const result = settled(tasks, outcome)
       publish(result)
       return result.tasks.every(t => t.status === 'completed')
     },

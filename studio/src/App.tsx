@@ -267,7 +267,7 @@ function StudioApp({ engineRoot }: { engineRoot: string | null }) {
   }, [project.reload, refreshFiles, dir, engineRoot, announce])
 
   const engine = useEngine({ engineRoot, projectDir: dir, prepare, onDone: onEngineDone })
-  const agent = useAgent({ engineRoot, projectDir: dir, providerReadiness, prepare: prepareAgent, onFinished: onAgentFinished })
+  const agent = useAgent({ engine, engineRoot, projectDir: dir, providerReadiness, prepare: prepareAgent, onFinished: onAgentFinished })
   const copier = useRunner()
   const sceneDraft = useSceneDraft({
     root: engineRoot, dir, agent, engine, prepare,

@@ -1,5 +1,6 @@
-import { createPlan, planInstruction, type Plan } from './taskPlan'
-import { observeCommands } from './taskEvidence'
+import type { EngineState } from '@/run/useEngine'
+import { createPlan, planInstruction, studioInstruction, type Plan, type Command } from './taskPlan'
+import { verifiedVideo, observeCommands } from './taskEvidence'
 import { historyCommand, type Comparison } from '@/project/history'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type AgentMode, type Conversation, type EditRun, type ConversationSummary, listConversations, loadConversation, newConversation, saveConversation, summarize } from '@/agents/conversations'
@@ -42,6 +43,7 @@ export interface AgentRequest {
 }
 
 interface Options {
+  engine: Pick<EngineState, 'run' | 'stop'>
   engineRoot: string | null
   projectDir: string | null
   /** 환경 점검에서 읽은 프로바이더별 설치·로그인 상태 */
@@ -109,8 +111,9 @@ function discoverProviderModels(provider: AgentProvider, cwd: string): Promise<A
   })
 }
 
-export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, onFinished }: Options) {
+export function useAgent({ engine, engineRoot, projectDir, providerReadiness, prepare, onFinished }: Options) {
   const runner = useRunner()
+  const cancelled = useRef(false)
   const [finishing, setFinishing] = useState(false)
   const running = runner.running || finishing
   const [settings, setSettings] = useState(loadSettings)
@@ -233,6 +236,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
       if (!engineRoot || !projectDir || running) {
         return
       }
+      cancelled.current = false
       const suggest = isSuggest(target)
       const mode: AgentMode = suggest || identify ? 'suggest' : 'edit'
       const conversation = active.current ?? newConversation(provider.id, request)
@@ -272,6 +276,18 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
       let checkpoint: ReturnType<typeof setTimeout> | undefined
       let writing = Promise.resolve()
       const track = mode === 'edit' && !draft
+      const studio = track && provider.id === 'codex' && /^Mac/.test(navigator.platform) &&
+        access === undefined && settings.access === 'run'
+      const instructions = studio ? planInstruction + '\n' + studioInstruction : planInstruction
+      const label = (command: Command) => command.kind === 'record' ? t('task.record', { scene: command.scene }) : t('task.render')
+      const compareEdits = () => {
+        let comparison: Promise<Comparison | null> | undefined
+        return async (file: string) => {
+          if (!prepared) return false
+          comparison ??= historyCommand<Comparison>(engineRoot, projectDir, 'compare', prepared).catch(() => null)
+          return (await comparison)?.changes?.some(change => change.name === file && change.current !== null) ?? false
+        }
+      }
       const plan = createPlan(value => {
         if (active.current !== conversation) return
         if (key === undefined || !log.current.some(entry => entry.key === key)) {
@@ -288,9 +304,9 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
             writing = writing.then(() => saveConversation(projectDir, snapshot)).catch(() => {})
           }, 800)
         }
-      })
-      const checkCommands = track ? observeCommands(parser, plan, cwd, bridge, command =>
-        command.kind === 'record' ? t('task.record', { scene: command.scene }) : t('task.render')) : undefined
+      }, studio)
+      let checking = Promise.resolve()
+      const checkCommands = track ? observeCommands(parser, plan, cwd, bridge, label) : undefined
       const emit = (rawEvents: AgentEvent[]) => {
         const events = rawEvents.map(charge)
         failed ||= events.some((event) => event.kind === 'result' && !event.ok)
@@ -309,6 +325,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
             }
             if (event.kind !== 'text') return [event]
             const text = plan.text(event.text)
+            if (event.text.includes('@tvr-plan ')) checking = checking.then(() => plan.checkEdits(compareEdits()))
             return text.trim() ? [{ ...event, text }] : []
           }) : events, !!draft)
           return
@@ -326,7 +343,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
       }
       setRunningTarget(timelineTarget ?? null)
       try {
-        const command = provider.buildCommand({ images: identify?.images, mode, access: access ?? settings.access, prompt: track ? planInstruction + '\n\n' + prompt : prompt, model, effort: provider.efforts ? settings.effort : null, projectDir: cwd, engineRoot, sessionId: resumed })
+        const command = provider.buildCommand({ images: identify?.images, mode, access: access ?? settings.access, prompt: track ? instructions + '\n\n' + prompt : prompt, model, effort: provider.efforts ? settings.effort : null, projectDir: cwd, engineRoot, sessionId: resumed })
         const outcome = await runner.start({ ...command, cwd }, (line) => {
           const events = parser.push(line)
           seen.sessionId = parser.sessionId() ?? seen.sessionId
@@ -365,16 +382,42 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
         conversation.sessionCost[mode] = 0
         push([{ kind: 'error', text: t('agent.resumeFailed') }])
       }
+      if (checkCommands) {
+        await checkCommands()
+        await checking
+      }
+      const jobs = plan.jobs()
+      if (jobs.length && succeeded && sawResult && !cancelled.current && active.current === conversation) {
+        const list = jobs.map(label).join('\n')
+        if (window.confirm(t('task.confirmStudio', { list }))) {
+          for (const job of jobs) {
+            if (cancelled.current) break
+            const end = plan.begin(job, label(job))
+            const since = Date.now()
+            const result = await engine.run(job.kind === 'record' ? { kind: 'record', scenes: [job.scene] } : job)
+              .catch(() => undefined)
+            const saved = await verifiedVideo(bridge, projectDir, job, since)
+            end(!!result?.ok, !!saved, result?.stopped)
+            if (saved) push([{ kind: 'info', text: t('task.output', { path: saved }) }])
+            if (!result?.stopped && (!result?.ok || !saved)) {
+              push([{ kind: 'error', text: label(job) + ' · ' + t(result?.ok ? 'task.unverified' : 'task.failed') }])
+            }
+            if (result?.stopped) cancelled.current = true
+            if (!result?.ok || !saved) {
+              succeeded = false
+              break
+            }
+          }
+        } else {
+          cancelled.current = true
+        }
+        if (cancelled.current) push([{ kind: 'info', text: t('run.stopped') }])
+      }
+      seen.stopped ||= cancelled.current
       const status: EditRun['status'] = seen.stopped ? 'stopped' : succeeded ? 'done' : 'failed'
       let confirmed = true
       if (checkCommands) {
-        await checkCommands()
-        let comparison: Promise<Comparison | null> | undefined
-        confirmed = await plan.finish(status, async file => {
-          if (!prepared) return false
-          comparison ??= historyCommand<Comparison>(engineRoot, projectDir, 'compare', prepared).catch(() => null)
-          return (await comparison)?.changes?.some(change => change.name === file && change.current !== null) ?? false
-        })
+        confirmed = await plan.finish(status, compareEdits())
         clearTimeout(checkpoint)
         await writing
       }
@@ -402,7 +445,7 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
       if (!suggest && !draft) onFinished(succeeded, seen.stopped, confirmed)
       return status
     },
-    [engineRoot, projectDir, runner, running, provider, model, settings.effort, settings.access, push, prepare, onFinished],
+    [engine, engineRoot, projectDir, runner, running, provider, model, settings.effort, settings.access, push, prepare, onFinished],
   )
 
   // 아직 저장되지 않은 새 대화도 목록에서 고른 상태로 보이게 한다
@@ -436,7 +479,11 @@ export function useAgent({ engineRoot, projectDir, providerReadiness, prepare, o
     runningTarget,
     update,
     run,
-    stop: runner.stop,
+    stop: () => {
+      cancelled.current = true
+      if (finishing) engine.stop()
+      else runner.stop()
+    },
     open,
     startNew: () => {
       if (!running) {
