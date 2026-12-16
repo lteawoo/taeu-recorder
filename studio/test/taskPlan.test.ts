@@ -126,3 +126,27 @@ it('does not turn a failed command into success on turn completion or duplicate 
   assert.equal(f.value.tasks[0].attempts, 1)
   assert.equal(f.value.tasks[0].saved, true)
 })
+
+it('retains completed work when a refreshed plan resets a step to pending', () => {
+  const f = fixture()
+  f.plan.text(line(a, b))
+  f.plan.text(line(b, { ...a, status: 'pending' }))
+  assert.equal(f.value.tasks[1].status, 'completed')
+})
+
+it('keeps a reported failed capture even when omitted by the next update', async () => {
+  const f = fixture()
+  f.plan.text(line(a, { ...b, status: 'failed' }))
+  f.plan.text(line(a, { ...a, kind: 'review', id: 'c' }))
+  assert.equal(await f.plan.finish('done', async () => false), false)
+  assert.equal(f.value.tasks.find(t => t.id === 'b')?.status, 'failed')
+})
+
+it('downgrades inconsistent saved recording and render success to unverified', () => {
+  for (const task of [b, { ...b, kind: 'render' }]) {
+    for (const evidence of [{ attempts: 0, saved: true }, { attempts: 1, saved: false }, {}]) {
+      const plan = restorePlan({ outcome: 'done', tasks: [{ ...task, ...evidence }] })
+      assert.equal(plan?.tasks[0].status, 'unverified')
+    }
+  }
+})
