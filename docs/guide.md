@@ -204,7 +204,9 @@ When writing a scene without specific effect instructions from the user, follow 
 
 ## Exploring a site and checking results
 
-For a site you have not recorded before: save a signed-in session, look at the screens, then write scenes.
+In Studio, **Setup → Explore with AI** checks the start screen once. The selected AI can read the screenshot and control labels. Check the page for sensitive content before starting. Studio masks ordinary input fields during this check. Sign in again if the site rejects a saved session.
+
+**Start screen checked** means the screen was readable at the indicated time. Actual controls are tested when a recording request needs them. Blocked requests or a custom `session.ts` can result in a partial check. Keep your own notes in `site.md`. Studio stores the initial capture in `.probe/initial` and local observations in `.probe/knowledge`. Repeat setup after importing a package on another computer.
 
 ```bash
 tvr login <project> [url]      # opens a window. Sign in yourself and close it; the session goes to .auth/state.json
