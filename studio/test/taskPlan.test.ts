@@ -200,3 +200,19 @@ it('does not reset a verified edit on the final repeated provider plan', async (
   f.plan.text(rows)
   assert.equal(f.value.tasks[0].status, 'completed')
 })
+
+it('does not replay earlier ACTIVE steps in the aggregate AGY result', async () => {
+  const f = fixture()
+  const edit = { ...a, kind: 'edit', file: 'project.yml' }
+  const first = line({ ...edit, status: 'running' }, { ...b, status: 'pending' })
+  const last = line(edit, b)
+  f.plan.text(first)
+  f.plan.text(last)
+  await f.plan.checkEdits(async () => true)
+  const aggregate = first + '\nstarting\n' + last + '\ndone'
+  assert.equal(f.plan.text(aggregate, true).trim(), 'starting\n\ndone')
+  assert.equal(f.value.tasks[0].status, 'completed')
+  const fallback = fixture()
+  fallback.plan.text(aggregate, true)
+  assert.equal(fallback.value.tasks[0].status, 'unverified')
+})
