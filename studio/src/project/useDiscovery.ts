@@ -1,6 +1,6 @@
 import type { BrowserPreview } from '@/run/browserPreview'
 import { useEffect, useRef, useState } from 'react'
-import type { Preparation, SiteContext } from '@engine/siteKnowledge'
+import type { Preparation, SiteContext } from '@engine/siteContext'
 import { inspectPrompt, parseFinding } from '@/agents/discovery'
 import type { AgentProvider } from '@/agents/providers'
 import { joinPath } from '@/lib/paths'

@@ -1,5 +1,5 @@
 import type { BrowserPreview } from '@/run/browserPreview'
-import type { SiteContext } from '@engine/siteKnowledge'
+import type { SiteContext } from '@engine/siteContext'
 import { requestContext } from './discovery'
 import type { EngineState } from '@/run/useEngine'
 import { createPlan, planInstruction, studioInstruction, type Plan, type Command } from './taskPlan'

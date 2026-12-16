@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, unlinkSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
+import type { Preparation, SiteContext } from './siteContext.ts'
 import { type Project, takeDir } from './project.ts'
 import { storageStateOf } from './session.ts'
 
@@ -20,15 +21,14 @@ export const finding = z.object({
   view: z.enum(['visible', 'blank', 'uncertain', 'login']),
   hints: z.array(z.enum(['keyboard', 'pointer', 'drag', 'scroll', 'touch', 'text'])).max(6),
 })
-const index = z.object({
+const index: z.ZodType<Preparation> = z.object({
   scope: key, at: z.number(), run: z.string().uuid(),
   status: z.enum(['checking', 'ready', 'partial', 'login', 'expired', 'denied', 'failed', 'quota', 'stopped']),
   access: z.enum(['unknown', 'open', 'session', 'authenticated']),
   surface: item.shape.surface, scroll: z.boolean(), changed: z.boolean(), blocked: z.boolean(),
   hints: finding.shape.hints, evidence: key.optional(),
 })
-export type Preparation = z.infer<typeof index>
-export type SiteContext = { preparation?: Preparation; count: number; matches: Omit<Observation, 'scope' | 'hash'>[] }
+export type { Preparation, SiteContext } from './siteContext.ts'
 
 export function scope(p: Project) {
   const auth = storageStateOf(p)
