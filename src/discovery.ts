@@ -1,3 +1,4 @@
+import { liveView } from './live.ts'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { launchBrowser } from './browser.ts'
@@ -9,6 +10,7 @@ async function inspect(p: Project, state: Preparation) {
   if (!p.site || !/^(https?|file):\/\//i.test(p.site)) throw new Error('Missing site')
   const root = new URL(p.site)
   const auth = storageStateOf(p)
+  let live: ReturnType<typeof liveView>
   const browser = await launchBrowser({ headless: true })
   try {
     const context = await browser.newContext({
@@ -29,6 +31,7 @@ async function inspect(p: Project, state: Preparation) {
       return route.continue()
     })
     page.setDefaultTimeout(15000)
+    live = liveView(page, p.dir, 'probe', p.site)
     const response = await page.goto(root.href, { waitUntil: 'domcontentloaded' })
     await page.waitForLoadState('networkidle', { timeout: 2500 }).catch(() => {})
     if (response?.status() === 401 || await detectAuthRequired(page, root.href)) {
@@ -77,6 +80,7 @@ async function inspect(p: Project, state: Preparation) {
     state.evidence = initialHash(p)
     state.status = 'partial'
   } finally {
+    live?.close(state.status === 'partial')
     await browser.close()
   }
 }

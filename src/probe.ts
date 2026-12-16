@@ -1,3 +1,4 @@
+import { liveView } from './live.ts'
 import { forgetScreen, observe } from './siteKnowledge.ts'
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -143,6 +144,8 @@ export async function probe(project: Project, options: ProbeOptions): Promise<bo
     dialog.dismiss().catch(() => {})
   })
 
+  const live = liveView(page, project.dir, 'probe', project.site)
+  let completed = false
   let failure: string | null = null
   try {
     try {
@@ -160,6 +163,7 @@ export async function probe(project: Project, options: ProbeOptions): Promise<bo
     if (!failure && options.save && (status >= 400 || await detectAuthRequired(page, project.site))) {
       failure = status >= 400 ? 'HTTP ' + status : 'Sign-in required'
     }
+    if (live) await live.sample()
     const shot = path.join(dir, 'shot.png')
     await page.screenshot({ path: shot })
     const snapshot = await page.locator('body').ariaSnapshot()
@@ -218,7 +222,9 @@ export async function probe(project: Project, options: ProbeOptions): Promise<bo
     if (failure) {
       console.log(`failed: ${failure}`)
     }
+    completed = !failure
   } finally {
+    live?.close(completed)
     await browser.close()
   }
   return failure === null
