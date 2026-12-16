@@ -16,18 +16,21 @@ async function inspect(p: Project, state: Preparation) {
       serviceWorkers: 'block', acceptDownloads: false,
     })
     const page = await context.newPage()
-    await context.routeWebSocket('**/*', socket => { void socket.close() })
+    await context.routeWebSocket('**/*', socket => {
+      state.blocked = true
+      void socket.close()
+    })
     await context.route('**/*', route => {
       const req = route.request()
-      if (!['GET','HEAD','OPTIONS'].includes(req.method()) || (req.isNavigationRequest() && req.frame().page() !== page)) {
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method()) || (req.isNavigationRequest() && req.frame().page() !== page)) {
         state.blocked = true
         return route.abort()
       }
       return route.continue()
     })
     page.setDefaultTimeout(15000)
-    const response = await page.goto(root.href, {waitUntil: 'domcontentloaded'})
-    await page.waitForLoadState('networkidle', {timeout: 2500}).catch(() => {})
+    const response = await page.goto(root.href, { waitUntil: 'domcontentloaded' })
+    await page.waitForLoadState('networkidle', { timeout: 2500 }).catch(() => {})
     if (response?.status() === 401 || await detectAuthRequired(page, root.href)) {
       state.status = auth && response?.status() === 401 ? 'expired' : 'login'
       return
@@ -52,18 +55,25 @@ async function inspect(p: Project, state: Preparation) {
     state.scroll = info.scroll
     state.surface = info.visual ? info.controls ? 'mixed' : 'visual' : info.controls ? 'elements' : 'unknown'
     const dir = path.join(p.dir, '.probe', 'initial')
-    mkdirSync(dir, {recursive:true})
-    const before = await page.screenshot()
+    mkdirSync(dir, { recursive: true })
+    const capture = () => page.screenshot({
+      mask: [page.locator('input:visible:not([type=button]):not([type=submit]),textarea:visible,[contenteditable=true]:visible')],
+      maskColor: '#808080',
+    })
+    const before = await capture()
     await page.waitForTimeout(400)
-    const image = await page.screenshot()
+    const image = await capture()
     if (new URL(page.url()).origin !== root.origin || await detectAuthRequired(page, root.href)) {
       state.access = 'unknown'
       state.status = 'login'
       return
     }
     state.changed = !before.equals(image)
-    writeFileSync(path.join(dir,'start.png'), image, {mode:0o600})
-    writeFileSync(path.join(dir,'start.yml'), await page.locator('body').ariaSnapshot(), {mode:0o600})
+    writeFileSync(path.join(dir, 'start.png'), image, { mode: 0o600 })
+    const controls = await page.locator('body').ariaSnapshot()
+    const labels = Array.from(controls.matchAll(/- (button|link|menuitem|tab|heading|textbox|searchbox|combobox) "([^"\n]+)"/gu),
+      match => '- ' + match[1] + ' "' + match[2] + '"')
+    writeFileSync(path.join(dir, 'start.yml'), labels.slice(0, 150).join('\n'), { mode: 0o600 })
     state.evidence = initialHash(p)
     state.status = 'partial'
   } finally {
