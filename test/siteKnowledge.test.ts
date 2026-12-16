@@ -5,7 +5,8 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { loadProject } from '../src/project.ts'
-import { observe, lookup } from '../src/siteKnowledge.ts'
+import { createHash } from 'node:crypto'
+import { observe, lookup, rememberScene } from '../src/siteKnowledge.ts'
 
 test('only matching, unchanged evidence from this site and session is reused', t => {
   const dir = mkdtempSync(path.join(tmpdir(), 'site-'))
@@ -66,4 +67,23 @@ test('a draft receives only relevant verified screen artifacts', t => {
   assert.equal(data.matches.length, 1)
   assert.deepEqual(readdirSync(path.join(draft.dir, '.probe/screens')).sort(), ['checkout.png', 'checkout.yml'])
   assert.equal(existsSync(path.join(draft.dir, '.auth')), false)
+})
+
+test('scene evidence requires an intact recording', t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'video-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  writeFileSync(path.join(dir, 'project.yml'), 'name: demo\nsite: https://example.test/\ntimeline: [{scene: search}]')
+  const p = loadProject(dir)
+  const take = path.join(dir, '.takes/search')
+  mkdirSync(take, { recursive: true })
+  mkdirSync(path.join(dir, 'scenes'))
+  const script = 'export default {}'
+  writeFileSync(path.join(dir, 'scenes/search.ts'), script)
+  const video = path.join(take, 'take.mp4')
+  writeFileSync(video, 'recorded')
+  writeFileSync(path.join(take, 'take.json'), JSON.stringify({ scriptHash: createHash('sha256').update(script).digest('hex') }))
+  rememberScene(p, 'search')
+  assert.equal(lookup(p, 'search').count, 1)
+  writeFileSync(video, '')
+  assert.equal(lookup(p, 'search').count, 0)
 })
