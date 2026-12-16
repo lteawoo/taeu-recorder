@@ -1,4 +1,4 @@
-import { liveView } from './live.ts'
+import { liveView, previewFields } from './live.ts'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { launchBrowser } from './browser.ts'
@@ -60,7 +60,7 @@ async function inspect(p: Project, state: Preparation) {
     const dir = path.join(p.dir, '.probe', 'initial')
     mkdirSync(dir, { recursive: true })
     const capture = () => page.screenshot({
-      mask: [page.locator('input:visible:not([type=button]):not([type=submit]),textarea:visible,[contenteditable=true]:visible')],
+      mask: [previewFields(page)],
       maskColor: '#808080',
     })
     const before = await capture()

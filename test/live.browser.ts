@@ -54,7 +54,8 @@ test('masking an input in the preview leaves every recorded frame intact', { tim
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   mkdirSync(path.join(dir, 'scenes'))
   const file = path.join(dir, 'index.html')
-  writeFileSync(file, '<style>input{width:350px;height:180px;background:#00ff00}</style><input value="example">')
+  writeFileSync(file, `<style>body{margin:0}input,div{display:block;width:350px;height:80px;background:#00ff00}</style>
+    <input value="example"><div contenteditable>example</div><div contenteditable="plaintext-only">example</div>`)
   writeFileSync(path.join(dir, 'project.yml'), 'name: demo\nsite: ' + pathToFileURL(file) + '\nsize: {width: 640, height: 360}\ntimeline: [{scene: form}]')
   writeFileSync(path.join(dir, 'scenes/form.ts'), `export default {
     async prepare({ page, fileUrl }) { await page.goto(fileUrl('index.html')) },
@@ -68,9 +69,11 @@ test('masking an input in the preview leaves every recorded frame intact', { tim
   assert.ok(images.length)
   const shot = path.join(dir, 'preview.jpg')
   writeFileSync(shot, Buffer.from(images.at(-1)!.split(',')[1], 'base64'))
-  const pixels = (source: string) => execFileSync(ffmpegPath(), ['-v', 'error', '-i', source,
-    '-vf', 'crop=4:4:100:100,scale=1:1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'])
-  assert.ok(pixels(shot).every(channel => Math.abs(channel - 128) < 10))
-  const video = pixels(path.join(dir, '.takes/form/take.mp4'))
+  const pixels = (source: string, y: number) => execFileSync(ffmpegPath(), ['-v', 'error', '-i', source,
+    '-vf', `crop=4:4:100:${y},scale=1:1`, '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'])
+  for (const y of [40, 120, 200]) {
+    assert.ok(pixels(shot, y).every(channel => Math.abs(channel - 128) < 10), 'mask at ' + y)
+  }
+  const video = pixels(path.join(dir, '.takes/form/take.mp4'), 40)
   assert.ok(video.length > 0 && video.every((c, i) => i % 3 !== 1 || c > 230))
 })

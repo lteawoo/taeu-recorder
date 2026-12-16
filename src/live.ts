@@ -52,12 +52,15 @@ if (import.meta.main) {
 
 // Playwright screenshot masks change the page and can leak into the recording.
 // Composite the preview in a separate blank context instead.
+export function previewFields(page: Page) {
+  return page.locator('input:visible:not([type=button]):not([type=submit]),textarea:visible,[contenteditable]:not([contenteditable="false" i]):visible,iframe:visible')
+}
+
 async function bounds(page: Page) {
-  return page.locator('input:visible:not([type=button]):not([type=submit]),textarea:visible,[contenteditable=true]:visible,iframe:visible')
-    .evaluateAll(nodes => nodes.map(node => {
-      const { x, y, width, height } = node.getBoundingClientRect()
-      return { x, y, width, height }
-    }))
+  return previewFields(page).evaluateAll(nodes => nodes.map(node => {
+    const { x, y, width, height } = node.getBoundingClientRect()
+    return { x, y, width, height }
+  }))
 }
 
 async function maskedCopy(blank: Page, frame: Buffer, boxes: Awaited<ReturnType<typeof bounds>>) {
