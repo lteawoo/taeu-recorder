@@ -191,3 +191,12 @@ it('hands off only pending Mac Codex media jobs and never repeats an attempted c
   ordinary.plan.text(line(a, shot))
   assert.deepEqual(ordinary.plan.jobs(), [])
 })
+
+it('does not reset a verified edit on the final repeated provider plan', async () => {
+  const f = fixture()
+  const rows = line({ ...a, kind: 'edit', file: 'project.yml' }, b)
+  f.plan.text(rows)
+  await f.plan.checkEdits(async () => true)
+  f.plan.text(rows)
+  assert.equal(f.value.tasks[0].status, 'completed')
+})
