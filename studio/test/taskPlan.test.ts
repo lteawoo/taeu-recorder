@@ -210,7 +210,7 @@ it('does not replay earlier ACTIVE steps in the aggregate AGY result', async () 
   f.plan.text(last)
   await f.plan.checkEdits(async () => true)
   const aggregate = first + '\nstarting\n' + last + '\ndone'
-  assert.equal(f.plan.text(aggregate, true).trim(), 'starting\n\ndone')
+  assert.equal(f.plan.text(aggregate, true).trim(), 'starting\ndone')
   assert.equal(f.value.tasks[0].status, 'completed')
   const fallback = fixture()
   fallback.plan.text(aggregate, true)
