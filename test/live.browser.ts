@@ -1,7 +1,8 @@
-import { spawn, execFile } from 'node:child_process'
+import { ffmpegPath } from '../src/ffmpeg.ts'
+import { spawn, execFile, execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
@@ -46,4 +47,30 @@ test('only the active project streams to the relay and no frame goes to the agen
   const count = images.length
   await run(root)
   assert.equal(images.length, count)
+})
+
+test('masking an input in the preview leaves every recorded frame intact', { timeout: 30000 }, async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'preview-mask-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  mkdirSync(path.join(dir, 'scenes'))
+  const file = path.join(dir, 'index.html')
+  writeFileSync(file, '<style>input{width:350px;height:180px;background:#00ff00}</style><input value="example">')
+  writeFileSync(path.join(dir, 'project.yml'), 'name: demo\nsite: ' + pathToFileURL(file) + '\nsize: {width: 640, height: 360}\ntimeline: [{scene: form}]')
+  writeFileSync(path.join(dir, 'scenes/form.ts'), `export default {
+    async prepare({ page, fileUrl }) { await page.goto(fileUrl('index.html')) },
+    async run(s) { await s.wait(1800) }
+  }`)
+  const { stdout } = await promisify(execFile)(process.execPath, ['src/cli.ts', 'record', dir], {
+    env: { ...process.env, TVR_LIVE_ID: 'direct' }, maxBuffer: 4_000_000,
+  })
+  const images: string[] = []
+  stdout.split('\n').forEach(frameReader(src => images.push(src)))
+  assert.ok(images.length)
+  const shot = path.join(dir, 'preview.jpg')
+  writeFileSync(shot, Buffer.from(images.at(-1)!.split(',')[1], 'base64'))
+  const pixels = (source: string) => execFileSync(ffmpegPath(), ['-v', 'error', '-i', source,
+    '-vf', 'crop=4:4:100:100,scale=1:1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'])
+  assert.ok(pixels(shot).every(channel => Math.abs(channel - 128) < 10))
+  const video = pixels(path.join(dir, '.takes/form/take.mp4'))
+  assert.ok(video.length > 0 && video.every((c, i) => i % 3 !== 1 || c > 230))
 })
