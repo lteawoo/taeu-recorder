@@ -48,6 +48,9 @@ function readTasks(input: unknown, history: boolean): Task[] | null {
     if (history) {
       if (typeof row.attempts === 'number' && Number.isSafeInteger(row.attempts) && row.attempts > 0) task.attempts = row.attempts
       if (row.saved === true) task.saved = true
+      if ((kind === 'record' || kind === 'render') && status === 'completed' && (!task.attempts || !task.saved)) {
+        task.status = 'unverified'
+      }
     }
     if ((kind === 'record' || kind === 'render') && tasks.some(old => old.kind === kind && old.scene === task.scene)) return null
     tasks.push(task)
@@ -88,9 +91,11 @@ export function createPlan(publish: (plan: Plan) => void) {
     for (const task of next) {
       const same = tasks.find(old => old.id === task.id)
       if (same && (same.kind !== task.kind || same.scene !== task.scene || same.file !== task.file)) return
-      const previous = same ?? tasks.find(old => old.attempts && old.kind === task.kind && old.scene === task.scene)
+      const media = task.kind === 'record' || task.kind === 'render'
+      const previous = same ?? (media ? tasks.find(old => old.kind === task.kind && old.scene === task.scene) : undefined)
       if (previous) used.add(previous)
-      if (previous?.attempts) {
+      if (previous && (previous.attempts || (previous.status === 'completed' && task.status === 'pending') ||
+          (media && previous.status === 'failed'))) {
         merged.push({ ...previous, id: task.id, title: task.title })
       } else {
         if (task.status === 'completed' && ['edit', 'record', 'render'].includes(task.kind)) task.status = 'unverified'
@@ -98,8 +103,9 @@ export function createPlan(publish: (plan: Plan) => void) {
       }
     }
     for (const old of tasks) {
-      if (!used.has(old) &&
-          (old.attempts || old.status === 'completed')) merged.push(old)
+      if (!used.has(old) && (old.attempts || ['completed', 'failed', 'blocked', 'unverified'].includes(old.status))) {
+        merged.push(old)
+      }
     }
     if (merged.length > maxTasks) return
     tasks = merged
