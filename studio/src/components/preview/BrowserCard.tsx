@@ -13,7 +13,7 @@ export function BrowserCard({ surface }: { surface: Surface }) {
   const visible = !!data && (surface === data.surface || (editor && data.expanded))
   useEffect(() => {
     if (visible && !editor) element.current?.scrollIntoView({ block: 'nearest' })
-  }, [visible, editor])
+  }, [visible, editor, data?.folded, data?.status])
   if (!data || !visible) return null
 
   const { status, kind, src, folded, expanded } = data
@@ -27,7 +27,7 @@ export function BrowserCard({ surface }: { surface: Surface }) {
   return <div ref={element} data-testid={'browser-' + surface} data-status={status}
     className={central ? 'absolute inset-0 z-20 flex flex-col bg-background' : editor
       ? 'absolute right-3 bottom-3 z-20 max-w-[calc(100%-1.5rem)] rounded-lg border bg-card shadow-lg'
-      : 'min-w-0 overflow-hidden rounded-lg border bg-card'}>
+      : 'min-h-max min-w-0 overflow-hidden rounded-lg border bg-card'}>
     <div className="flex min-h-9 items-center gap-2 px-2 text-xs">
       {thumb && <img alt="" src={src} className="h-6 w-10 rounded object-cover" />}
       <span role="status" className={status === 'failed' ? 'font-semibold text-rose-300' : 'font-semibold text-teal-300'}>
@@ -39,7 +39,7 @@ export function BrowserCard({ surface }: { surface: Surface }) {
       <button className="rounded p-1.5 hover:bg-muted" onClick={toggle} aria-label={action} title={action}>
         {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
       </button>
-      {status !== 'live' && <button className="rounded p-1.5 hover:bg-muted" aria-label={t('live.close')} onClick={view.clear}><X size={15} /></button>}
+      {status !== 'live' && <button className="rounded p-1.5 hover:bg-muted" aria-label={t('live.close')} onClick={view.dismiss}><X size={15} /></button>}
     </div>
     {!thumb && <div className={central ? 'flex min-h-0 flex-1 items-center bg-black/50 p-2' : 'bg-black/50'}>
       <img alt={title} draggable={false} className={central ? 'h-full w-full object-contain' : 'aspect-video max-h-[24vh] w-full object-contain'} src={src} />

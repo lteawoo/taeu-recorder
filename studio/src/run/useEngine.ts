@@ -55,6 +55,7 @@ export function useEngine({ preview, engineRoot, projectDir, prepare, onDone }: 
       if (!engineRoot || !projectDir || runner.running || (!(next.kind === 'record' && next.review?.action === 'discard') && !(await prepare()))) {
         return
       }
+      if (next.kind !== 'record' || next.review) preview.clear()
       const args =
         next.kind === 'record'
           ? ['record', projectDir, ...next.scenes]

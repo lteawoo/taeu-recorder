@@ -54,16 +54,19 @@ export function browserPreview() {
         else return accept(line)
         return true
       },
-      end(ok: boolean, stopped: boolean) {
+      end(stopped: boolean) {
         if (closed || generation !== ticket) return
         if (stopped) set(null)
-        else finish(ok ? 'done' : 'failed')
+        else finish('failed')
         closed = true
       },
     }
   }
   return {
     begin, clear,
+    dismiss() {
+      if (state?.status !== 'live') set(null)
+    },
     snapshot: () => state,
     subscribe(update: () => void) {
       listeners.add(update)

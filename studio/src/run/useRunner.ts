@@ -42,7 +42,7 @@ export function useRunner() {
       return { code, stopped: job.stopped }
     } finally {
       pipe?.stop()
-      live?.end(code === 0, job.stopped)
+      live?.end(job.stopped)
       current.current = null
       setRunning(false)
     }

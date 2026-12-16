@@ -241,7 +241,7 @@ export function useAgent({ preview, engine, engineRoot, projectDir, providerRead
       if (!engineRoot || !projectDir || running) {
         return
       }
-      if (preview.snapshot()?.surface === 'agent') preview.clear()
+      preview.clear()
       cancelled.current = false
       const suggest = isSuggest(target)
       const mode: AgentMode = suggest || identify ? 'suggest' : 'edit'
