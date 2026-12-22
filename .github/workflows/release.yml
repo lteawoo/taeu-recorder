@@ -155,9 +155,16 @@ jobs:
         run: node studio/scripts/update-assets.mjs manifest
 
       - name: Write draft release notes
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
           {
+            notes=".github/release-notes/$TAG.md"
+            if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && -s "$notes" && ! -L "$notes" ]]; then
+              cat "$notes"
+              printf '\n\n'
+            fi
             echo "## Install"
             echo ""
             echo "- **Windows (x64)**: download \`taeu-recorder_*_x64-setup.exe\`. Check its SHA-256 against the list below."
@@ -171,7 +178,6 @@ jobs:
             cat artifacts/*.sha256 | sort -k2
             echo '```'
           } > release-notes.md
-          cat release-notes.md
 
       - name: Upload installers to Draft Release
         env:
